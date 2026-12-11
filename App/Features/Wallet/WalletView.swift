@@ -13,7 +13,7 @@ struct WalletView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                TimepayTheme.backgroundGradient.ignoresSafeArea()
+                Color.clear
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {

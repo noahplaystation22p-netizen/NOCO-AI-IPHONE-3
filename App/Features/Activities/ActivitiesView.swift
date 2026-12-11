@@ -10,7 +10,7 @@ struct ActivitiesView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                TimepayTheme.backgroundGradient.ignoresSafeArea()
+                Color.clear
                 List {
                     Section("Neue Aktivität") {
                         TextField("Name", text: $newName)

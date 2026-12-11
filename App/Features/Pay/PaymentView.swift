@@ -6,19 +6,19 @@ struct PaymentView: View {
 
     var body: some View {
         ZStack {
-            TimepayTheme.backgroundGradient.ignoresSafeArea()
+            LiquidGlassBackground()
 
             VStack(spacing: 28) {
                 Text("TIMEPAY")
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
-                    .tracking(4)
+                    .tracking(6)
                     .foregroundStyle(TimepayTheme.textSecondary)
-                    .padding(.top, 24)
+                    .padding(.top, 28)
 
                 Spacer()
 
                 PaymentOrb(phase: flow.phase)
-                    .frame(width: 180, height: 180)
+                    .frame(width: 200, height: 200)
 
                 Text(statusTitle)
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
@@ -27,7 +27,7 @@ struct PaymentView: View {
                     .animation(.easeInOut(duration: 0.25), value: flow.phase)
 
                 Text("\(flow.amountMinutes) Minuten")
-                    .font(.system(size: 44, weight: .bold, design: .rounded))
+                    .font(.system(size: 48, weight: .bold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentGradient)
 
                 if case .declined(let message) = flow.phase {
@@ -49,12 +49,12 @@ struct PaymentView: View {
                             .font(.system(size: 17, weight: .semibold, design: .rounded))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
-                            .background(TimepayTheme.accentGradient)
+                            .background(TimepayTheme.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                             .foregroundStyle(.white)
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .shadow(color: TimepayTheme.accentBlue.opacity(0.4), radius: 16, y: 6)
                     }
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 32)
+                    .padding(.bottom, 36)
                 }
             }
         }
@@ -82,28 +82,38 @@ struct PaymentView: View {
 
 private struct PaymentOrb: View {
     let phase: PayPhase
-
     @State private var pulse = false
 
     var body: some View {
         ZStack {
             Circle()
-                .fill(TimepayTheme.accentGradient.opacity(0.25))
-                .scaleEffect(pulse ? 1.15 : 0.92)
-                .blur(radius: 8)
+                .fill(TimepayTheme.accentBlue.opacity(0.22))
+                .scaleEffect(pulse ? 1.22 : 0.9)
+                .blur(radius: 18)
 
             Circle()
-                .strokeBorder(TimepayTheme.accentGradient, lineWidth: 3)
-                .background(Circle().fill(Color.white.opacity(0.06)))
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.5), TimepayTheme.accentBlue.opacity(0.5)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 2
+                        )
+                }
+                .shadow(color: TimepayTheme.accentBlue.opacity(0.35), radius: 24)
 
             Image(systemName: iconName)
-                .font(.system(size: 54, weight: .medium))
+                .font(.system(size: 56, weight: .medium))
                 .foregroundStyle(iconColor)
                 .scaleEffect(phase == .processing || phase == .checking ? 1.08 : 1.0)
                 .animation(.easeInOut(duration: 0.35), value: phase)
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
                 pulse = true
             }
         }

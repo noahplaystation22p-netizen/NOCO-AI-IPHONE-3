@@ -12,7 +12,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                TimepayTheme.backgroundGradient.ignoresSafeArea()
+                Color.clear
                 Form {
                     Section("Limits") {
                         Stepper("Tageslimit: \(dailyLimit) Min", value: $dailyLimit, in: 30...600, step: 15)
@@ -29,6 +29,13 @@ struct SettingsView: View {
                     Section("Sicherheit") {
                         Stepper("Debounce: \(debounce) s", value: $debounce, in: 3...60)
                         Toggle("Zahlungssound", isOn: $soundEnabled)
+                    }
+
+                    Section("Sicherheit & Sound") {
+                        Text("Zahlungen verlangen \(BiometricAuth.biometryLabel) vor NFC/Abbuchung.")
+                            .font(.caption)
+                        Text("Bei Erfolg spielt TIMEPAY einen Apple-Pay-ähnlichen Zahlungssound.")
+                            .font(.caption)
                     }
 
                     Section("Hinweise") {

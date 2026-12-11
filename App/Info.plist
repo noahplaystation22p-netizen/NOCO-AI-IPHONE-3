@@ -15,5 +15,7 @@
 	</array>
 	<key>NFCReaderUsageDescription</key>
 	<string>TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.</string>
 </dict>
 </plist>

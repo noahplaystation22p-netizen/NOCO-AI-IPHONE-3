@@ -5,27 +5,34 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
+    @State private var tab: TimepayTab = .home
 
     var body: some View {
-        TabView {
-            DashboardView()
-                .tabItem { Label("Home", systemImage: "house.fill") }
+        ZStack(alignment: .bottom) {
+            LiquidGlassBackground()
 
-            WalletView()
-                .tabItem { Label("Wallet", systemImage: "creditcard.fill") }
+            Group {
+                switch tab {
+                case .home:
+                    DashboardView()
+                case .wallet:
+                    WalletView()
+                case .nfc:
+                    NFCSetupView()
+                case .activities:
+                    ActivitiesView()
+                case .more:
+                    SettingsView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, 78)
 
-            NFCSetupView()
-                .tabItem { Label("NFC", systemImage: "wave.3.right") }
-
-            ActivitiesView()
-                .tabItem { Label("Aktivität", systemImage: "checkmark.circle.fill") }
-
-            SettingsView()
-                .tabItem { Label("Mehr", systemImage: "gearshape.fill") }
+            LiquidGlassTabBar(selection: $tab)
         }
-        .tint(TimepayTheme.accentViolet)
         .environmentObject(flow)
         .environmentObject(nfcScanner)
+        .preferredColorScheme(.dark)
         .onAppear {
             PaymentService.shared.ensureSeedData(in: modelContext)
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
@@ -54,12 +61,16 @@ struct RootView: View {
         let path = url.path.lowercased()
         guard host == "pay" || path.contains("pay") || url.absoluteString.contains("pay") else { return }
 
-        let request = PaymentRequest(
-            amountMinutes: minutes,
-            tagId: tag,
-            requestId: requestId,
-            source: .urlScheme
-        )
-        PaymentRouter.shared.enqueue(request, openUnlockShortcut: true)
+        Task {
+            let ok = await BiometricAuth.authorizePayment()
+            guard ok else { return }
+            let request = PaymentRequest(
+                amountMinutes: minutes,
+                tagId: tag,
+                requestId: requestId,
+                source: .urlScheme
+            )
+            PaymentRouter.shared.enqueue(request, openUnlockShortcut: true)
+        }
     }
 }

@@ -28,6 +28,7 @@ targets:
     dependencies:
       - sdk: CoreNFC.framework
       - sdk: AppIntents.framework
+      - sdk: LocalAuthentication.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.timepay.app
@@ -37,7 +38,9 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.
         INFOPLIST_KEY_NSSupportsLiveActivities: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
@@ -52,3 +55,4 @@ targets:
             CFBundleURLSchemes:
               - timepay
         NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.
+        NSFaceIDUsageDescription: TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.

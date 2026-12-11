@@ -15,7 +15,7 @@ struct NFCSetupView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                TimepayTheme.backgroundGradient.ignoresSafeArea()
+                Color.clear
                 List {
                     Section("Core NFC") {
                         HStack {
@@ -30,8 +30,8 @@ struct NFCSetupView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
 
-                        Button("Scan & Pay") {
-                            startPayScan()
+                        Button("Scan & Pay · \(BiometricAuth.biometryLabel)") {
+                            Task { await startPayScan() }
                         }
                         .disabled(flow.isPresenting)
 
@@ -89,7 +89,14 @@ struct NFCSetupView: View {
         }
     }
 
-    private func startPayScan() {
+    @MainActor
+    private func startPayScan() async {
+        let authorized = await BiometricAuth.authorizePayment()
+        guard authorized else {
+            statusMessage = "\(BiometricAuth.biometryLabel) abgebrochen – Zahlung nicht gestartet"
+            return
+        }
+
         let defaultAmount = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
         if nfcScanner.readingAvailable {
             nfcScanner.delegate = NFCBridge.shared

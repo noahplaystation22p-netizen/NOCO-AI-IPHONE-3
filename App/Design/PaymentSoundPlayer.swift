@@ -14,9 +14,10 @@ final class PaymentSoundPlayer {
             return
         }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
             player = try AVAudioPlayer(contentsOf: url)
+            player?.volume = 1.0
             player?.prepareToPlay()
             player?.play()
         } catch {

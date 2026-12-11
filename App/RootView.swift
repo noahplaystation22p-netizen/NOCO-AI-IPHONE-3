@@ -5,29 +5,14 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
-    @State private var tab: DockTab = .home
-    @State private var showNFCSheet = false
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            LiquidGlassBackground()
-
-            Group {
-                switch tab {
-                case .home:
-                    DashboardView()
-                case .pay:
-                    TopUpPayView()
-                case .account:
-                    AccountHubView()
-                }
+        Group {
+            if #available(iOS 18.0, *) {
+                modernTabs
+            } else {
+                legacyTabs
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: 88)
-            }
-
-            GlassDock(tab: $tab, onNFC: { showNFCSheet = true })
         }
         .tint(TimepayTheme.accentBlue)
         .environmentObject(flow)
@@ -48,21 +33,39 @@ struct RootView: View {
                 flow.dismiss()
             }
         }
-        .sheet(isPresented: $showNFCSheet) {
-            NavigationStack {
-                NFCSetupView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Fertig") { showNFCSheet = false }
-                        }
-                    }
-            }
-            .environmentObject(flow)
-            .environmentObject(nfcScanner)
-            .preferredColorScheme(.dark)
-            .presentationDetents([.large])
-        }
         .onOpenURL(perform: handleURL)
+    }
+
+    /// System Tab bar — sits at the bottom, Liquid Glass on iOS 26, swipe between tabs.
+    @available(iOS 18.0, *)
+    private var modernTabs: some View {
+        TabView {
+            Tab("Home", systemImage: "house.fill") {
+                TimepayScreen { DashboardView() }
+            }
+            Tab("Zahlen", systemImage: "arrow.up.arrow.down") {
+                TimepayScreen { TopUpPayView() }
+            }
+            Tab("Konto", systemImage: "person.fill") {
+                TimepayScreen { SettingsView() }
+            }
+            Tab("NFC", systemImage: "wave.3.right") {
+                TimepayScreen { NFCSetupView() }
+            }
+        }
+    }
+
+    private var legacyTabs: some View {
+        TabView {
+            TimepayScreen { DashboardView() }
+                .tabItem { Label("Home", systemImage: "house.fill") }
+            TimepayScreen { TopUpPayView() }
+                .tabItem { Label("Zahlen", systemImage: "arrow.up.arrow.down") }
+            TimepayScreen { SettingsView() }
+                .tabItem { Label("Konto", systemImage: "person.fill") }
+            TimepayScreen { NFCSetupView() }
+                .tabItem { Label("NFC", systemImage: "wave.3.right") }
+        }
     }
 
     private func handleURL(_ url: URL) {
@@ -76,12 +79,22 @@ struct RootView: View {
         let path = url.path.lowercased()
         guard host == "pay" || path.contains("pay") || url.absoluteString.contains("pay") else { return }
 
-        // NFC/Shortcuts URL → volume-confirm flow (not instant debit)
         PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
     }
 }
 
-/// Center dock tab: clean amount entry for topping up / manual pay start.
+private struct TimepayScreen<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ZStack {
+            LiquidGlassBackground()
+            content
+        }
+    }
+}
+
+/// Center tab: amount entry for pay / top-up.
 struct TopUpPayView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var flow: PaymentFlowModel
@@ -193,12 +206,5 @@ struct TopUpPayView: View {
         if key == "," { return }
         if digits == "0" { digits = key }
         else if digits.count < 3 { digits += key }
-    }
-}
-
-/// Konto hub: settings + light activity access, no cluttered wallet list.
-struct AccountHubView: View {
-    var body: some View {
-        SettingsView()
     }
 }

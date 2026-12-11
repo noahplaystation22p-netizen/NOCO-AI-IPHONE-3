@@ -60,7 +60,8 @@ struct GlassDock: View {
             .accessibilityLabel("NFC")
         }
         .padding(.horizontal, 18)
-        .padding(.bottom, 10)
+        // Sit flush to home-indicator / system bar height
+        .padding(.bottom, 2)
     }
 
     private func dockItem(_ item: DockTab, title: String, icon: String) -> some View {

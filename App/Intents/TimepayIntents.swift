@@ -70,7 +70,8 @@ struct Pay1MinuteIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let result = TimepayIntentPay.pay(minutes: 1)
-        return .result(value: result.success, dialog: result.success ? "1 Minute bezahlt." : "\(result.message)")
+        let dialog: IntentDialog = result.success ? "1 Minute bezahlt." : IntentDialog(stringLiteral: result.message)
+        return .result(value: result.success, dialog: dialog)
     }
 }
 
@@ -82,7 +83,8 @@ struct Pay2MinutesIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let result = TimepayIntentPay.pay(minutes: 2)
-        return .result(value: result.success, dialog: result.success ? "2 Minuten bezahlt." : "\(result.message)")
+        let dialog: IntentDialog = result.success ? "2 Minuten bezahlt." : IntentDialog(stringLiteral: result.message)
+        return .result(value: result.success, dialog: dialog)
     }
 }
 
@@ -94,7 +96,8 @@ struct Pay3MinutesIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let result = TimepayIntentPay.pay(minutes: 3)
-        return .result(value: result.success, dialog: result.success ? "3 Minuten bezahlt." : "\(result.message)")
+        let dialog: IntentDialog = result.success ? "3 Minuten bezahlt." : IntentDialog(stringLiteral: result.message)
+        return .result(value: result.success, dialog: dialog)
     }
 }
 
@@ -106,7 +109,8 @@ struct Pay5MinutesIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let result = TimepayIntentPay.pay(minutes: 5)
-        return .result(value: result.success, dialog: result.success ? "5 Minuten bezahlt." : "\(result.message)")
+        let dialog: IntentDialog = result.success ? "5 Minuten bezahlt." : IntentDialog(stringLiteral: result.message)
+        return .result(value: result.success, dialog: dialog)
     }
 }
 
@@ -162,10 +166,10 @@ struct HasEnoughBalanceIntent: AppIntent {
         PaymentService.shared.ensureSeedData(in: context)
         let balance = PaymentService.shared.balance(in: context)
         let ok = balance >= max(1, minutes)
-        return .result(
-            value: ok,
-            dialog: ok ? "Genug Guthaben (\(balance) Min)." : "Zu wenig Guthaben (\(balance) Min)."
-        )
+        let dialog: IntentDialog = ok
+            ? IntentDialog(stringLiteral: "Genug Guthaben (\(balance) Min).")
+            : IntentDialog(stringLiteral: "Zu wenig Guthaben (\(balance) Min).")
+        return .result(value: ok, dialog: dialog)
     }
 }
 
@@ -236,73 +240,71 @@ struct RunUnlockShortcutIntent: AppIntent {
 
 struct TIMEPAYAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        [
-            AppShortcut(
-                intent: Pay1MinuteIntent(),
-                phrases: ["1 Minute mit \(.applicationName) bezahlen", "Pay 1 minute with \(.applicationName)"],
-                shortTitle: "1 Minute",
-                systemImageName: "1.circle.fill"
-            ),
-            AppShortcut(
-                intent: Pay2MinutesIntent(),
-                phrases: ["2 Minuten mit \(.applicationName) bezahlen"],
-                shortTitle: "2 Minuten",
-                systemImageName: "2.circle.fill"
-            ),
-            AppShortcut(
-                intent: Pay3MinutesIntent(),
-                phrases: ["3 Minuten mit \(.applicationName) bezahlen"],
-                shortTitle: "3 Minuten",
-                systemImageName: "3.circle.fill"
-            ),
-            AppShortcut(
-                intent: Pay5MinutesIntent(),
-                phrases: ["5 Minuten mit \(.applicationName) bezahlen"],
-                shortTitle: "5 Minuten",
-                systemImageName: "5.circle.fill"
-            ),
-            AppShortcut(
-                intent: PayScreenTimeIntent(),
-                phrases: ["Minuten mit \(.applicationName) bezahlen", "Pay screen time with \(.applicationName)"],
-                shortTitle: "Minuten bezahlen",
-                systemImageName: "wave.3.right"
-            ),
-            AppShortcut(
-                intent: PayAndUnlockIntent(),
-                phrases: ["Bezahlen und entsperren mit \(.applicationName)"],
-                shortTitle: "Pay + Unlock",
-                systemImageName: "lock.open.fill"
-            ),
-            AppShortcut(
-                intent: GetBalanceIntent(),
-                phrases: ["Guthaben von \(.applicationName)", "TIMEPAY balance with \(.applicationName)"],
-                shortTitle: "Guthaben",
-                systemImageName: "coloncurrencysign.circle"
-            ),
-            AppShortcut(
-                intent: HasEnoughBalanceIntent(),
-                phrases: ["Genug Guthaben in \(.applicationName)"],
-                shortTitle: "Genug Guthaben?",
-                systemImageName: "checkmark.seal"
-            ),
-            AppShortcut(
-                intent: AddCreditIntent(),
-                phrases: ["Guthaben aufstocken mit \(.applicationName)"],
-                shortTitle: "Aufstocken",
-                systemImageName: "plus.circle.fill"
-            ),
-            AppShortcut(
-                intent: GetTodaySpentIntent(),
-                phrases: ["Heutiger Verbrauch in \(.applicationName)"],
-                shortTitle: "Heute verbraucht",
-                systemImageName: "chart.bar"
-            ),
-            AppShortcut(
-                intent: RunUnlockShortcutIntent(),
-                phrases: ["Unlock mit \(.applicationName)"],
-                shortTitle: "Unlock starten",
-                systemImageName: "arrow.up.lock.open"
-            )
-        ]
+        AppShortcut(
+            intent: Pay1MinuteIntent(),
+            phrases: ["1 Minute mit \(.applicationName) bezahlen", "Pay 1 minute with \(.applicationName)"],
+            shortTitle: "1 Minute",
+            systemImageName: "1.circle.fill"
+        )
+        AppShortcut(
+            intent: Pay2MinutesIntent(),
+            phrases: ["2 Minuten mit \(.applicationName) bezahlen"],
+            shortTitle: "2 Minuten",
+            systemImageName: "2.circle.fill"
+        )
+        AppShortcut(
+            intent: Pay3MinutesIntent(),
+            phrases: ["3 Minuten mit \(.applicationName) bezahlen"],
+            shortTitle: "3 Minuten",
+            systemImageName: "3.circle.fill"
+        )
+        AppShortcut(
+            intent: Pay5MinutesIntent(),
+            phrases: ["5 Minuten mit \(.applicationName) bezahlen"],
+            shortTitle: "5 Minuten",
+            systemImageName: "5.circle.fill"
+        )
+        AppShortcut(
+            intent: PayScreenTimeIntent(),
+            phrases: ["Minuten mit \(.applicationName) bezahlen", "Pay screen time with \(.applicationName)"],
+            shortTitle: "Minuten bezahlen",
+            systemImageName: "wave.3.right"
+        )
+        AppShortcut(
+            intent: PayAndUnlockIntent(),
+            phrases: ["Bezahlen und entsperren mit \(.applicationName)"],
+            shortTitle: "Pay + Unlock",
+            systemImageName: "lock.open.fill"
+        )
+        AppShortcut(
+            intent: GetBalanceIntent(),
+            phrases: ["Guthaben von \(.applicationName)", "TIMEPAY balance with \(.applicationName)"],
+            shortTitle: "Guthaben",
+            systemImageName: "coloncurrencysign.circle"
+        )
+        AppShortcut(
+            intent: HasEnoughBalanceIntent(),
+            phrases: ["Genug Guthaben in \(.applicationName)"],
+            shortTitle: "Genug Guthaben?",
+            systemImageName: "checkmark.seal"
+        )
+        AppShortcut(
+            intent: AddCreditIntent(),
+            phrases: ["Guthaben aufstocken mit \(.applicationName)"],
+            shortTitle: "Aufstocken",
+            systemImageName: "plus.circle.fill"
+        )
+        AppShortcut(
+            intent: GetTodaySpentIntent(),
+            phrases: ["Heutiger Verbrauch in \(.applicationName)"],
+            shortTitle: "Heute verbraucht",
+            systemImageName: "chart.bar"
+        )
+        AppShortcut(
+            intent: RunUnlockShortcutIntent(),
+            phrases: ["Unlock mit \(.applicationName)"],
+            shortTitle: "Unlock starten",
+            systemImageName: "arrow.up.lock.open"
+        )
     }
 }

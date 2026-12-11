@@ -34,11 +34,13 @@ struct DashboardView: View {
                         }
                         GlassCard(padding: 16, corner: 22) {
                             metric(
-                                title: "Schnellbetrag",
+                                title: "Standard",
                                 value: "\(PaymentService.shared.settings(in: modelContext).defaultPayMinutes) Min"
                             )
                         }
                     }
+
+                    minuteChips
 
                     payButton
 
@@ -117,6 +119,37 @@ struct DashboardView: View {
             }
         }
         .onAppear { heroPulse = true }
+    }
+
+    private var minuteChips: some View {
+        let options = [1, 2, 3, 5, 10]
+        let current = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { minutes in
+                    Button {
+                        let s = PaymentService.shared.settings(in: modelContext)
+                        s.defaultPayMinutes = minutes
+                        try? modelContext.save()
+                    } label: {
+                        Text("\(minutes) Min")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background {
+                                Capsule(style: .continuous)
+                                    .fill(current == minutes ? AnyShapeStyle(TimepayTheme.accentGradient) : AnyShapeStyle(.ultraThinMaterial))
+                                    .overlay {
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
+                                    }
+                            }
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 
     private var payButton: some View {

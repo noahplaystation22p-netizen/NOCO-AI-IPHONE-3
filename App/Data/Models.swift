@@ -110,7 +110,7 @@ final class AppSettings {
 
     init(
         dailyLimitMinutes: Int = 180,
-        defaultPayMinutes: Int = 15,
+        defaultPayMinutes: Int = 1,
         soundEnabled: Bool = true,
         unlockShortcutName: String = "TIMEPAY-Unlock",
         debounceSeconds: Int = 10

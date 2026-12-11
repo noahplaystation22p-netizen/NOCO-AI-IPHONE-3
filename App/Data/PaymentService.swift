@@ -28,7 +28,12 @@ final class PaymentService {
         if wallet == nil {
             context.insert(WalletState(balanceMinutes: 60))
         }
-        if fetchSettings(in: context) == nil {
+        if let existing = fetchSettings(in: context) {
+            // Migrate older installs that defaulted to 15-minute chunks.
+            if existing.defaultPayMinutes >= 15 {
+                existing.defaultPayMinutes = 1
+            }
+        } else {
             context.insert(AppSettings())
         }
         let activityCount = (try? context.fetchCount(FetchDescriptor<ActivityDefinition>())) ?? 0

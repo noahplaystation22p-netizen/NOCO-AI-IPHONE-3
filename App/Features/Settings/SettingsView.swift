@@ -4,7 +4,7 @@ import SwiftData
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var dailyLimit = 180
-    @State private var defaultPay = 15
+    @State private var defaultPay = 1
     @State private var soundEnabled = true
     @State private var unlockShortcut = "TIMEPAY-Unlock"
     @State private var debounce = 10
@@ -17,7 +17,7 @@ struct SettingsView: View {
                 Form {
                     Section("Limits") {
                         Stepper("Tageslimit: \(dailyLimit) Min", value: $dailyLimit, in: 30...600, step: 15)
-                        Stepper("Standard-Zahlung: \(defaultPay) Min", value: $defaultPay, in: 5...120, step: 5)
+                        Stepper("Standard-Zahlung: \(defaultPay) Min", value: $defaultPay, in: 1...120, step: 1)
                     }
 
                     Section {

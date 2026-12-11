@@ -7,25 +7,14 @@ struct RootView: View {
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
 
     var body: some View {
-        TabView {
-            TimepayScreen { DashboardView() }
-                .tabItem { Label("Home", systemImage: "house.fill") }
-
-            TimepayScreen { WalletView() }
-                .tabItem { Label("Wallet", systemImage: "creditcard.fill") }
-
-            TimepayScreen { NFCSetupView() }
-                .tabItem { Label("NFC", systemImage: "wave.3.right") }
-
-            TimepayScreen { ActivitiesView() }
-                .tabItem { Label("Aktivität", systemImage: "checkmark.circle.fill") }
-
-            TimepayScreen { SettingsView() }
-                .tabItem { Label("Mehr", systemImage: "gearshape.fill") }
+        Group {
+            if #available(iOS 18.0, *) {
+                modernTabShell
+            } else {
+                legacyTabShell
+            }
         }
         .tint(TimepayTheme.accentBlue)
-        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
         .environmentObject(flow)
         .environmentObject(nfcScanner)
         .preferredColorScheme(.dark)
@@ -39,8 +28,44 @@ struct RootView: View {
                 flow.dismiss()
             }
         }
-        .onOpenURL { url in
-            handleURL(url)
+        .onOpenURL(perform: handleURL)
+    }
+
+    /// iOS 18+ `Tab` API — on iOS 26 this becomes the floating Liquid Glass bubble tab bar.
+    @available(iOS 18.0, *)
+    private var modernTabShell: some View {
+        TabView {
+            Tab("Home", systemImage: "house.fill") {
+                TimepayScreen { DashboardView() }
+            }
+            Tab("Wallet", systemImage: "creditcard.fill") {
+                TimepayScreen { WalletView() }
+            }
+            Tab("NFC", systemImage: "wave.3.right") {
+                TimepayScreen { NFCSetupView() }
+            }
+            Tab("Aktivität", systemImage: "checkmark.circle.fill") {
+                TimepayScreen { ActivitiesView() }
+            }
+            Tab("Mehr", systemImage: "gearshape.fill") {
+                TimepayScreen { SettingsView() }
+            }
+        }
+        // Do not force toolbarBackground — that kills iOS 26 Liquid Glass.
+    }
+
+    private var legacyTabShell: some View {
+        TabView {
+            TimepayScreen { DashboardView() }
+                .tabItem { Label("Home", systemImage: "house.fill") }
+            TimepayScreen { WalletView() }
+                .tabItem { Label("Wallet", systemImage: "creditcard.fill") }
+            TimepayScreen { NFCSetupView() }
+                .tabItem { Label("NFC", systemImage: "wave.3.right") }
+            TimepayScreen { ActivitiesView() }
+                .tabItem { Label("Aktivität", systemImage: "checkmark.circle.fill") }
+            TimepayScreen { SettingsView() }
+                .tabItem { Label("Mehr", systemImage: "gearshape.fill") }
         }
     }
 
@@ -71,7 +96,6 @@ struct RootView: View {
     }
 }
 
-/// Shared chrome so every tab sits on liquid glass without a custom floating dock.
 private struct TimepayScreen<Content: View>: View {
     @ViewBuilder var content: Content
 

@@ -54,9 +54,12 @@ struct PayScreenTimeIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let result = TimepayIntentPay.pay(minutes: minutes, tagId: tagId, requestId: requestId)
         if result.success {
-            return .result(value: true, dialog: "Bezahlt: \(minutes) Min. Rest \(result.balanceAfter).")
+            return .result(
+                value: true,
+                dialog: IntentDialog(stringLiteral: "Bezahlt: \(minutes) Min. Rest \(result.balanceAfter).")
+            )
         }
-        return .result(value: false, dialog: "\(result.message)")
+        return .result(value: false, dialog: IntentDialog(stringLiteral: result.message))
     }
 }
 
@@ -128,9 +131,12 @@ struct PayAndUnlockIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         let result = TimepayIntentPay.pay(minutes: minutes, openUnlock: true)
         if result.success {
-            return .result(value: true, dialog: "Bezahlt \(minutes) Min und Unlock gestartet.")
+            return .result(
+                value: true,
+                dialog: IntentDialog(stringLiteral: "Bezahlt \(minutes) Min und Unlock gestartet.")
+            )
         }
-        return .result(value: false, dialog: "\(result.message)")
+        return .result(value: false, dialog: IntentDialog(stringLiteral: result.message))
     }
 }
 
@@ -146,7 +152,7 @@ struct GetBalanceIntent: AppIntent {
         let context = ModelContext(SharedModelContainer.shared)
         PaymentService.shared.ensureSeedData(in: context)
         let balance = PaymentService.shared.balance(in: context)
-        return .result(value: balance, dialog: "Guthaben: \(balance) Minuten.")
+        return .result(value: balance, dialog: IntentDialog(stringLiteral: "Guthaben: \(balance) Minuten."))
     }
 }
 
@@ -195,7 +201,10 @@ struct AddCreditIntent: AppIntent {
             note: note.isEmpty ? "Aufstockung" : note,
             in: context
         )
-        return .result(value: result.balanceAfter, dialog: "+\(minutes) Min. Rest \(result.balanceAfter).")
+        return .result(
+            value: result.balanceAfter,
+            dialog: IntentDialog(stringLiteral: "+\(minutes) Min. Rest \(result.balanceAfter).")
+        )
     }
 }
 
@@ -215,7 +224,7 @@ struct GetTodaySpentIntent: AppIntent {
         let spent = txs
             .filter { $0.kindValue == .debit && $0.statusValue == .posted && $0.createdAt >= start }
             .reduce(0) { $0 + $1.amountMinutes }
-        return .result(value: spent, dialog: "Heute verbraucht: \(spent) Minuten.")
+        return .result(value: spent, dialog: IntentDialog(stringLiteral: "Heute verbraucht: \(spent) Minuten."))
     }
 }
 
@@ -232,7 +241,7 @@ struct RunUnlockShortcutIntent: AppIntent {
         PaymentService.shared.ensureSeedData(in: context)
         let name = PaymentService.shared.settings(in: context).unlockShortcutName
         PaymentService.shared.openUnlockShortcut(named: name)
-        return .result(dialog: "Unlock-Kurzbefehl „\(name)“ gestartet.")
+        return .result(dialog: IntentDialog(stringLiteral: "Unlock-Kurzbefehl „\(name)“ gestartet."))
     }
 }
 

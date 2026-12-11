@@ -3,47 +3,87 @@ name: Build TIMEPAY IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
 
 jobs:
-  ipa:
-    runs-on: macos-14
-    timeout-minutes: 40
+  build-ipa:
+    runs-on: macos-15
+    concurrency:
+      group: build-timepay-ipa-${{ github.ref }}
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - name: Xcode
-        run: xcodebuild -version
-      - name: XcodeGen
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        shell: bash
+        run: |
+          ls /Applications | grep -i Xcode || true
+          if [ -d /Applications/Xcode_16.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.4.app
+          elif [ -d /Applications/Xcode_16.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.3.app
+          elif [ -d /Applications/Xcode_16.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_16.2.app
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Generate
+
+      - name: Generate Xcode project
         run: xcodegen generate
-      - name: Build IPA
+
+      - name: Build unsigned IPA
+        shell: bash
         run: |
           set -eo pipefail
           ENT=entitlements/TIMEPAY.nonfc.entitlements
-          xcodebuild \
+          mkdir -p build
+          xcodebuild build \
             -project TIMEPAY.xcodeproj \
             -scheme TIMEPAY \
             -configuration Release \
-            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath build/derived \
+            -derivedDataPath build/DerivedData \
+            -jobs 1 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
+            CODE_SIGNING_STYLE=Manual \
             CODE_SIGN_ENTITLEMENTS="${ENT}" \
-            build
-          APP=$(find build/derived/Build/Products/Release-iphoneos -maxdepth 1 -type d -name "*.app" | head -n 1)
-          echo "APP=$APP"
-          test -n "$APP"
+            VALIDATE_PRODUCT=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee build/xcodebuild.log
+          grep -q "BUILD SUCCEEDED" build/xcodebuild.log
+
+          APP_PATH=$(find build/DerivedData -name "TIMEPAY.app" -type d | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "TIMEPAY.app not found"
+            tail -100 build/xcodebuild.log
+            exit 1
+          fi
+          echo "Packaging: $APP_PATH"
           mkdir -p build/Payload
-          cp -R "$APP" build/Payload/
-          codesign --force --deep --sign - --entitlements "${ENT}" "build/Payload/$(basename "$APP")" || true
-          ( cd build && zip -qry ../TIMEPAY.ipa Payload )
-          ls -lh TIMEPAY.ipa
-      - uses: actions/upload-artifact@v4
+          rm -rf build/Payload/TIMEPAY.app
+          cp -R "$APP_PATH" build/Payload/TIMEPAY.app
+          codesign --force --sign - --timestamp=none --entitlements "${ENT}" "build/Payload/TIMEPAY.app" || true
+          ( cd build && zip -rq TIMEPAY.ipa Payload )
+          ls -la build/TIMEPAY.ipa
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          name: TIMEPAY
-          path: TIMEPAY.ipa
-          retention-days: 30
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          retention-days: 7
+
+      - name: Upload IPA
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TIMEPAY-ipa
+          path: build/TIMEPAY.ipa
+          retention-days: 90

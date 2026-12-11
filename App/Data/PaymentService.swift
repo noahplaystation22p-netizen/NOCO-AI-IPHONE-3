@@ -147,9 +147,20 @@ final class PaymentService {
     }
 
     func openUnlockShortcut(named name: String) {
-        let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? name
-        guard let url = URL(string: "shortcuts://run-shortcut?name=\(encoded)") else { return }
-        UIApplication.shared.open(url)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
+        // x-callback runs the shortcut with less Shortcuts UI when possible.
+        let candidates = [
+            "shortcuts://x-callback-url/run-shortcut?name=\(encoded)",
+            "shortcuts://run-shortcut?name=\(encoded)"
+        ]
+        for candidate in candidates {
+            if let url = URL(string: candidate) {
+                UIApplication.shared.open(url)
+                return
+            }
+        }
     }
 
     // MARK: - Private

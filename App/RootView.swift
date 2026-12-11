@@ -5,31 +5,27 @@ struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
-    @State private var tab: TimepayTab = .home
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            LiquidGlassBackground()
+        TabView {
+            TimepayScreen { DashboardView() }
+                .tabItem { Label("Home", systemImage: "house.fill") }
 
-            Group {
-                switch tab {
-                case .home:
-                    DashboardView()
-                case .wallet:
-                    WalletView()
-                case .nfc:
-                    NFCSetupView()
-                case .activities:
-                    ActivitiesView()
-                case .more:
-                    SettingsView()
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.bottom, 78)
+            TimepayScreen { WalletView() }
+                .tabItem { Label("Wallet", systemImage: "creditcard.fill") }
 
-            LiquidGlassTabBar(selection: $tab)
+            TimepayScreen { NFCSetupView() }
+                .tabItem { Label("NFC", systemImage: "wave.3.right") }
+
+            TimepayScreen { ActivitiesView() }
+                .tabItem { Label("Aktivität", systemImage: "checkmark.circle.fill") }
+
+            TimepayScreen { SettingsView() }
+                .tabItem { Label("Mehr", systemImage: "gearshape.fill") }
         }
+        .tint(TimepayTheme.accentBlue)
+        .toolbarBackground(.ultraThinMaterial, for: .tabBar)
+        .toolbarBackground(.visible, for: .tabBar)
         .environmentObject(flow)
         .environmentObject(nfcScanner)
         .preferredColorScheme(.dark)
@@ -71,6 +67,18 @@ struct RootView: View {
                 source: .urlScheme
             )
             PaymentRouter.shared.enqueue(request, openUnlockShortcut: true)
+        }
+    }
+}
+
+/// Shared chrome so every tab sits on liquid glass without a custom floating dock.
+private struct TimepayScreen<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ZStack {
+            LiquidGlassBackground()
+            content
         }
     }
 }

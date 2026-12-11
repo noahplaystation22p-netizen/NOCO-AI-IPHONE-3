@@ -46,7 +46,13 @@ Automation action: **Open URLs**
 timepay://pay?minutes=15&tag=tag-15&request=nfc-15
 ```
 
-Then add a **second** shortcut named exactly `TIMEPAY-Unlock` that only runs Jomo Start Session for 15 minutes. TIMEPAY can open that shortcut after a successful in-app payment (`shortcuts://run-shortcut?name=TIMEPAY-Unlock`). Configure the unlock shortcut name in TIMEPAY Settings if needed.
+Dann einen Kurzbefehl anlegen (Name beliebig, z. B. `TIMEPAY-Unlock` oder dein 1‑Minuten-Unlock):
+
+1. Aktion **Jomo → Unlock Rule**
+2. Regelnamen exakt eintragen
+3. Dauer z. B. **1 Minute** (oder 15/30/60)
+
+Diesen Namen in TIMEPAY unter **Einstellungen → Unlock-Kurzbefehl** eintragen. Nach erfolgreicher Zahlung startet TIMEPAY ihn per `shortcuts://x-callback-url/run-shortcut` (ohne dass du die App manuell öffnen musst).
 
 > Note: Open URL alone cannot branch on balance. Prefer the App Intent + If result flow.
 

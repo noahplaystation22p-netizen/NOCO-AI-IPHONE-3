@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var soundEnabled = true
     @State private var unlockShortcut = "TIMEPAY-Unlock"
     @State private var debounce = 10
+    @State private var testMessage = ""
 
     var body: some View {
         NavigationStack {
@@ -19,29 +20,37 @@ struct SettingsView: View {
                         Stepper("Standard-Zahlung: \(defaultPay) Min", value: $defaultPay, in: 5...120, step: 5)
                     }
 
-                    Section("Freischaltung") {
-                        TextField("Unlock-Kurzbefehl", text: $unlockShortcut)
-                        Text("Nach erfolgreicher In-App-Zahlung wird shortcuts://run-shortcut mit diesem Namen geöffnet.")
+                    Section {
+                        TextField("Exakter Kurzbefehl-Name", text: $unlockShortcut)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Text("Nach erfolgreicher Zahlung startet TIMEPAY diesen Kurzbefehl im Hintergrund (z. B. dein Jomo Unlock für 1 Minute). Name muss 1:1 stimmen.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Button("Kurzbefehl jetzt testen") {
+                            PaymentService.shared.openUnlockShortcut(named: unlockShortcut)
+                            testMessage = "Kurzbefehl „\(unlockShortcut)“ gestartet"
+                        }
+                        if !testMessage.isEmpty {
+                            Text(testMessage)
+                                .font(.caption)
+                                .foregroundStyle(TimepayTheme.accentBlueSoft)
+                        }
+                    } header: {
+                        Text("Unlock-Kurzbefehl")
                     }
 
                     Section("Sicherheit") {
                         Stepper("Debounce: \(debounce) s", value: $debounce, in: 3...60)
                         Toggle("Zahlungssound", isOn: $soundEnabled)
-                    }
-
-                    Section("Sicherheit & Sound") {
-                        Text("Zahlungen verlangen \(BiometricAuth.biometryLabel) vor NFC/Abbuchung.")
-                            .font(.caption)
-                        Text("Bei Erfolg spielt TIMEPAY einen Apple-Pay-ähnlichen Zahlungssound.")
+                        Text("Zahlungen verlangen \(BiometricAuth.biometryLabel).")
                             .font(.caption)
                     }
 
                     Section("Hinweise") {
-                        Text("Echte App-Sperre läuft über Jomo + Kurzbefehle. Siehe Docs/SHORTCUTS_JOMO.md.")
+                        Text("Tab-Leiste nutzt die systemeigene iOS-TabBar (Liquid Glass ab iOS 26).")
                             .font(.caption)
-                        Text("Family Controls ist in diesem Build nicht enthalten (Free Personal Team).")
+                        Text("App-Sperre: Jomo Unlock Rule über deinen Kurzbefehl.")
                             .font(.caption)
                     }
 
@@ -68,8 +77,9 @@ struct SettingsView: View {
         s.dailyLimitMinutes = dailyLimit
         s.defaultPayMinutes = defaultPay
         s.soundEnabled = soundEnabled
-        s.unlockShortcutName = unlockShortcut
+        s.unlockShortcutName = unlockShortcut.trimmingCharacters(in: .whitespacesAndNewlines)
         s.debounceSeconds = debounce
         try? modelContext.save()
+        testMessage = "Gespeichert"
     }
 }

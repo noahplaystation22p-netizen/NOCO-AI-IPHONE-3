@@ -103,15 +103,17 @@ struct DashboardView: View {
                         .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
                 }
 
-                Text("\(balance)")
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
-                    .foregroundStyle(TimepayTheme.accentGradient)
-                    .shadow(color: TimepayTheme.accentBlue.opacity(heroPulse ? 0.55 : 0.25), radius: heroPulse ? 18 : 8)
-                    .animation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true), value: heroPulse)
-
-                Text("Minuten verfügbar")
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    Text("\(balance)")
+                        .font(.system(size: 72, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentGradient)
+                        .shadow(color: TimepayTheme.accentBlue.opacity(heroPulse ? 0.55 : 0.25), radius: heroPulse ? 18 : 8)
+                        .animation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true), value: heroPulse)
+                    Text("Min")
+                        .font(.system(size: 22, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                        .padding(.bottom, 10)
+                }
             }
         }
         .onAppear { heroPulse = true }
@@ -141,7 +143,7 @@ struct DashboardView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("NFC-Zahlung")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
-                        Text("\(BiometricAuth.biometryLabel) · Liquid Pay")
+                        Text("\(BiometricAuth.biometryLabel) · Pay")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .opacity(0.88)
                     }

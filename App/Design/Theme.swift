@@ -49,42 +49,46 @@ struct LiquidGlassBackground: View {
         ZStack {
             TimepayTheme.backgroundGradient
 
-            // Large liquid blobs
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [TimepayTheme.accentBlue.opacity(0.45), .clear],
+                        colors: [TimepayTheme.accentBlue.opacity(0.5), .clear],
                         center: .center,
                         startRadius: 10,
-                        endRadius: 180
+                        endRadius: 200
                     )
                 )
-                .frame(width: 360, height: 360)
-                .offset(x: drift ? 130 : 100, y: drift ? -240 : -200)
+                .frame(width: 380, height: 380)
+                .offset(x: drift ? 140 : 90, y: drift ? -250 : -190)
+                .blur(radius: 6)
+
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [TimepayTheme.accentCyan.opacity(0.28), .clear],
+                        center: .center,
+                        startRadius: 4,
+                        endRadius: 170
+                    )
+                )
+                .frame(width: 320, height: 320)
+                .offset(x: drift ? -160 : -110, y: drift ? 300 : 230)
                 .blur(radius: 8)
 
             Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [TimepayTheme.accentCyan.opacity(0.22), .clear],
-                        center: .center,
-                        startRadius: 4,
-                        endRadius: 160
-                    )
-                )
-                .frame(width: 300, height: 300)
-                .offset(x: drift ? -150 : -120, y: drift ? 280 : 240)
-                .blur(radius: 10)
+                .fill(TimepayTheme.accentBlueSoft.opacity(0.16))
+                .frame(width: 240, height: 240)
+                .offset(x: 50, y: drift ? 140 : 80)
+                .blur(radius: 55)
 
-            Circle()
-                .fill(TimepayTheme.accentBlueSoft.opacity(0.12))
-                .frame(width: 220, height: 220)
-                .offset(x: 40, y: drift ? 120 : 90)
-                .blur(radius: 50)
+            // Frosted glass veil
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .opacity(0.22)
+                .ignoresSafeArea()
 
-            // Specular sheet
             LinearGradient(
-                colors: [Color.white.opacity(0.08), .clear, Color.white.opacity(0.03)],
+                colors: [Color.white.opacity(0.12), .clear, Color.white.opacity(0.05)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
@@ -128,11 +132,9 @@ struct GlassCard<Content: View>: View {
                                 .blur(radius: 0.5)
                         }
 
-                    // Inner highlight rim
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
                         .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
 
-                    // Top shine
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
                         .fill(
                             LinearGradient(

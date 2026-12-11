@@ -73,10 +73,13 @@ struct RootView: View {
         let host = url.host?.lowercased() ?? ""
         let path = url.path.lowercased()
 
-        // Return from Shortcuts x-callback after unlock — stay in TIMEPAY, close pay UI.
-        if host == "paid" || host == "stay" || path.contains("paid") {
+        // Return from Shortcuts after unlock → close pay UI and leave to Home Screen.
+        if host == "home" || host == "paid" || host == "stay" || path.contains("paid") || path.contains("home") {
             flow.dismissVolumeConfirm()
             flow.dismiss()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                AppHomeExit.leaveToHomeScreen()
+            }
             return
         }
 
@@ -195,7 +198,18 @@ struct TopUpPayView: View {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 58)
-                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                                .background {
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .fill(.ultraThinMaterial)
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                .fill(Color.white.opacity(0.06))
+                                        }
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                                        }
+                                }
                         }
                         .buttonStyle(.plain)
                     }
@@ -206,6 +220,7 @@ struct TopUpPayView: View {
     }
 
     private func tap(_ key: String) {
+        PaymentHaptics.soft()
         if key == "⌫" {
             if digits.count <= 1 { digits = "0" }
             else { digits.removeLast() }

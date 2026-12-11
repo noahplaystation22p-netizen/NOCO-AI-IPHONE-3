@@ -109,9 +109,12 @@ struct SettingsView: View {
                     modernStepper(
                         title: "Tageslimit",
                         value: "\(dailyLimit) Min",
-                        onMinus: { dailyLimit = max(30, dailyLimit - 15) },
-                        onPlus: { dailyLimit = min(600, dailyLimit + 15) }
+                        onMinus: { dailyLimit = max(10, dailyLimit - 10) },
+                        onPlus: { dailyLimit = min(600, dailyLimit + 10) }
                     )
+                    Text("In 10‑Minuten-Schritten.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
                     Divider().overlay(Color.white.opacity(0.08))
                     modernStepper(
                         title: "Standard-Zahlung",
@@ -124,11 +127,14 @@ struct SettingsView: View {
                 settingsCard {
                     sectionLabel("Sicherheit")
                     modernStepper(
-                        title: "Debounce",
+                        title: "Doppel-Scan-Schutz",
                         value: "\(debounce) s",
-                        onMinus: { debounce = max(3, debounce - 1) },
-                        onPlus: { debounce = min(60, debounce + 1) }
+                        onMinus: { debounce = max(1, debounce - 1) },
+                        onPlus: { debounce = min(30, debounce + 1) }
                     )
+                    Text("Debounce = Wartezeit, damit derselbe NFC-Scan nicht zweimal abbucht. Niedriger = schneller hintereinander zahlen.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
                     Divider().overlay(Color.white.opacity(0.08))
                     Toggle(isOn: $soundEnabled) {
                         HStack(spacing: 12) {
@@ -184,16 +190,31 @@ struct SettingsView: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(Color.white.opacity(0.04))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                }
+            ZStack {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.14), Color.white.opacity(0.03), TimepayTheme.accentBlue.opacity(0.08)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.16), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                    .blendMode(.plusLighter)
+                    .opacity(0.45)
+            }
+            .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
         }
     }
 

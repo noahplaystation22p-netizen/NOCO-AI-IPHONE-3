@@ -30,7 +30,14 @@ struct VolumeConfirmPayView: View {
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            // Liquid glass wash over deep black
+            ZStack {
+                Color.black.ignoresSafeArea()
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .ignoresSafeArea()
+                    .opacity(0.35)
+            }
 
             ambientGlow
 
@@ -250,6 +257,7 @@ struct VolumeConfirmPayView: View {
             guard phase == .awaitVolume else { return }
             switch event {
             case .doubleVolumeUp:
+                PaymentHaptics.rigid()
                 Task { await confirmPay() }
             case .doubleVolumeDown:
                 cancelPay()
@@ -259,13 +267,16 @@ struct VolumeConfirmPayView: View {
 
     @MainActor
     private func confirmPay() async {
+        PaymentHaptics.medium()
         phase = .authenticating
         volume.stop()
         let ok = await BiometricAuth.authorizePayment()
         guard ok else {
+            PaymentHaptics.error()
             phase = .failed("Face ID abgebrochen")
             return
         }
+        PaymentHaptics.light()
         withAnimation(.easeInOut(duration: 0.2)) {
             phase = .processing
         }
@@ -279,36 +290,40 @@ struct VolumeConfirmPayView: View {
             UnlockLiveActivityController.shared.start(minutes: minutes)
             await playSuccessSequence()
             let name = PaymentService.shared.settings(in: modelContext).unlockShortcutName
-            // Brief beat so the Live Activity + success UI land before Shortcuts flashes.
-            try? await Task.sleep(nanoseconds: 350_000_000)
+            // Keep success UI visible longer, then unlock → Home.
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            PaymentHaptics.soft()
             PaymentService.shared.openUnlockShortcut(named: name)
-            scheduleAutoClose(after: 0.9)
+            scheduleExitToHome(after: 1.6)
         } else {
+            PaymentHaptics.error()
             phase = .failed(result.message)
         }
     }
 
     @MainActor
     private func playSuccessSequence() async {
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) {
+        PaymentHaptics.success()
+        withAnimation(.spring(response: 0.5, dampingFraction: 0.68)) {
             phase = .success
             successBurst = true
             checkScale = 1.0
             checkOpacity = 1
-            ringExpand = 1.35
+            ringExpand = 1.45
             ringOpacity = 1
             sparkle = true
         }
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playSuccess()
         }
-        try? await Task.sleep(nanoseconds: 550_000_000)
+        try? await Task.sleep(nanoseconds: 280_000_000)
+        PaymentHaptics.soft()
+        try? await Task.sleep(nanoseconds: 900_000_000)
     }
 
     private func cancelPay() {
         volume.stop()
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        PaymentHaptics.warning()
         withAnimation(.easeOut(duration: 0.2)) {
             phase = .cancelled
         }
@@ -343,6 +358,17 @@ struct VolumeConfirmPayView: View {
             guard !Task.isCancelled else { return }
             volume.stop()
             onFinished()
+        }
+    }
+
+    private func scheduleExitToHome(after seconds: Double) {
+        dismissTask?.cancel()
+        dismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            volume.stop()
+            onFinished()
+            AppHomeExit.leaveToHomeScreen()
         }
     }
 }

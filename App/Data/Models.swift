@@ -113,7 +113,7 @@ final class AppSettings {
         defaultPayMinutes: Int = 1,
         soundEnabled: Bool = true,
         unlockShortcutName: String = "",
-        debounceSeconds: Int = 10
+        debounceSeconds: Int = 3
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes

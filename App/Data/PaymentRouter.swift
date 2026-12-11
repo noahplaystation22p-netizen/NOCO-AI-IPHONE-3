@@ -27,7 +27,23 @@ final class PaymentRouter: ObservableObject {
 
     /// Preferred NFC path: open confirm animation, wait for Volume↑↑ + Face ID.
     func presentVolumeConfirm(minutes: Int) {
-        pendingVolumeMinutes = max(1, minutes)
+        let mins = max(1, minutes)
+        guard let flow else {
+            pendingVolumeMinutes = mins
+            return
+        }
+        // Allow back-to-back pays: dismiss stuck sheet, then present again.
+        if flow.isVolumeConfirmPresenting || flow.isPresenting {
+            flow.dismissVolumeConfirm()
+            flow.dismiss()
+            pendingVolumeMinutes = mins
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 380_000_000)
+                flush()
+            }
+            return
+        }
+        pendingVolumeMinutes = mins
         flush()
     }
 

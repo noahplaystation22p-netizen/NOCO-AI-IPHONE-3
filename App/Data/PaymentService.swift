@@ -37,6 +37,10 @@ final class PaymentService {
             if existing.unlockShortcutName == "TIMEPAY-Unlock" {
                 existing.unlockShortcutName = ""
             }
+            // Older default (10s) blocked rapid re-pays — tighten.
+            if existing.debounceSeconds >= 10 {
+                existing.debounceSeconds = 3
+            }
         } else {
             context.insert(AppSettings())
         }
@@ -182,8 +186,8 @@ final class PaymentService {
         let resolved = Self.resolveShortcutName(from: name)
         guard !resolved.isEmpty else { return }
         let encoded = resolved.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? resolved
-        // Bounce straight back into TIMEPAY so Shortcuts does not stay in foreground.
-        let back = "timepay://paid".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://paid"
+        // After unlock, return via timepay://home → TIMEPAY dismisses UI and goes to Home Screen.
+        let back = "timepay://home".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://home"
         let urlString =
             "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(back)"
         guard let url = URL(string: urlString) else { return }

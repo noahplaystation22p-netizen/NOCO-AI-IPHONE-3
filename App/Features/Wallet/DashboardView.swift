@@ -21,11 +21,15 @@ struct DashboardView: View {
                     Image(systemName: "faceid")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(TimepayTheme.accentCyan)
+                        .padding(10)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
                 }
 
                 VirtualTimeCard(balance: balance)
 
                 Button {
+                    PaymentHaptics.light()
                     PaymentRouter.shared.presentVolumeConfirm(
                         minutes: PaymentService.shared.settings(in: modelContext).defaultPayMinutes
                     )
@@ -39,25 +43,37 @@ struct DashboardView: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 20)
                     .padding(.vertical, 18)
-                    .background(TimepayTheme.accentGradient, in: Capsule(style: .continuous))
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(.ultraThinMaterial)
+                            .overlay {
+                                Capsule(style: .continuous).fill(TimepayTheme.accentGradient.opacity(0.85))
+                            }
+                            .overlay {
+                                Capsule(style: .continuous)
+                                    .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+                            }
+                    }
                     .shadow(color: TimepayTheme.accentBlue.opacity(0.35), radius: 16, y: 8)
                 }
                 .buttonStyle(GlassPrimaryButtonStyle())
 
                 if !transactions.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("Zuletzt")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
-                        ForEach(transactions.prefix(4), id: \.id) { tx in
-                            HStack {
-                                Text(tx.note ?? tx.kind)
-                                    .foregroundStyle(TimepayTheme.textPrimary)
-                                Spacer()
-                                Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
-                                    .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
+                    GlassCard {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Zuletzt")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
+                            ForEach(transactions.prefix(4), id: \.id) { tx in
+                                HStack {
+                                    Text(tx.note ?? tx.kind)
+                                        .foregroundStyle(TimepayTheme.textPrimary)
+                                    Spacer()
+                                    Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
+                                        .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
+                                }
+                                .font(.system(size: 15, weight: .medium, design: .rounded))
                             }
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
                         }
                     }
                 }

@@ -1,5 +1,8 @@
 name: Build iOS IPA
 
+# Single macOS job (both IPAs) to reduce runner queue pressure.
+# macos-15-intel: often acquires faster than macos-latest arm64 during capacity shortages.
+
 on:
   workflow_dispatch:
   push:
@@ -7,21 +10,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - variant: with-nfc
-            entitlements: entitlements/TIMEPAY.nfc.entitlements
-            artifact: TIMEPAY-with-nfc
-            swift_flags: NFC_ENTITLEMENT
-          - variant: without-nfc
-            entitlements: entitlements/TIMEPAY.nonfc.entitlements
-            artifact: TIMEPAY-without-nfc
-            swift_flags: ""
-
+    runs-on: macos-15-intel
+    timeout-minutes: 60
 
     steps:
       - name: Checkout
@@ -36,54 +26,75 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
-      - name: Build unsigned Release (iphoneos)
+      - name: Build without-nfc IPA
         run: |
           set -eo pipefail
-          XCODEBUILD_ARGS=(
-            -project TIMEPAY.xcodeproj
-            -scheme TIMEPAY
-            -configuration Release
-            -sdk iphoneos
-            -destination 'generic/platform=iOS'
-            -derivedDataPath "build/derived-${{ matrix.variant }}"
-            CODE_SIGNING_ALLOWED=NO
-            CODE_SIGNING_REQUIRED=NO
-            CODE_SIGN_IDENTITY=""
-            DEVELOPMENT_TEAM=""
-            CODE_SIGN_ENTITLEMENTS="${{ matrix.entitlements }}"
-          )
-          if [ -n "${{ matrix.swift_flags }}" ]; then
-            XCODEBUILD_ARGS+=( "SWIFT_ACTIVE_COMPILATION_CONDITIONS=${{ matrix.swift_flags }}" )
-          fi
-          xcodebuild "${XCODEBUILD_ARGS[@]}" build
+          VARIANT=without-nfc
+          ENT=entitlements/TIMEPAY.nonfc.entitlements
+          ARTIFACT=TIMEPAY-without-nfc
+          xcodebuild \
+            -project TIMEPAY.xcodeproj \
+            -scheme TIMEPAY \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "build/derived-${VARIANT}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_ENTITLEMENTS="${ENT}" \
+            build
+          APP=$(find "build/derived-${VARIANT}/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name "*.app" | head -n 1)
+          test -n "$APP"
+          rm -rf "build/payload-${VARIANT}/Payload"
+          mkdir -p "build/payload-${VARIANT}/Payload"
+          cp -R "$APP" "build/payload-${VARIANT}/Payload/"
+          APP_IN_PAYLOAD=$(find "build/payload-${VARIANT}/Payload" -maxdepth 1 -type d -name "*.app" | head -n 1)
+          codesign --force --deep --sign - --entitlements "${ENT}" "$APP_IN_PAYLOAD" || true
+          ( cd "build/payload-${VARIANT}" && zip -qry "../../${ARTIFACT}.ipa" Payload )
+          ls -lh "${ARTIFACT}.ipa"
 
-      - name: Package IPA
+      - name: Build with-nfc IPA
         run: |
-          set -euo pipefail
-          APP=$(find "build/derived-${{ matrix.variant }}/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name "*.app" | head -n 1)
-          if [ -z "$APP" ]; then
-            echo "ERROR: .app not found"
-            find "build/derived-${{ matrix.variant }}" -name "*.app" | head -n 20 || true
-            exit 1
-          fi
-          echo "Packaging: $APP"
-          rm -rf "build/payload-${{ matrix.variant }}"
-          mkdir -p "build/payload-${{ matrix.variant }}/Payload"
-          cp -R "$APP" "build/payload-${{ matrix.variant }}/Payload/"
+          set -eo pipefail
+          VARIANT=with-nfc
+          ENT=entitlements/TIMEPAY.nfc.entitlements
+          ARTIFACT=TIMEPAY-with-nfc
+          xcodebuild \
+            -project TIMEPAY.xcodeproj \
+            -scheme TIMEPAY \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "build/derived-${VARIANT}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_ENTITLEMENTS="${ENT}" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS=NFC_ENTITLEMENT \
+            build
+          APP=$(find "build/derived-${VARIANT}/Build/Products/Release-iphoneos" -maxdepth 1 -type d -name "*.app" | head -n 1)
+          test -n "$APP"
+          rm -rf "build/payload-${VARIANT}/Payload"
+          mkdir -p "build/payload-${VARIANT}/Payload"
+          cp -R "$APP" "build/payload-${VARIANT}/Payload/"
+          APP_IN_PAYLOAD=$(find "build/payload-${VARIANT}/Payload" -maxdepth 1 -type d -name "*.app" | head -n 1)
+          codesign --force --deep --sign - --entitlements "${ENT}" "$APP_IN_PAYLOAD" || true
+          ( cd "build/payload-${VARIANT}" && zip -qry "../../${ARTIFACT}.ipa" Payload )
+          ls -lh "${ARTIFACT}.ipa"
 
-          APP_IN_PAYLOAD=$(find "build/payload-${{ matrix.variant }}/Payload" -maxdepth 1 -type d -name "*.app" | head -n 1)
-          # Embed entitlements via ad-hoc signature so iLoader can see NFC vs non-NFC.
-          codesign --force --deep --sign - --entitlements "${{ matrix.entitlements }}" "$APP_IN_PAYLOAD" || true
-
-          (
-            cd "build/payload-${{ matrix.variant }}"
-            zip -qry "../../${{ matrix.artifact }}.ipa" Payload
-          )
-          ls -lh "${{ matrix.artifact }}.ipa"
-
-      - name: Upload IPA artifact
+      - name: Upload without-nfc IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.artifact }}.ipa
+          name: TIMEPAY-without-nfc
+          path: TIMEPAY-without-nfc.ipa
+          retention-days: 30
+
+      - name: Upload with-nfc IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TIMEPAY-with-nfc
+          path: TIMEPAY-with-nfc.ipa
           retention-days: 30

@@ -182,16 +182,12 @@ final class PaymentService {
         let resolved = Self.resolveShortcutName(from: name)
         guard !resolved.isEmpty else { return }
         let encoded = resolved.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? resolved
-        let candidates = [
-            "shortcuts://x-callback-url/run-shortcut?name=\(encoded)",
-            "shortcuts://run-shortcut?name=\(encoded)"
-        ]
-        for candidate in candidates {
-            if let url = URL(string: candidate) {
-                UIApplication.shared.open(url)
-                return
-            }
-        }
+        // Bounce straight back into TIMEPAY so Shortcuts does not stay in foreground.
+        let back = "timepay://paid".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://paid"
+        let urlString =
+            "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(back)"
+        guard let url = URL(string: urlString) else { return }
+        UIApplication.shared.open(url)
     }
 
     func openShortcutsApp() {

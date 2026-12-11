@@ -38,7 +38,7 @@ struct SettingsView: View {
                     tipRow(icon: "1.circle.fill", text: "In Kurzbefehle deinen Jomo-Kurzbefehl öffnen (z. B. „1 Minute“ Unlock).")
                     tipRow(icon: "2.circle.fill", text: "Oben den genauen Namen kopieren und hier einfügen.")
                     tipRow(icon: "3.circle.fill", text: "NFC-Automation: nur „TIMEPAY: 1 Minute bezahlen“ — nicht den Jomo-Befehl direkt.")
-                    tipRow(icon: "4.circle.fill", text: "Nach Face ID startet TIMEPAY automatisch deinen Jomo-Kurzbefehl.")
+                    tipRow(icon: "4.circle.fill", text: "Nach Face ID: Unlock-Kurzbefehl → sofort zurück zu TIMEPAY + Live-Activity-Countdown.")
                 }
 
                 settingsCard {

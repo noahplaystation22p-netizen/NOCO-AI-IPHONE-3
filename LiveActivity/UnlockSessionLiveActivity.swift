@@ -1,0 +1,76 @@
+import ActivityKit
+import SwiftUI
+import WidgetKit
+
+struct UnlockSessionLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: UnlockSessionAttributes.self) { context in
+            // Lock screen / banner
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(Color.green.opacity(0.2))
+                        .frame(width: 40, height: 40)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(Color.green)
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("TIMEPAY")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    Text(context.state.label)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
+
+                Spacer()
+
+                Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                    .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.trailing)
+                    .frame(minWidth: 64)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .activityBackgroundTint(Color.black.opacity(0.85))
+            .activitySystemActionForegroundColor(.white)
+
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Label("TIMEPAY", systemImage: "wave.3.right")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.cyan)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                        .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                        .frame(width: 70)
+                        .multilineTextAlignment(.trailing)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.state.label)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    Text("Freigeschaltet")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
+            } compactLeading: {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } compactTrailing: {
+                Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                    .monospacedDigit()
+                    .frame(width: 48)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+            } minimal: {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            }
+        }
+    }
+}

@@ -70,13 +70,21 @@ struct RootView: View {
 
     private func handleURL(_ url: URL) {
         guard url.scheme == "timepay" else { return }
+        let host = url.host?.lowercased() ?? ""
+        let path = url.path.lowercased()
+
+        // Return from Shortcuts x-callback after unlock — stay in TIMEPAY, close pay UI.
+        if host == "paid" || host == "stay" || path.contains("paid") {
+            flow.dismissVolumeConfirm()
+            flow.dismiss()
+            return
+        }
+
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let items = components?.queryItems ?? []
         let minutes = Int(items.first { $0.name == "minutes" }?.value ?? "")
             ?? PaymentService.shared.settings(in: modelContext).defaultPayMinutes
 
-        let host = url.host?.lowercased() ?? ""
-        let path = url.path.lowercased()
         guard host == "pay" || path.contains("pay") || url.absoluteString.contains("pay") else { return }
 
         PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)

@@ -276,10 +276,13 @@ struct VolumeConfirmPayView: View {
         )
         let result = PaymentService.shared.attemptPayment(request, in: modelContext)
         if result.success {
+            UnlockLiveActivityController.shared.start(minutes: minutes)
             await playSuccessSequence()
             let name = PaymentService.shared.settings(in: modelContext).unlockShortcutName
+            // Brief beat so the Live Activity + success UI land before Shortcuts flashes.
+            try? await Task.sleep(nanoseconds: 350_000_000)
             PaymentService.shared.openUnlockShortcut(named: name)
-            scheduleAutoClose(after: 1.35)
+            scheduleAutoClose(after: 0.9)
         } else {
             phase = .failed(result.message)
         }

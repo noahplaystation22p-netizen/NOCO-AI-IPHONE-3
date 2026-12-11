@@ -68,9 +68,18 @@ jobs:
           mkdir -p build/Payload
           rm -rf build/Payload/TIMEPAY.app
           cp -R "$APP_PATH" build/Payload/TIMEPAY.app
+          # Ad-hoc sign extension first, then host app
+          if [ -d "build/Payload/TIMEPAY.app/PlugIns" ]; then
+            find build/Payload/TIMEPAY.app/PlugIns -name "*.appex" -type d | while read -r APPEX; do
+              echo "Signing extension: $APPEX"
+              codesign --force --sign - --timestamp=none "$APPEX" || true
+            done
+          fi
           codesign --force --sign - --timestamp=none --entitlements "${ENT}" "build/Payload/TIMEPAY.app" || true
           ( cd build && zip -rq TIMEPAY.ipa Payload )
           ls -la build/TIMEPAY.ipa
+          echo "Bundle contents:"
+          find build/Payload/TIMEPAY.app -maxdepth 3 -type d | head -40
 
       - name: Upload build log on failure
         if: failure()

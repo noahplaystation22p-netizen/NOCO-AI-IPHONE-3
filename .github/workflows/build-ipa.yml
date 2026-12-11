@@ -1,31 +1,28 @@
-name: Build iOS IPA
-
-# Single without-nfc IPA — Shortcuts NFC path. Faster than dual matrix + with-nfc.
+name: Build TIMEPAY IPA
 
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
+    paths:
+      - "App/**"
+      - "entitlements/**"
+      - "project.yml"
+      - ".github/workflows/build-ipa.yml"
 
 jobs:
-  build:
+  ipa:
     runs-on: macos-14
     timeout-minutes: 40
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Xcode version
+      - uses: actions/checkout@v4
+      - name: Xcode
         run: xcodebuild -version
-
-      - name: Install XcodeGen
+      - name: XcodeGen
         run: brew install xcodegen
-
-      - name: Generate Xcode project
+      - name: Generate
         run: xcodegen generate
-
-      - name: Build unsigned Release IPA
+      - name: Build IPA
         run: |
           set -eo pipefail
           ENT=entitlements/TIMEPAY.nonfc.entitlements
@@ -45,19 +42,13 @@ jobs:
           APP=$(find build/derived/Build/Products/Release-iphoneos -maxdepth 1 -type d -name "*.app" | head -n 1)
           echo "APP=$APP"
           test -n "$APP"
-          rm -rf build/Payload
           mkdir -p build/Payload
           cp -R "$APP" build/Payload/
           codesign --force --deep --sign - --entitlements "${ENT}" "build/Payload/$(basename "$APP")" || true
-          (
-            cd build
-            zip -qry ../TIMEPAY-without-nfc.ipa Payload
-          )
-          ls -lh TIMEPAY-without-nfc.ipa
-
-      - name: Upload IPA
-        uses: actions/upload-artifact@v4
+          ( cd build && zip -qry ../TIMEPAY.ipa Payload )
+          ls -lh TIMEPAY.ipa
+      - uses: actions/upload-artifact@v4
         with:
-          name: TIMEPAY-without-nfc
-          path: TIMEPAY-without-nfc.ipa
+          name: TIMEPAY
+          path: TIMEPAY.ipa
           retention-days: 30

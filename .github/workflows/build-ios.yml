@@ -38,25 +38,24 @@ jobs:
 
       - name: Build unsigned Release (iphoneos)
         run: |
-          set -euo pipefail
-          EXTRA_ARGS=()
+          set -eo pipefail
+          XCODEBUILD_ARGS=(
+            -project TIMEPAY.xcodeproj
+            -scheme TIMEPAY
+            -configuration Release
+            -sdk iphoneos
+            -destination 'generic/platform=iOS'
+            -derivedDataPath "build/derived-${{ matrix.variant }}"
+            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGN_IDENTITY=""
+            DEVELOPMENT_TEAM=""
+            CODE_SIGN_ENTITLEMENTS="${{ matrix.entitlements }}"
+          )
           if [ -n "${{ matrix.swift_flags }}" ]; then
-            EXTRA_ARGS+=( "SWIFT_ACTIVE_COMPILATION_CONDITIONS=${{ matrix.swift_flags }}" )
+            XCODEBUILD_ARGS+=( "SWIFT_ACTIVE_COMPILATION_CONDITIONS=${{ matrix.swift_flags }}" )
           fi
-          xcodebuild \
-            -project TIMEPAY.xcodeproj \
-            -scheme TIMEPAY \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/derived-${{ matrix.variant }} \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            CODE_SIGN_ENTITLEMENTS="${{ matrix.entitlements }}" \
-            "${EXTRA_ARGS[@]}" \
-            build
+          xcodebuild "${XCODEBUILD_ARGS[@]}" build
 
       - name: Package IPA
         run: |

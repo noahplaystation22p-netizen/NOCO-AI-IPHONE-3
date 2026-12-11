@@ -1,6 +1,7 @@
 import Foundation
 import CoreNFC
 
+@MainActor
 protocol CoreNFCPaymentScannerDelegate: AnyObject {
     func nfcScannerDidRead(tagUid: String, amountHint: Int?)
     func nfcScannerDidFail(message: String)
@@ -50,7 +51,10 @@ final class CoreNFCPaymentScanner: NSObject, ObservableObject {
         isScanning = true
 
         if NFCTagReaderSession.readingAvailable {
-            let session = NFCTagReaderSession(pollingOption: [.iso14443, .iso15693], delegate: self, queue: nil)
+            guard let session = NFCTagReaderSession(pollingOption: [.iso14443, .iso15693], delegate: self, queue: nil) else {
+                finishFailure("NFC-Tag-Session konnte nicht gestartet werden")
+                return
+            }
             session.alertMessage = "iPhone an TIMEPAY-Tag halten"
             tagSession = session
             session.begin()

@@ -15,9 +15,13 @@ enum PayPhase: Equatable {
 @MainActor
 final class PaymentFlowModel: ObservableObject {
     @Published var phase: PayPhase = .idle
-    @Published var amountMinutes: Int = 15
+    @Published var amountMinutes: Int = 1
     @Published var lastResult: PaymentResult?
     @Published var isPresenting: Bool = false
+
+    /// NFC / Shortcuts confirm sheet (Volume↑↑ → Face ID → pay).
+    @Published var isVolumeConfirmPresenting: Bool = false
+    @Published var volumeConfirmMinutes: Int = 1
 
     private var animationTask: Task<Void, Never>?
 
@@ -25,6 +29,15 @@ final class PaymentFlowModel: ObservableObject {
         amountMinutes = amount
         phase = .idle
         lastResult = nil
+    }
+
+    func presentVolumeConfirm(minutes: Int) {
+        volumeConfirmMinutes = max(1, minutes)
+        isVolumeConfirmPresenting = true
+    }
+
+    func dismissVolumeConfirm() {
+        isVolumeConfirmPresenting = false
     }
 
     func runPayment(
@@ -52,7 +65,6 @@ final class PaymentFlowModel: ObservableObject {
                 }
                 if openUnlockShortcut {
                     let name = PaymentService.shared.settings(in: context).unlockShortcutName
-                    // Brief delay so success UI is visible first
                     try? await Task.sleep(nanoseconds: 700_000_000)
                     PaymentService.shared.openUnlockShortcut(named: name)
                 }

@@ -17,6 +17,7 @@ final class PaymentRouter: ObservableObject {
     }
 
     @Published var pending: PendingDisplay?
+    @Published var pendingVolumeMinutes: Int?
 
     func attach(flow: PaymentFlowModel, context: ModelContext) {
         self.flow = flow
@@ -24,7 +25,13 @@ final class PaymentRouter: ObservableObject {
         flush()
     }
 
-    /// Enqueue a payment that still needs ledger processing (URL / manual / NFC).
+    /// Preferred NFC path: open confirm animation, wait for Volume↑↑ + Face ID.
+    func presentVolumeConfirm(minutes: Int) {
+        pendingVolumeMinutes = max(1, minutes)
+        flush()
+    }
+
+    /// Enqueue a payment that still needs ledger processing (legacy / in-app).
     func enqueue(_ request: PaymentRequest, openUnlockShortcut: Bool) {
         pending = PendingDisplay(request: request, precomputed: nil, openUnlockShortcut: openUnlockShortcut)
         flush()
@@ -37,7 +44,15 @@ final class PaymentRouter: ObservableObject {
     }
 
     func flush() {
-        guard let flow, let context = modelContext, let item = pending else { return }
+        guard let flow else { return }
+
+        if let minutes = pendingVolumeMinutes {
+            pendingVolumeMinutes = nil
+            flow.presentVolumeConfirm(minutes: minutes)
+            return
+        }
+
+        guard let context = modelContext, let item = pending else { return }
         pending = nil
 
         if let precomputed = item.precomputed {

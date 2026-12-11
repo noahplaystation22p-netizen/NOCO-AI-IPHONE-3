@@ -5,40 +5,29 @@ import Foundation
 // MARK: - Shared helpers
 
 enum TimepayIntentPay {
+    /// Opens confirm UI (Volume↑↑ → Face ID → debit → unlock). Does not debit yet.
     @MainActor
-    static func pay(
-        minutes: Int,
-        tagId: String = "",
-        requestId: String = "",
-        openUnlock: Bool = false,
-        showUI: Bool = true
-    ) -> PaymentResult {
+    static func openConfirm(minutes: Int) {
+        PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, minutes))
+    }
+
+    @MainActor
+    static func credit(minutes: Int, note: String) -> PaymentResult {
         let context = ModelContext(SharedModelContainer.shared)
         PaymentService.shared.ensureSeedData(in: context)
-
-        let request = PaymentRequest(
+        return PaymentService.shared.credit(
             amountMinutes: max(1, minutes),
-            tagId: tagId.isEmpty ? nil : tagId,
-            requestId: requestId.isEmpty ? UUID().uuidString : requestId,
-            source: .appIntent
+            note: note.isEmpty ? "Aufstockung" : note,
+            in: context
         )
-        let result = PaymentService.shared.attemptPayment(request, in: context)
-        if showUI {
-            PaymentRouter.shared.presentExisting(request: request, result: result)
-        }
-        if openUnlock, result.success {
-            let name = PaymentService.shared.settings(in: context).unlockShortcutName
-            PaymentService.shared.openUnlockShortcut(named: name)
-        }
-        return result
     }
 }
 
-// MARK: 1) Pay any minutes
+// MARK: 1) Pay any minutes (confirm flow)
 
 struct PayScreenTimeIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: Minuten bezahlen"
-    static var description = IntentDescription("Zieht Minuten vom TIMEPAY-Guthaben ab und zeigt die Zahlung.")
+    static var description = IntentDescription("Öffnet TIMEPAY: zweimal Lauter → Face ID → Zahlung.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Minuten", default: 1)
@@ -52,76 +41,69 @@ struct PayScreenTimeIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let result = TimepayIntentPay.pay(minutes: minutes, tagId: tagId, requestId: requestId)
-        if result.success {
-            return .result(
-                value: true,
-                dialog: IntentDialog(stringLiteral: "Bezahlt: \(minutes) Min. Rest \(result.balanceAfter).")
-            )
-        }
-        return .result(value: false, dialog: IntentDialog(stringLiteral: result.message))
+        TimepayIntentPay.openConfirm(minutes: minutes)
+        return .result(
+            value: true,
+            dialog: IntentDialog(stringLiteral: "Bereit: \(minutes) Min — zweimal Lauter drücken.")
+        )
     }
 }
 
-// MARK: 2–5) Fixed minute payments (easy building blocks)
+// MARK: 2–5) Fixed minute payments
 
 struct Pay1MinuteIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: 1 Minute bezahlen"
-    static var description = IntentDescription("Zahlt genau 1 Minute Bildschirmzeit.")
+    static var description = IntentDescription("Öffnet die 1-Minuten-Zahlung (Volume + Face ID).")
     static var openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let result = TimepayIntentPay.pay(minutes: 1)
-        let dialog: IntentDialog = result.success ? "1 Minute bezahlt." : IntentDialog(stringLiteral: result.message)
-        return .result(value: result.success, dialog: dialog)
+        TimepayIntentPay.openConfirm(minutes: 1)
+        return .result(value: true, dialog: IntentDialog(stringLiteral: "1 Minute — zweimal Lauter zum Bestätigen."))
     }
 }
 
 struct Pay2MinutesIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: 2 Minuten bezahlen"
-    static var description = IntentDescription("Zahlt genau 2 Minuten Bildschirmzeit.")
+    static var description = IntentDescription("Öffnet die 2-Minuten-Zahlung (Volume + Face ID).")
     static var openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let result = TimepayIntentPay.pay(minutes: 2)
-        let dialog: IntentDialog = result.success ? "2 Minuten bezahlt." : IntentDialog(stringLiteral: result.message)
-        return .result(value: result.success, dialog: dialog)
+        TimepayIntentPay.openConfirm(minutes: 2)
+        return .result(value: true, dialog: IntentDialog(stringLiteral: "2 Minuten — zweimal Lauter zum Bestätigen."))
     }
 }
 
 struct Pay3MinutesIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: 3 Minuten bezahlen"
-    static var description = IntentDescription("Zahlt genau 3 Minuten Bildschirmzeit.")
+    static var description = IntentDescription("Öffnet die 3-Minuten-Zahlung (Volume + Face ID).")
     static var openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let result = TimepayIntentPay.pay(minutes: 3)
-        let dialog: IntentDialog = result.success ? "3 Minuten bezahlt." : IntentDialog(stringLiteral: result.message)
-        return .result(value: result.success, dialog: dialog)
+        TimepayIntentPay.openConfirm(minutes: 3)
+        return .result(value: true, dialog: IntentDialog(stringLiteral: "3 Minuten — zweimal Lauter zum Bestätigen."))
     }
 }
 
 struct Pay5MinutesIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: 5 Minuten bezahlen"
-    static var description = IntentDescription("Zahlt genau 5 Minuten Bildschirmzeit.")
+    static var description = IntentDescription("Öffnet die 5-Minuten-Zahlung (Volume + Face ID).")
     static var openAppWhenRun: Bool = true
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let result = TimepayIntentPay.pay(minutes: 5)
-        let dialog: IntentDialog = result.success ? "5 Minuten bezahlt." : IntentDialog(stringLiteral: result.message)
-        return .result(value: result.success, dialog: dialog)
+        TimepayIntentPay.openConfirm(minutes: 5)
+        return .result(value: true, dialog: IntentDialog(stringLiteral: "5 Minuten — zweimal Lauter zum Bestätigen."))
     }
 }
 
-// MARK: 6) Pay + unlock shortcut in one step
+// MARK: 6) Pay + unlock (same confirm flow; unlock runs after Face ID success)
 
 struct PayAndUnlockIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: Bezahlen und entsperren"
-    static var description = IntentDescription("Zieht Minuten ab und startet den Unlock-Kurzbefehl (z. B. Jomo 1 Minute).")
+    static var description = IntentDescription("NFC-Pfad: Confirm → Face ID → Abbuchung → Unlock-Kurzbefehl.")
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Minuten", default: 1)
@@ -129,18 +111,15 @@ struct PayAndUnlockIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        let result = TimepayIntentPay.pay(minutes: minutes, openUnlock: true)
-        if result.success {
-            return .result(
-                value: true,
-                dialog: IntentDialog(stringLiteral: "Bezahlt \(minutes) Min und Unlock gestartet.")
-            )
-        }
-        return .result(value: false, dialog: IntentDialog(stringLiteral: result.message))
+        TimepayIntentPay.openConfirm(minutes: minutes)
+        return .result(
+            value: true,
+            dialog: IntentDialog(stringLiteral: "Bereit: \(minutes) Min — nach Face ID startet Unlock.")
+        )
     }
 }
 
-// MARK: 7) Balance (no UI)
+// MARK: 7) Balance
 
 struct GetBalanceIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: Guthaben abfragen"
@@ -194,13 +173,7 @@ struct AddCreditIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
-        let context = ModelContext(SharedModelContainer.shared)
-        PaymentService.shared.ensureSeedData(in: context)
-        let result = PaymentService.shared.credit(
-            amountMinutes: max(1, minutes),
-            note: note.isEmpty ? "Aufstockung" : note,
-            in: context
-        )
+        let result = TimepayIntentPay.credit(minutes: minutes, note: note)
         return .result(
             value: result.balanceAfter,
             dialog: IntentDialog(stringLiteral: "+\(minutes) Min. Rest \(result.balanceAfter).")
@@ -303,7 +276,6 @@ struct TIMEPAYAppShortcuts: AppShortcutsProvider {
             shortTitle: "Aufstocken",
             systemImageName: "plus.circle.fill"
         )
-        // GetTodaySpentIntent stays as App Intent (Shortcuts search) but not in the 10-slot App Shortcuts catalog.
         AppShortcut(
             intent: RunUnlockShortcutIntent(),
             phrases: ["Unlock mit \(.applicationName)"],

@@ -48,9 +48,9 @@ struct SettingsView: View {
                     }
 
                     Section("Hinweise") {
-                        Text("Tab-Leiste nutzt die systemeigene iOS-TabBar (Liquid Glass ab iOS 26).")
+                        Text("NFC: Automation → TIMEPAY „1 Minute bezahlen“ → zweimal Lauter → Face ID → Unlock.")
                             .font(.caption)
-                        Text("App-Sperre: Jomo Unlock Rule über deinen Kurzbefehl.")
+                        Text("Unlock-Name muss 1:1 zu deinem Jomo-Kurzbefehl passen.")
                             .font(.caption)
                     }
 

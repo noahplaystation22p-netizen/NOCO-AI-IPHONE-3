@@ -1,84 +1,48 @@
 # TIMEPAY – Shortcuts & Jomo bridge
 
-Real app blocking is done by **Jomo**. TIMEPAY only decides whether a payment succeeds and returns that result (or opens an unlock shortcut after an in-app Core NFC pay).
+App-Sperre läuft über **Jomo**. TIMEPAY bucht Minuten und startet danach deinen Unlock-Kurzbefehl.
 
-## Prerequisites
+## Empfohlener NFC-Flow (1 Minute)
 
-1. Install **Jomo** and create a blocking rule/template for the apps you want locked (Always-On / schedule template as in Jomo’s docs).
-2. Install **Shortcuts**.
-3. Install TIMEPAY (`without-nfc` or `with-nfc` IPA).
-4. Prefer **blank** NTAG215 tags for Shortcuts automations (UID trigger; avoids system URL banners).
+1. **Kurzbefehle → Automation → NFC** → Sofort ausführen  
+2. Aktion: **TIMEPAY: 1 Minute bezahlen**  
+3. TIMEPAY öffnet Confirm-UI  
+4. **Zweimal Lauter** → **Face ID** → Abbuchung + Sound  
+5. TIMEPAY startet den Unlock-Kurzbefehl (Name in **Konto**)
 
-## A. NFC automation → TIMEPAY Pay → Jomo (recommended)
+Optional davor: **TIMEPAY: Genug Guthaben?** (1 Minute).
 
-One automation per physical tag / amount (example: 15 minutes).
+### Unlock-Kurzbefehl (Bridge)
 
-### 1. Create the personal automation
-
-1. Shortcuts → Automation → New Automation → **NFC**.
-2. Scan the tag → name it e.g. `TIMEPAY 15`.
-3. Enable **Run Immediately** (disable Ask Before Running).
-4. Add actions:
-
-**Action 1 – Run TIMEPAY pay**
-
-- Search for TIMEPAY / **Pay Screen Time** (App Intent).
-- Set **Minutes** to `15` (or 30 / 60 for other tags).
-- Optionally set **Tag ID** to a stable label (e.g. `tag-15`).
-- Turn off **Show When Run** if available.
-
-**Action 2 – If payment succeeded**
-
-- Add **If** using the result from the Pay intent (success / boolean).
-- **Then:** Jomo → **Start Session** (or **Stop Session** / unlock flow matching your template).
-  - Pick your always-on block template.
-  - Set duration to **15** minutes (match the payment), or use template timing as documented by Jomo.
-  - Disable Show When Run.
-- **Otherwise:** optional notification “Nicht genug Guthaben”.
-
-Repeat for 30- and 60-minute tags with matching amounts.
-
-### 2. URL-scheme fallback (if Intent is missing after install)
-
-Automation action: **Open URLs**
-
-```text
-timepay://pay?minutes=15&tag=tag-15&request=nfc-15
-```
-
-Dann einen Kurzbefehl anlegen (Name beliebig, z. B. `TIMEPAY-Unlock` oder dein 1‑Minuten-Unlock):
+Lege einen Kurzbefehl an (z. B. aus  
+https://www.icloud.com/shortcuts/024873814f69468c943260ac5374d16a ):
 
 1. Aktion **Jomo → Unlock Rule**
 2. Regelnamen exakt eintragen
-3. Dauer z. B. **1 Minute** (oder 15/30/60)
+3. Dauer **1 Minute**
 
-Diesen Namen in TIMEPAY unter **Einstellungen → Unlock-Kurzbefehl** eintragen. Nach erfolgreicher Zahlung startet TIMEPAY ihn per `shortcuts://x-callback-url/run-shortcut` (ohne dass du die App manuell öffnen musst).
+Diesen Namen 1:1 in TIMEPAY → **Konto → Unlock-Kurzbefehl** speichern.
 
-> Note: Open URL alone cannot branch on balance. Prefer the App Intent + If result flow.
+URL-Fallback: `timepay://pay?minutes=1`
 
-## B. Core NFC path (with-nfc IPA)
+## Volume-Tasten
 
-1. Open TIMEPAY → NFC → **Scan & Pay** (or Pay tab).
-2. Hold the phone to the tag; TIMEPAY runs the shared pay pipeline.
-3. On success, TIMEPAY opens `shortcuts://run-shortcut?name=TIMEPAY-Unlock` (configurable).
-4. Ensure that shortcut starts the Jomo session with the correct duration—or use separate unlock shortcuts per amount and map them in Settings later.
+| Geste | Wirkung |
+|-------|---------|
+| Zweimal **Lauter** | Zahlung bestätigen → Face ID |
+| Zweimal **Leiser** | Abbrechen |
 
-**Important:** If the same tag also has a Shortcuts NFC automation, both may fire. While testing Core NFC, disable the automation (or rely on TIMEPAY’s 10s debounce).
+Die Abbuchung passiert **erst nach Face ID**, nicht beim NFC-Scan.
 
-## C. Soft layer (not a real lock)
+## Geräte-Checkliste
 
-Optional: Automation **App Is Opened** → Open TIMEPAY. This is a reminder/redirect only. Document it as soft protection, not a substitute for Jomo.
+- [ ] NFC-Automation läuft sofort
+- [ ] Confirm-Animation erscheint
+- [ ] Volume↑↑ + Face ID bucht 1 Minute
+- [ ] Unlock-Kurzbefehl startet danach
+- [ ] Volume↓↓ bricht ab ohne Abbuchung
+- [ ] Doppelscan wird per Debounce ignoriert
 
-## Device checklist
+## Sicherheit
 
-- [ ] NFC automation runs immediately without confirmation
-- [ ] Pay Intent declines with empty balance; Jomo does not unlock
-- [ ] Pay Intent succeeds with balance; Jomo session starts for paid minutes
-- [ ] Double tap within 10s does not double-charge
-- [ ] Core NFC pay (if IPA allows) triggers unlock shortcut once
-- [ ] Jomo re-blocks after session ends
-
-## Security notes
-
-- Anyone who can run Shortcuts on the unlocked phone can bypass TIMEPAY by calling Jomo directly—acceptable for a self-control tool, not for parental enforcement.
-- Do not write custom URL schemes onto tags for background tag reading; use Shortcuts UID automations or in-app Core NFC instead.
+Wer Shortcuts auf dem entsperrten iPhone bedienen kann, kann Jomo auch direkt starten — ok für Selbstkontrolle, nicht für Parental Control.

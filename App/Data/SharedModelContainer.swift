@@ -1,0 +1,24 @@
+import Foundation
+import SwiftData
+
+enum SharedModelContainer {
+    static let shared: ModelContainer = {
+        do {
+            return try make()
+        } catch {
+            fatalError("SwiftData container failed: \(error)")
+        }
+    }()
+
+    static func make() throws -> ModelContainer {
+        let schema = Schema([
+            WalletState.self,
+            LedgerTransaction.self,
+            ActivityDefinition.self,
+            NFCTagBinding.self,
+            AppSettings.self
+        ])
+        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        return try ModelContainer(for: schema, configurations: [configuration])
+    }
+}

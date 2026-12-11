@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.timepay.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>timepay</string>
+			</array>
+		</dict>
+	</array>
+	<key>NFCReaderUsageDescription</key>
+	<string>TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.</string>
+</dict>
+</plist>

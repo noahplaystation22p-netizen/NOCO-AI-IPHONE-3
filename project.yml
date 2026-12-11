@@ -1,0 +1,54 @@
+name: TIMEPAY
+options:
+  bundleIdPrefix: com.timepay
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.0"
+    GENERATE_INFOPLIST_FILE: YES
+
+targets:
+  TIMEPAY:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+        excludes:
+          - "**/.DS_Store"
+    resources:
+      - path: App/Resources
+    dependencies:
+      - sdk: CoreNFC.framework
+      - sdk: AppIntents.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.timepay.app
+        PRODUCT_NAME: TIMEPAY
+        INFOPLIST_KEY_CFBundleDisplayName: TIMEPAY
+        INFOPLIST_KEY_LSRequiresIPhoneOS: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.
+        INFOPLIST_KEY_NSSupportsLiveActivities: NO
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+        # Overridden in CI per matrix (nfc / nonfc)
+        CODE_SIGN_ENTITLEMENTS: entitlements/TIMEPAY.nonfc.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.timepay.app
+            CFBundleURLSchemes:
+              - timepay
+        NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.

@@ -24,8 +24,11 @@ final class PaymentService {
     private let debounceDefaultsKey = "timepay.debounce.map"
 
     func ensureSeedData(in context: ModelContext) {
-        let wallet = fetchWallet(in: context)
-        if wallet == nil {
+        if let wallet = fetchWallet(in: context) {
+            if wallet.cardNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                wallet.cardNumber = WalletState.makeCardNumber()
+            }
+        } else {
             context.insert(WalletState(balanceMinutes: 60))
         }
         if let existing = fetchSettings(in: context) {
@@ -182,6 +185,19 @@ final class PaymentService {
         return trimmed
     }
 
+    func unlockShortcutName(forMinutes minutes: Int, in context: ModelContext) -> String {
+        let settings = settings(in: context)
+        let raw = settings.unlockShortcut(forMinutes: minutes)
+        let resolved = Self.resolveShortcutName(from: raw)
+        if !resolved.isEmpty { return resolved }
+        // Fallback: 5/10 use 1-min shortcut if not set separately.
+        return Self.resolveShortcutName(from: settings.unlockShortcutName)
+    }
+
+    func openUnlockShortcut(forMinutes minutes: Int, in context: ModelContext) {
+        openUnlockShortcut(named: unlockShortcutName(forMinutes: minutes, in: context))
+    }
+
     func openUnlockShortcut(named name: String) {
         let resolved = Self.resolveShortcutName(from: name)
         guard !resolved.isEmpty else { return }
@@ -192,6 +208,17 @@ final class PaymentService {
             "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(back)"
         guard let url = URL(string: urlString) else { return }
         UIApplication.shared.open(url)
+    }
+
+    func cardNumber(in context: ModelContext) -> String {
+        if let wallet = fetchWallet(in: context) {
+            if wallet.cardNumber.isEmpty {
+                wallet.cardNumber = WalletState.makeCardNumber()
+                try? context.save()
+            }
+            return wallet.cardNumber
+        }
+        return WalletState.makeCardNumber()
     }
 
     func openShortcutsApp() {

@@ -289,14 +289,16 @@ struct VolumeConfirmPayView: View {
         if result.success {
             UnlockLiveActivityController.shared.start(minutes: minutes)
             await playSuccessSequence()
-            let name = PaymentService.shared.settings(in: modelContext).unlockShortcutName
-            // Keep success UI visible longer, then unlock → Home.
+            // Keep success UI visible longer, then unlock (1/5/10 shortcut) → Home.
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             PaymentHaptics.soft()
-            PaymentService.shared.openUnlockShortcut(named: name)
+            PaymentService.shared.openUnlockShortcut(forMinutes: minutes, in: modelContext)
             scheduleExitToHome(after: 1.6)
         } else {
             PaymentHaptics.error()
+            if PaymentService.shared.settings(in: modelContext).soundEnabled {
+                PaymentSoundPlayer.shared.playDecline()
+            }
             phase = .failed(result.message)
         }
     }

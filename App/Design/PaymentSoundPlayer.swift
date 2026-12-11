@@ -9,8 +9,26 @@ final class PaymentSoundPlayer {
     private var player: AVAudioPlayer?
 
     func playSuccess() {
-        guard let url = Bundle.main.url(forResource: "payment_success", withExtension: "wav") else {
-            playSystemFallback()
+        playResource("payment_success") {
+            AudioServicesPlaySystemSound(1110)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                AudioServicesPlaySystemSound(1111)
+            }
+        }
+    }
+
+    func playDecline() {
+        playResource("payment_decline") {
+            AudioServicesPlaySystemSound(1053) // low reject-ish
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                AudioServicesPlaySystemSound(1073)
+            }
+        }
+    }
+
+    private func playResource(_ name: String, fallback: @escaping () -> Void) {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
+            fallback()
             return
         }
         do {
@@ -21,15 +39,7 @@ final class PaymentSoundPlayer {
             player?.prepareToPlay()
             player?.play()
         } catch {
-            playSystemFallback()
-        }
-    }
-
-    private func playSystemFallback() {
-        // Bright mail-sent / confirm-ish system sounds as last resort
-        AudioServicesPlaySystemSound(1110)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            AudioServicesPlaySystemSound(1111)
+            fallback()
         }
     }
 }

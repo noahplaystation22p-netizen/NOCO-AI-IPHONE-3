@@ -23,10 +23,18 @@ enum PaymentSource: String, Codable {
 final class WalletState {
     var balanceMinutes: Int
     var updatedAt: Date
+    /// Visual card number (spaces ok), persisted for wallet look.
+    var cardNumber: String = ""
 
-    init(balanceMinutes: Int = 0) {
+    init(balanceMinutes: Int = 0, cardNumber: String = "") {
         self.balanceMinutes = balanceMinutes
         self.updatedAt = .now
+        self.cardNumber = cardNumber.isEmpty ? Self.makeCardNumber() : cardNumber
+    }
+
+    static func makeCardNumber() -> String {
+        let parts = (0..<4).map { _ in String(format: "%04d", Int.random(in: 1000...9999)) }
+        return parts.joined(separator: " ")
     }
 }
 
@@ -105,7 +113,10 @@ final class AppSettings {
     var dailyLimitMinutes: Int
     var defaultPayMinutes: Int
     var soundEnabled: Bool
+    /// 1-minute unlock shortcut (legacy field name kept for migration).
     var unlockShortcutName: String
+    var unlockShortcut5Min: String = ""
+    var unlockShortcut10Min: String = ""
     var debounceSeconds: Int
 
     init(
@@ -113,12 +124,24 @@ final class AppSettings {
         defaultPayMinutes: Int = 1,
         soundEnabled: Bool = true,
         unlockShortcutName: String = "",
+        unlockShortcut5Min: String = "",
+        unlockShortcut10Min: String = "",
         debounceSeconds: Int = 3
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes
         self.soundEnabled = soundEnabled
         self.unlockShortcutName = unlockShortcutName
+        self.unlockShortcut5Min = unlockShortcut5Min
+        self.unlockShortcut10Min = unlockShortcut10Min
         self.debounceSeconds = debounceSeconds
+    }
+
+    func unlockShortcut(forMinutes minutes: Int) -> String {
+        switch minutes {
+        case 5: return unlockShortcut5Min
+        case 10: return unlockShortcut10Min
+        default: return unlockShortcutName
+        }
     }
 }

@@ -65,11 +65,13 @@ final class PaymentFlowModel: ObservableObject {
                     PaymentSoundPlayer.shared.playSuccess()
                 }
                 if openUnlockShortcut {
-                    let name = PaymentService.shared.settings(in: context).unlockShortcutName
                     try? await Task.sleep(nanoseconds: 700_000_000)
-                    PaymentService.shared.openUnlockShortcut(named: name)
+                    PaymentService.shared.openUnlockShortcut(forMinutes: request.amountMinutes, in: context)
                 }
             } else {
+                if PaymentService.shared.settings(in: context).soundEnabled {
+                    PaymentSoundPlayer.shared.playDecline()
+                }
                 phase = .declined(result.message)
             }
         }

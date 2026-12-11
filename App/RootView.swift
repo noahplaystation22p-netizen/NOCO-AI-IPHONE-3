@@ -36,14 +36,13 @@ struct RootView: View {
         .onOpenURL(perform: handleURL)
     }
 
-    /// System Tab bar — sits at the bottom, Liquid Glass on iOS 26, swipe between tabs.
     @available(iOS 18.0, *)
     private var modernTabs: some View {
         TabView {
             Tab("Home", systemImage: "house.fill") {
                 TimepayScreen { DashboardView() }
             }
-            Tab("Zahlen", systemImage: "arrow.up.arrow.down") {
+            Tab("Aufstocken", systemImage: "plus.circle.fill") {
                 TimepayScreen { TopUpPayView() }
             }
             Tab("Konto", systemImage: "person.fill") {
@@ -60,7 +59,7 @@ struct RootView: View {
             TimepayScreen { DashboardView() }
                 .tabItem { Label("Home", systemImage: "house.fill") }
             TimepayScreen { TopUpPayView() }
-                .tabItem { Label("Zahlen", systemImage: "arrow.up.arrow.down") }
+                .tabItem { Label("Aufstocken", systemImage: "plus.circle.fill") }
             TimepayScreen { SettingsView() }
                 .tabItem { Label("Konto", systemImage: "person.fill") }
             TimepayScreen { NFCSetupView() }
@@ -73,7 +72,6 @@ struct RootView: View {
         let host = url.host?.lowercased() ?? ""
         let path = url.path.lowercased()
 
-        // Return from Shortcuts after unlock → close pay UI and leave to Home Screen.
         if host == "home" || host == "paid" || host == "stay" || path.contains("paid") || path.contains("home") {
             flow.dismissVolumeConfirm()
             flow.dismiss()
@@ -105,24 +103,19 @@ private struct TimepayScreen<Content: View>: View {
     }
 }
 
-/// Center tab: amount entry for pay / top-up.
+/// Only top-up — pay lives on Home (1 / 5 / 10).
 struct TopUpPayView: View {
     @Environment(\.modelContext) private var modelContext
-    @EnvironmentObject private var flow: PaymentFlowModel
     @State private var digits = "0"
-    @State private var mode: Mode = .pay
-
-    enum Mode: String, CaseIterable {
-        case pay = "Zahlen"
-        case topUp = "Aufstocken"
-    }
+    @State private var showConfirm = false
+    @State private var flashOK = false
 
     private var amount: Int { Int(digits) ?? 0 }
 
     var body: some View {
         VStack(spacing: 18) {
             HStack {
-                Text(mode == .pay ? "Zahlen" : "Aufstocken")
+                Text("Aufstocken")
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                 Spacer()
@@ -130,11 +123,10 @@ struct TopUpPayView: View {
             .padding(.horizontal, 22)
             .padding(.top, 12)
 
-            Picker("", selection: $mode) {
-                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 22)
+            Text("Minuten nur nach Bestätigung der Aktivität + Face ID.")
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+                .padding(.horizontal, 22)
 
             Spacer(minLength: 8)
 
@@ -147,24 +139,22 @@ struct TopUpPayView: View {
                 .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
 
+            if flashOK {
+                Text("Gutgeschrieben")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.success)
+            }
+
             Spacer(minLength: 8)
 
             keypad
 
             Button {
                 guard amount > 0 else { return }
-                if mode == .pay {
-                    PaymentRouter.shared.presentVolumeConfirm(minutes: amount)
-                } else {
-                    _ = PaymentService.shared.credit(
-                        amountMinutes: amount,
-                        note: "Aufstockung",
-                        in: modelContext
-                    )
-                    digits = "0"
-                }
+                PaymentHaptics.light()
+                showConfirm = true
             } label: {
-                Text(mode == .pay ? "Weiter" : "Gutschreiben")
+                Text("Weiter zur Bestätigung")
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
@@ -176,6 +166,17 @@ struct TopUpPayView: View {
             .padding(.bottom, 8)
             .disabled(amount == 0)
             .opacity(amount == 0 ? 0.45 : 1)
+        }
+        .sheet(isPresented: $showConfirm) {
+            TopUpConfirmSheet(amount: amount) { success in
+                showConfirm = false
+                if success {
+                    digits = "0"
+                    flashOK = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { flashOK = false }
+                }
+            }
+            .presentationDetents([.large])
         }
     }
 

@@ -10,9 +10,13 @@ struct DashboardView: View {
         PaymentService.shared.balance(in: modelContext)
     }
 
+    private var cardNumber: String {
+        PaymentService.shared.cardNumber(in: modelContext)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 24) {
                 HStack {
                     Text("TIMEPAY")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
@@ -26,37 +30,17 @@ struct DashboardView: View {
                         .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
                 }
 
-                VirtualTimeCard(balance: balance)
+                VirtualTimeCard(balance: balance, cardNumber: cardNumber)
 
-                Button {
-                    PaymentHaptics.light()
-                    PaymentRouter.shared.presentVolumeConfirm(
-                        minutes: PaymentService.shared.settings(in: modelContext).defaultPayMinutes
-                    )
-                } label: {
-                    HStack {
-                        Image(systemName: "wave.3.right")
-                        Text("1 Minute bezahlen")
-                            .font(.system(size: 17, weight: .bold, design: .rounded))
-                        Spacer()
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 18)
-                    .background {
-                        Capsule(style: .continuous)
-                            .fill(.ultraThinMaterial)
-                            .overlay {
-                                Capsule(style: .continuous).fill(TimepayTheme.accentGradient.opacity(0.85))
-                            }
-                            .overlay {
-                                Capsule(style: .continuous)
-                                    .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
-                            }
-                    }
-                    .shadow(color: TimepayTheme.accentBlue.opacity(0.35), radius: 16, y: 8)
+                Text("Bezahlen")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+
+                HStack(spacing: 10) {
+                    payChip(1)
+                    payChip(5)
+                    payChip(10)
                 }
-                .buttonStyle(GlassPrimaryButtonStyle())
 
                 if !transactions.isEmpty {
                     GlassCard {
@@ -82,5 +66,37 @@ struct DashboardView: View {
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
+    }
+
+    private func payChip(_ minutes: Int) -> some View {
+        Button {
+            PaymentHaptics.light()
+            PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
+        } label: {
+            VStack(spacing: 6) {
+                Text("\(minutes)")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Text("Min")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .opacity(0.8)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 18)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(TimepayTheme.accentGradient.opacity(0.55))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+                    }
+            }
+            .shadow(color: TimepayTheme.accentBlue.opacity(0.25), radius: 12, y: 6)
+        }
+        .buttonStyle(GlassPrimaryButtonStyle())
     }
 }

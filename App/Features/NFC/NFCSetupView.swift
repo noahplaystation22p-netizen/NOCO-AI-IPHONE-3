@@ -12,8 +12,12 @@ struct NFCSetupView: View {
     @State private var pendingUid: String?
     @State private var statusMessage = ""
 
-    private var unlockName: String {
-        PaymentService.shared.settings(in: modelContext).unlockShortcutName
+    private var unlockSummary: String {
+        let s = PaymentService.shared.settings(in: modelContext)
+        let one = s.unlockShortcutName.isEmpty ? "—" : s.unlockShortcutName
+        let five = s.unlockShortcut5Min.isEmpty ? "—" : s.unlockShortcut5Min
+        let ten = s.unlockShortcut10Min.isEmpty ? "—" : s.unlockShortcut10Min
+        return "1: \(one) · 5: \(five) · 10: \(ten)"
     }
 
     var body: some View {
@@ -35,9 +39,7 @@ struct NFCSetupView: View {
                 stepCard(
                     number: "2",
                     title: "Jomo in Konto verknüpfen",
-                    body: unlockName.isEmpty
-                        ? "Unter Konto den exakten Namen deines Jomo-Kurzbefehls eintragen (der mit 1 Minute Unlock)."
-                        : "Aktuell verknüpft: „\(unlockName)“."
+                    body: "Unter Konto je einen Unlock-Kurzbefehl für 1 / 5 / 10 Minuten eintragen.\n\(unlockSummary)"
                 )
                 stepCard(
                     number: "3",
@@ -49,14 +51,13 @@ struct NFCSetupView: View {
                     Text("Status")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
-                    HStack {
-                        Text("Unlock-Kurzbefehl")
-                        Spacer()
-                        Text(unlockName.isEmpty ? "Fehlt → Konto" : unlockName)
-                            .foregroundStyle(unlockName.isEmpty ? TimepayTheme.danger : TimepayTheme.success)
-                            .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Unlock-Kurzbefehle")
+                        Text(unlockSummary)
+                            .foregroundStyle(TimepayTheme.accentBlueSoft)
+                            .lineLimit(2)
                     }
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
 
                     HStack {

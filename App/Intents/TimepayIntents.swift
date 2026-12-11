@@ -63,30 +63,6 @@ struct Pay1MinuteIntent: AppIntent {
     }
 }
 
-struct Pay2MinutesIntent: AppIntent {
-    static var title: LocalizedStringResource = "TIMEPAY: 2 Minuten bezahlen"
-    static var description = IntentDescription("Öffnet die 2-Minuten-Zahlung (Volume + Face ID).")
-    static var openAppWhenRun: Bool = true
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        TimepayIntentPay.openConfirm(minutes: 2)
-        return .result(value: true, dialog: IntentDialog(stringLiteral: "2 Minuten — zweimal Lauter zum Bestätigen."))
-    }
-}
-
-struct Pay3MinutesIntent: AppIntent {
-    static var title: LocalizedStringResource = "TIMEPAY: 3 Minuten bezahlen"
-    static var description = IntentDescription("Öffnet die 3-Minuten-Zahlung (Volume + Face ID).")
-    static var openAppWhenRun: Bool = true
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
-        TimepayIntentPay.openConfirm(minutes: 3)
-        return .result(value: true, dialog: IntentDialog(stringLiteral: "3 Minuten — zweimal Lauter zum Bestätigen."))
-    }
-}
-
 struct Pay5MinutesIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: 5 Minuten bezahlen"
     static var description = IntentDescription("Öffnet die 5-Minuten-Zahlung (Volume + Face ID).")
@@ -96,6 +72,18 @@ struct Pay5MinutesIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
         TimepayIntentPay.openConfirm(minutes: 5)
         return .result(value: true, dialog: IntentDialog(stringLiteral: "5 Minuten — zweimal Lauter zum Bestätigen."))
+    }
+}
+
+struct Pay10MinutesIntent: AppIntent {
+    static var title: LocalizedStringResource = "TIMEPAY: 10 Minuten bezahlen"
+    static var description = IntentDescription("Öffnet die 10-Minuten-Zahlung (Volume + Face ID).")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Bool> & ProvidesDialog {
+        TimepayIntentPay.openConfirm(minutes: 10)
+        return .result(value: true, dialog: IntentDialog(stringLiteral: "10 Minuten — zweimal Lauter zum Bestätigen."))
     }
 }
 
@@ -229,22 +217,16 @@ struct TIMEPAYAppShortcuts: AppShortcutsProvider {
             systemImageName: "1.circle.fill"
         )
         AppShortcut(
-            intent: Pay2MinutesIntent(),
-            phrases: ["2 Minuten mit \(.applicationName) bezahlen"],
-            shortTitle: "2 Minuten",
-            systemImageName: "2.circle.fill"
-        )
-        AppShortcut(
-            intent: Pay3MinutesIntent(),
-            phrases: ["3 Minuten mit \(.applicationName) bezahlen"],
-            shortTitle: "3 Minuten",
-            systemImageName: "3.circle.fill"
-        )
-        AppShortcut(
             intent: Pay5MinutesIntent(),
             phrases: ["5 Minuten mit \(.applicationName) bezahlen"],
             shortTitle: "5 Minuten",
             systemImageName: "5.circle.fill"
+        )
+        AppShortcut(
+            intent: Pay10MinutesIntent(),
+            phrases: ["10 Minuten mit \(.applicationName) bezahlen"],
+            shortTitle: "10 Minuten",
+            systemImageName: "10.circle.fill"
         )
         AppShortcut(
             intent: PayScreenTimeIntent(),

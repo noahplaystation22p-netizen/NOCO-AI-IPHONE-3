@@ -303,12 +303,7 @@ struct TIMEPAYAppShortcuts: AppShortcutsProvider {
             shortTitle: "Aufstocken",
             systemImageName: "plus.circle.fill"
         )
-        AppShortcut(
-            intent: GetTodaySpentIntent(),
-            phrases: ["Heutiger Verbrauch in \(.applicationName)"],
-            shortTitle: "Heute verbraucht",
-            systemImageName: "chart.bar"
-        )
+        // GetTodaySpentIntent stays as App Intent (Shortcuts search) but not in the 10-slot App Shortcuts catalog.
         AppShortcut(
             intent: RunUnlockShortcutIntent(),
             phrases: ["Unlock mit \(.applicationName)"],

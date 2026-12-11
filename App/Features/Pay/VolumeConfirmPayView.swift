@@ -1,6 +1,7 @@
 import SwiftUI
+import UIKit
 
-/// NFC/Shortcuts open this sheet: cool idle animation → Volume↑↑ → Face ID → debit → success + unlock.
+/// NFC/Shortcuts → Volume↑↑ → Face ID → debit → success burst + unlock.
 struct VolumeConfirmPayView: View {
     let minutes: Int
     var onFinished: () -> Void
@@ -10,7 +11,13 @@ struct VolumeConfirmPayView: View {
     @State private var phase: Phase = .awaitVolume
     @State private var pulse = false
     @State private var ring = false
-    @State private var errorText: String?
+    @State private var successBurst = false
+    @State private var checkScale: CGFloat = 0.2
+    @State private var checkOpacity: Double = 0
+    @State private var ringExpand: CGFloat = 0.6
+    @State private var ringOpacity: Double = 0
+    @State private var sparkle = false
+    @State private var dismissTask: Task<Void, Never>?
 
     enum Phase: Equatable {
         case awaitVolume
@@ -25,51 +32,54 @@ struct VolumeConfirmPayView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            // Soft ambient glow only — no busy backgrounds
-            Circle()
-                .fill(TimepayTheme.accentBlue.opacity(0.2))
-                .frame(width: 280, height: 280)
-                .blur(radius: 60)
-                .scaleEffect(pulse ? 1.15 : 0.9)
-                .offset(y: -40)
+            ambientGlow
 
-            VStack(spacing: 28) {
+            VStack(spacing: 24) {
+                HStack {
+                    Spacer()
+                    Button {
+                        forceClose()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(width: 36, height: 36)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Schließen")
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 12)
+
                 Spacer()
 
-                ZStack {
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                        .frame(width: 160, height: 160)
-                        .scaleEffect(ring ? 1.08 : 0.94)
-                        .opacity(ring ? 0.35 : 0.8)
-
-                    Circle()
-                        .fill(.ultraThinMaterial)
-                        .frame(width: 132, height: 132)
-                        .overlay {
-                            Circle().strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
-                        }
-
-                    Image(systemName: phaseIcon)
-                        .font(.system(size: 44, weight: .medium))
-                        .foregroundStyle(.white)
-                        .symbolEffect(.pulse, isActive: phase == .awaitVolume)
-                }
+                heroOrb
 
                 Text(titleText)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
+                    .animation(.easeOut(duration: 0.25), value: phase)
 
                 if phase == .awaitVolume {
-                    VStack(spacing: 10) {
-                        Text("\(minutes) Minute\(minutes == 1 ? "" : "n") bezahlen")
+                    VStack(spacing: 12) {
+                        Text("\(minutes) Minute\(minutes == 1 ? "" : "n") jetzt bezahlen")
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
 
                         instructionPill(icon: "speaker.plus.fill", text: "Zweimal Lauter → bezahlen")
                         instructionPill(icon: "speaker.minus.fill", text: "Zweimal Leiser → abbrechen")
                     }
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                }
+
+                if phase == .success {
+                    Text("Freigeschaltet")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.success)
+                        .transition(.opacity)
                 }
 
                 if case .failed(let msg) = phase {
@@ -77,20 +87,14 @@ struct VolumeConfirmPayView: View {
                         .font(.system(size: 15, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.danger)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, 24)
-                }
-
-                if let errorText {
-                    Text(errorText)
-                        .font(.caption)
-                        .foregroundStyle(TimepayTheme.danger)
+                        .padding(.horizontal, 28)
                 }
 
                 Spacer()
 
-                if phase == .success || phase == .cancelled || isFailed {
-                    Button(phase == .success ? "Fertig" : "Schließen") {
-                        onFinished()
+                if case .failed = phase {
+                    Button("Nochmal") {
+                        restartAwait()
                     }
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
                     .foregroundStyle(.black)
@@ -103,32 +107,107 @@ struct VolumeConfirmPayView: View {
                     Color.clear.frame(height: 36)
                 }
             }
-            .padding(.horizontal, 20)
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
                 pulse = true
                 ring = true
             }
-            volume.onEvent = { event in
-                guard phase == .awaitVolume else { return }
-                switch event {
-                case .doubleVolumeUp:
-                    Task { await confirmPay() }
-                case .doubleVolumeDown:
-                    cancelPay()
-                }
-            }
+            bindVolume()
             volume.start()
         }
         .onDisappear {
+            dismissTask?.cancel()
             volume.stop()
         }
     }
 
-    private var isFailed: Bool {
-        if case .failed = phase { return true }
-        return false
+    private var ambientGlow: some View {
+        ZStack {
+            Circle()
+                .fill((phase == .success ? TimepayTheme.success : TimepayTheme.accentBlue).opacity(0.22))
+                .frame(width: 300, height: 300)
+                .blur(radius: 70)
+                .scaleEffect(pulse ? 1.18 : 0.88)
+                .offset(y: -30)
+
+            if phase == .success {
+                Circle()
+                    .fill(TimepayTheme.success.opacity(0.18))
+                    .frame(width: 420, height: 420)
+                    .blur(radius: 50)
+                    .scaleEffect(successBurst ? 1.2 : 0.4)
+                    .opacity(successBurst ? 0.35 : 0.8)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var heroOrb: some View {
+        ZStack {
+            // Expanding success rings
+            if phase == .success {
+                ForEach(0..<3, id: \.self) { i in
+                    Circle()
+                        .strokeBorder(TimepayTheme.success.opacity(0.45 - Double(i) * 0.12), lineWidth: 2)
+                        .frame(width: 150, height: 150)
+                        .scaleEffect(ringExpand + CGFloat(i) * 0.22)
+                        .opacity(ringOpacity * (1 - Double(i) * 0.25))
+                }
+
+                // Sparkles
+                ForEach(0..<8, id: \.self) { i in
+                    Circle()
+                        .fill(TimepayTheme.success.opacity(sparkle ? 0.9 : 0.2))
+                        .frame(width: 6, height: 6)
+                        .offset(y: sparkle ? -110 : -50)
+                        .rotationEffect(.degrees(Double(i) * 45))
+                        .opacity(sparkle ? 0 : 1)
+                }
+            }
+
+            if phase != .success {
+                Circle()
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    .frame(width: 168, height: 168)
+                    .scaleEffect(ring ? 1.06 : 0.94)
+                    .opacity(ring ? 0.3 : 0.75)
+            }
+
+            Circle()
+                .fill(.ultraThinMaterial)
+                .frame(width: 136, height: 136)
+                .overlay {
+                    Circle()
+                        .strokeBorder(
+                            phase == .success
+                                ? AnyShapeStyle(TimepayTheme.success.opacity(0.7))
+                                : AnyShapeStyle(TimepayTheme.glassStrokeGradient),
+                            lineWidth: 1.4
+                        )
+                }
+                .shadow(
+                    color: (phase == .success ? TimepayTheme.success : TimepayTheme.accentBlue)
+                        .opacity(phase == .success ? 0.55 : 0.25),
+                    radius: phase == .success ? 28 : 16
+                )
+
+            Group {
+                if phase == .success {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 52, weight: .bold))
+                        .foregroundStyle(TimepayTheme.success)
+                        .scaleEffect(checkScale)
+                        .opacity(checkOpacity)
+                } else {
+                    Image(systemName: phaseIcon)
+                        .font(.system(size: 44, weight: .medium))
+                        .foregroundStyle(.white)
+                        .symbolEffect(.pulse, isActive: phase == .awaitVolume)
+                }
+            }
+        }
+        .frame(height: 220)
     }
 
     private var titleText: String {
@@ -166,6 +245,18 @@ struct VolumeConfirmPayView: View {
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
     }
 
+    private func bindVolume() {
+        volume.onEvent = { event in
+            guard phase == .awaitVolume else { return }
+            switch event {
+            case .doubleVolumeUp:
+                Task { await confirmPay() }
+            case .doubleVolumeDown:
+                cancelPay()
+            }
+        }
+    }
+
     @MainActor
     private func confirmPay() async {
         phase = .authenticating
@@ -175,7 +266,9 @@ struct VolumeConfirmPayView: View {
             phase = .failed("Face ID abgebrochen")
             return
         }
-        phase = .processing
+        withAnimation(.easeInOut(duration: 0.2)) {
+            phase = .processing
+        }
         let request = PaymentRequest(
             amountMinutes: minutes,
             requestId: UUID().uuidString,
@@ -183,20 +276,70 @@ struct VolumeConfirmPayView: View {
         )
         let result = PaymentService.shared.attemptPayment(request, in: modelContext)
         if result.success {
-            phase = .success
-            if PaymentService.shared.settings(in: modelContext).soundEnabled {
-                PaymentSoundPlayer.shared.playSuccess()
-            }
+            await playSuccessSequence()
             let name = PaymentService.shared.settings(in: modelContext).unlockShortcutName
-            try? await Task.sleep(nanoseconds: 450_000_000)
             PaymentService.shared.openUnlockShortcut(named: name)
+            scheduleAutoClose(after: 1.35)
         } else {
             phase = .failed(result.message)
         }
     }
 
+    @MainActor
+    private func playSuccessSequence() async {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.72)) {
+            phase = .success
+            successBurst = true
+            checkScale = 1.0
+            checkOpacity = 1
+            ringExpand = 1.35
+            ringOpacity = 1
+            sparkle = true
+        }
+        if PaymentService.shared.settings(in: modelContext).soundEnabled {
+            PaymentSoundPlayer.shared.playSuccess()
+        }
+        try? await Task.sleep(nanoseconds: 550_000_000)
+    }
+
     private func cancelPay() {
         volume.stop()
-        phase = .cancelled
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        withAnimation(.easeOut(duration: 0.2)) {
+            phase = .cancelled
+        }
+        scheduleAutoClose(after: 0.55)
+    }
+
+    private func restartAwait() {
+        dismissTask?.cancel()
+        withAnimation {
+            phase = .awaitVolume
+            successBurst = false
+            checkScale = 0.2
+            checkOpacity = 0
+            ringExpand = 0.6
+            ringOpacity = 0
+            sparkle = false
+        }
+        bindVolume()
+        volume.start()
+    }
+
+    private func forceClose() {
+        dismissTask?.cancel()
+        volume.stop()
+        onFinished()
+    }
+
+    private func scheduleAutoClose(after seconds: Double) {
+        dismissTask?.cancel()
+        dismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            volume.stop()
+            onFinished()
+        }
     }
 }

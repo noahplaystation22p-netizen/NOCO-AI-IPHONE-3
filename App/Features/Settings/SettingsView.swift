@@ -6,10 +6,18 @@ struct SettingsView: View {
     @State private var dailyLimit = 180
     @State private var defaultPay = 1
     @State private var soundEnabled = true
-    @State private var unlockShortcut = "TIMEPAY-Unlock"
+    @State private var unlockShortcut = ""
     @State private var debounce = 10
     @State private var toast = ""
     @State private var toastVisible = false
+
+    private var resolvedName: String {
+        PaymentService.resolveShortcutName(from: unlockShortcut)
+    }
+
+    private var unlockConfigured: Bool {
+        !resolvedName.isEmpty
+    }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -24,35 +32,76 @@ struct SettingsView: View {
                 }
                 .padding(.top, 8)
 
+                // ——— How to wire NFC + Jomo ———
                 settingsCard {
-                    sectionLabel("Unlock-Kurzbefehl")
+                    sectionLabel("So verknüpfst du alles")
+                    tipRow(icon: "1.circle.fill", text: "In Kurzbefehle deinen Jomo-Kurzbefehl öffnen (z. B. „1 Minute“ Unlock).")
+                    tipRow(icon: "2.circle.fill", text: "Oben den genauen Namen kopieren und hier einfügen.")
+                    tipRow(icon: "3.circle.fill", text: "NFC-Automation: nur „TIMEPAY: 1 Minute bezahlen“ — nicht den Jomo-Befehl direkt.")
+                    tipRow(icon: "4.circle.fill", text: "Nach Face ID startet TIMEPAY automatisch deinen Jomo-Kurzbefehl.")
+                }
+
+                settingsCard {
+                    sectionLabel("Dein Jomo- / Unlock-Kurzbefehl")
+
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(unlockConfigured ? TimepayTheme.success : TimepayTheme.danger.opacity(0.85))
+                            .frame(width: 8, height: 8)
+                        Text(unlockConfigured ? "Verknüpft: \(resolvedName)" : "Noch nicht verknüpft")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(unlockConfigured ? TimepayTheme.success : TimepayTheme.danger)
+                    }
+
                     HStack(spacing: 12) {
-                        Image(systemName: "lock.open.fill")
+                        Image(systemName: "link")
                             .foregroundStyle(TimepayTheme.accentCyan)
                             .frame(width: 28)
-                        TextField("Exakter Name", text: $unlockShortcut)
+                        TextField("Name oder shortcuts://…?name=", text: $unlockShortcut)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .foregroundStyle(.white)
+                            .onChange(of: unlockShortcut) { _, _ in
+                                autosave()
+                            }
                     }
                     .padding(.vertical, 4)
 
-                    Text("Nach Face ID startet TIMEPAY diesen Kurzbefehl (z. B. Jomo Unlock). Name 1:1.")
+                    Text("„TIMEPAY-Unlock“ existiert nicht von alleine — nimm den echten Namen aus der Kurzbefehle-App (dein Jomo 1‑Minuten-Befehl).")
                         .font(.system(size: 12, weight: .regular, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
 
-                    Button {
-                        PaymentService.shared.openUnlockShortcut(named: unlockShortcut)
-                        flash("Kurzbefehl gestartet")
-                    } label: {
-                        Text("Testen")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(TimepayTheme.accentCyan)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.white.opacity(0.06), in: Capsule())
+                    HStack(spacing: 10) {
+                        Button {
+                            PaymentService.shared.openShortcutsApp()
+                        } label: {
+                            Text("Kurzbefehle öffnen")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button {
+                            save()
+                            if resolvedName.isEmpty {
+                                flash("Zuerst Namen einfügen")
+                            } else {
+                                PaymentService.shared.openUnlockShortcut(named: resolvedName)
+                                flash("Starte „\(resolvedName)“")
+                            }
+                        } label: {
+                            Text("Testen")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(TimepayTheme.accentCyan)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.06), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
 
                 settingsCard {
@@ -98,16 +147,9 @@ struct SettingsView: View {
                     .tint(TimepayTheme.accentCyan)
                 }
 
-                settingsCard {
-                    sectionLabel("NFC-Flow")
-                    tipRow(icon: "wave.3.right", text: "Automation → TIMEPAY „1 Minute bezahlen“")
-                    tipRow(icon: "speaker.plus.fill", text: "Zweimal Lauter → Face ID → Unlock")
-                    tipRow(icon: "speaker.minus.fill", text: "Zweimal Leiser → abbrechen")
-                }
-
                 Button {
                     save()
-                    flash("Gespeichert")
+                    flash(unlockConfigured ? "Gespeichert" : "Gespeichert — Unlock noch leer")
                 } label: {
                     Text("Speichern")
                         .font(.system(size: 17, weight: .bold, design: .rounded))
@@ -117,14 +159,12 @@ struct SettingsView: View {
                         .background(Color.white, in: Capsule())
                 }
                 .buttonStyle(GlassPrimaryButtonStyle())
-                .padding(.top, 4)
 
                 if toastVisible {
                     Text(toast)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.success)
                         .frame(maxWidth: .infinity)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
             .padding(.horizontal, 22)
@@ -210,7 +250,7 @@ struct SettingsView: View {
         dailyLimit = s.dailyLimitMinutes
         defaultPay = s.defaultPayMinutes
         soundEnabled = s.soundEnabled
-        unlockShortcut = s.unlockShortcutName
+        unlockShortcut = s.unlockShortcutName == "TIMEPAY-Unlock" ? "" : s.unlockShortcutName
         debounce = s.debounceSeconds
     }
 
@@ -219,9 +259,10 @@ struct SettingsView: View {
         s.dailyLimitMinutes = dailyLimit
         s.defaultPayMinutes = defaultPay
         s.soundEnabled = soundEnabled
-        s.unlockShortcutName = unlockShortcut.trimmingCharacters(in: .whitespacesAndNewlines)
+        s.unlockShortcutName = resolvedName
         s.debounceSeconds = debounce
         try? modelContext.save()
+        unlockShortcut = resolvedName
     }
 
     private func autosave() {
@@ -231,7 +272,7 @@ struct SettingsView: View {
     private func flash(_ message: String) {
         toast = message
         withAnimation(.easeOut(duration: 0.2)) { toastVisible = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             withAnimation(.easeIn(duration: 0.25)) { toastVisible = false }
         }
     }

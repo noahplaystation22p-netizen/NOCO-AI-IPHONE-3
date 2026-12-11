@@ -33,6 +33,10 @@ final class PaymentService {
             if existing.defaultPayMinutes >= 15 {
                 existing.defaultPayMinutes = 1
             }
+            // Clear placeholder that never existed as a real Shortcuts name.
+            if existing.unlockShortcutName == "TIMEPAY-Unlock" {
+                existing.unlockShortcutName = ""
+            }
         } else {
             context.insert(AppSettings())
         }
@@ -151,11 +155,33 @@ final class PaymentService {
         return (try? context.fetch(descriptor)) ?? []
     }
 
+    /// Resolves pasted name or `shortcuts://…?name=` / iCloud share text into a shortcut name.
+    static func resolveShortcutName(from raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+
+        if let url = URL(string: trimmed),
+           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+           let name = items.first(where: { $0.name == "name" })?.value,
+           !name.isEmpty {
+            return name.removingPercentEncoding ?? name
+        }
+
+        // Paste like: shortcuts://run-shortcut?name=Meine%20Regel
+        if let range = trimmed.range(of: "name=", options: .caseInsensitive) {
+            let after = String(trimmed[range.upperBound...])
+            let value = after.split(separator: "&").first.map(String.init) ?? after
+            let decoded = value.removingPercentEncoding ?? value
+            if !decoded.isEmpty { return decoded }
+        }
+
+        return trimmed
+    }
+
     func openUnlockShortcut(named name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let encoded = trimmed.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? trimmed
-        // x-callback runs the shortcut with less Shortcuts UI when possible.
+        let resolved = Self.resolveShortcutName(from: name)
+        guard !resolved.isEmpty else { return }
+        let encoded = resolved.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? resolved
         let candidates = [
             "shortcuts://x-callback-url/run-shortcut?name=\(encoded)",
             "shortcuts://run-shortcut?name=\(encoded)"
@@ -165,6 +191,12 @@ final class PaymentService {
                 UIApplication.shared.open(url)
                 return
             }
+        }
+    }
+
+    func openShortcutsApp() {
+        if let url = URL(string: "shortcuts://") {
+            UIApplication.shared.open(url)
         }
     }
 

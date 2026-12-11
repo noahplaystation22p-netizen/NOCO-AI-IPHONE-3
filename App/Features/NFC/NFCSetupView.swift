@@ -12,6 +12,10 @@ struct NFCSetupView: View {
     @State private var pendingUid: String?
     @State private var statusMessage = ""
 
+    private var unlockName: String {
+        PaymentService.shared.settings(in: modelContext).unlockShortcutName
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -19,30 +23,42 @@ struct NFCSetupView: View {
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
 
-                Text("Tag scannen → TIMEPAY öffnet sich → zweimal Lauter → Face ID → 1 Minute + Unlock.")
+                Text("Tag → TIMEPAY öffnet 1‑Minuten‑Zahlung → 2× Lauter → Face ID → dein Jomo-Kurzbefehl.")
                     .font(.system(size: 15, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
 
                 stepCard(
                     number: "1",
-                    title: "NFC-Automation",
-                    body: "Kurzbefehle → Automation → NFC → Sofort ausführen.\nAktion: TIMEPAY „1 Minute bezahlen“ (oder „Bezahlen und entsperren“)."
+                    title: "NFC-Automation (nur TIMEPAY)",
+                    body: "Kurzbefehle → Automation → NFC → Sofort ausführen.\nAktion: TIMEPAY „1 Minute bezahlen“.\nNicht den Jomo-Befehl in die Automation legen."
                 )
                 stepCard(
                     number: "2",
-                    title: "Unlock-Kurzbefehl",
-                    body: "In Konto den exakten Namen deines Jomo-Unlock-Kurzbefehls eintragen. Nach Face ID startet TIMEPAY ihn automatisch."
+                    title: "Jomo in Konto verknüpfen",
+                    body: unlockName.isEmpty
+                        ? "Unter Konto den exakten Namen deines Jomo-Kurzbefehls eintragen (der mit 1 Minute Unlock)."
+                        : "Aktuell verknüpft: „\(unlockName)“."
                 )
                 stepCard(
                     number: "3",
-                    title: "Zahlung bestätigen",
-                    body: "Zweimal Lauter = bezahlen.\nZweimal Leiser = abbrechen.\nDanach Face ID — erst dann wird abgebucht."
+                    title: "Bezahlen",
+                    body: "Zweimal Lauter = bezahlen.\nZweimal Leiser / X = abbrechen.\nNach Face ID: grüner Haken + Sound + Unlock."
                 )
 
                 Group {
                     Text("Status")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
+                    HStack {
+                        Text("Unlock-Kurzbefehl")
+                        Spacer()
+                        Text(unlockName.isEmpty ? "Fehlt → Konto" : unlockName)
+                            .foregroundStyle(unlockName.isEmpty ? TimepayTheme.danger : TimepayTheme.success)
+                            .lineLimit(1)
+                    }
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+
                     HStack {
                         Text("In-App NFC-Reader")
                         Spacer()

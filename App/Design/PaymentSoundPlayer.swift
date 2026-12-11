@@ -26,6 +26,10 @@ final class PaymentSoundPlayer {
     }
 
     private func playSystemFallback() {
-        AudioServicesPlaySystemSound(1109)
+        // Bright mail-sent / confirm-ish system sounds as last resort
+        AudioServicesPlaySystemSound(1110)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+            AudioServicesPlaySystemSound(1111)
+        }
     }
 }

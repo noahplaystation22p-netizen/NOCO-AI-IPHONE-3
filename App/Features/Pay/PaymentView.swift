@@ -18,7 +18,7 @@ struct PaymentView: View {
                 Spacer()
 
                 PaymentOrb(phase: flow.phase)
-                    .frame(width: 200, height: 200)
+                    .frame(width: 220, height: 220)
 
                 Text(statusTitle)
                     .font(.system(size: 26, weight: .semibold, design: .rounded))
@@ -87,27 +87,37 @@ private struct PaymentOrb: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(TimepayTheme.accentBlue.opacity(0.22))
-                .scaleEffect(pulse ? 1.22 : 0.9)
-                .blur(radius: 18)
+                .fill(
+                    RadialGradient(
+                        colors: [TimepayTheme.accentCyan.opacity(0.35), TimepayTheme.accentBlue.opacity(0.05), .clear],
+                        center: .center,
+                        startRadius: 20,
+                        endRadius: 140
+                    )
+                )
+                .scaleEffect(pulse ? 1.28 : 0.92)
+                .blur(radius: 6)
 
             Circle()
                 .fill(.ultraThinMaterial)
                 .overlay {
                     Circle()
-                        .strokeBorder(
+                        .fill(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.5), TimepayTheme.accentBlue.opacity(0.5)],
+                                colors: [Color.white.opacity(0.2), .clear, TimepayTheme.accentBlue.opacity(0.12)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 2
+                            )
                         )
                 }
-                .shadow(color: TimepayTheme.accentBlue.opacity(0.35), radius: 24)
+                .overlay {
+                    Circle()
+                        .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.6)
+                }
+                .shadow(color: TimepayTheme.accentBlue.opacity(0.45), radius: 30)
 
             Image(systemName: iconName)
-                .font(.system(size: 56, weight: .medium))
+                .font(.system(size: 58, weight: .medium))
                 .foregroundStyle(iconColor)
                 .scaleEffect(phase == .processing || phase == .checking ? 1.08 : 1.0)
                 .animation(.easeInOut(duration: 0.35), value: phase)

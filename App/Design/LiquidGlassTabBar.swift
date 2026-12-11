@@ -30,64 +30,88 @@ enum TimepayTab: Hashable, CaseIterable {
 
 struct LiquidGlassTabBar: View {
     @Binding var selection: TimepayTab
+    @Namespace private var bubbleNS
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 2) {
             ForEach(TimepayTab.allCases, id: \.self) { tab in
                 tabButton(tab)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(8)
         .background {
-            Capsule(style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.45),
-                                    Color.white.opacity(0.12),
-                                    TimepayTheme.accentBlue.opacity(0.35)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1.1
+            ZStack {
+                Capsule(style: .continuous)
+                    .fill(.ultraThinMaterial)
+
+                Capsule(style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.16),
+                                Color.white.opacity(0.04),
+                                TimepayTheme.accentBlue.opacity(0.12)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
                         )
-                }
-                .shadow(color: Color.black.opacity(0.35), radius: 24, y: 10)
-                .shadow(color: TimepayTheme.accentBlue.opacity(0.25), radius: 18, y: 4)
+                    )
+
+                Capsule(style: .continuous)
+                    .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.15)
+
+                // Top specular
+                Capsule(style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.28), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                    .padding(1)
+                    .blendMode(.plusLighter)
+                    .opacity(0.5)
+            }
+            .shadow(color: .black.opacity(0.45), radius: 28, y: 14)
+            .shadow(color: TimepayTheme.accentBlue.opacity(0.35), radius: 22, y: 6)
         }
-        .padding(.horizontal, 18)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     private func tabButton(_ tab: TimepayTab) -> some View {
         let selected = selection == tab
         return Button {
-            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.72)) {
                 selection = tab
             }
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 ZStack {
                     if selected {
                         Capsule(style: .continuous)
                             .fill(TimepayTheme.accentGradient)
-                            .frame(width: 52, height: 36)
-                            .shadow(color: TimepayTheme.accentBlue.opacity(0.55), radius: 10, y: 2)
+                            .matchedGeometryEffect(id: "bubble", in: bubbleNS)
+                            .frame(width: 54, height: 38)
+                            .overlay {
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
+                            }
+                            .shadow(color: TimepayTheme.accentBlue.opacity(0.65), radius: 12, y: 3)
+                            .shadow(color: TimepayTheme.accentCyan.opacity(0.35), radius: 8, y: 0)
                     }
+
                     Image(systemName: tab.systemImage)
-                        .font(.system(size: selected ? 17 : 16, weight: .semibold))
+                        .font(.system(size: selected ? 17 : 15, weight: .semibold))
                         .foregroundStyle(selected ? Color.white : TimepayTheme.textSecondary)
+                        .scaleEffect(selected ? 1.05 : 1.0)
                 }
-                .frame(height: 36)
+                .frame(height: 38)
 
                 Text(tab.title)
-                    .font(.system(size: 10, weight: selected ? .semibold : .medium, design: .rounded))
-                    .foregroundStyle(selected ? TimepayTheme.accentBlueSoft : TimepayTheme.textSecondary)
+                    .font(.system(size: 10, weight: selected ? .bold : .medium, design: .rounded))
+                    .foregroundStyle(selected ? TimepayTheme.accentCyan : TimepayTheme.textSecondary)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())

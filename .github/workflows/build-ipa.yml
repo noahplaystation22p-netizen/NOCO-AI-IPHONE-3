@@ -4,11 +4,6 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - "App/**"
-      - "entitlements/**"
-      - "project.yml"
-      - ".github/workflows/build-ipa.yml"
 
 jobs:
   ipa:

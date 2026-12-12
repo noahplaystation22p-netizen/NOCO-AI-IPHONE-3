@@ -57,7 +57,7 @@ enum PreBookingService {
 
         // Hard wallet blocks still apply to spending minutes.
         let settings = PaymentService.shared.settings(in: context)
-        if settings.clearAccountFreezeIfExpired() { try? context.save() }
+        _ = PaymentService.shared.settleExpiredAccountFreeze(in: context)
         if settings.isAccountFrozen {
             return (false, "Konto eingefroren — keine Buchung möglich", nil)
         }
@@ -108,7 +108,7 @@ enum PreBookingService {
         }
 
         let settings = PaymentService.shared.settings(in: context)
-        if settings.clearAccountFreezeIfExpired() { try? context.save() }
+        _ = PaymentService.shared.settleExpiredAccountFreeze(in: context)
         if settings.isAccountFrozen {
             return (false, "Konto eingefroren — Einlösung gesperrt")
         }

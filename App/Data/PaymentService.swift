@@ -513,7 +513,7 @@ final class PaymentService {
 
     func isAccountFrozen(in context: ModelContext) -> Bool {
         let s = settings(in: context)
-        if s.clearAccountFreezeIfExpired() { try? context.save() }
+        _ = settleExpiredAccountFreeze(in: context)
         return s.isAccountFrozen
     }
 
@@ -523,17 +523,20 @@ final class PaymentService {
         let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
         if !guardCheck.ok { return (false, guardCheck.message) }
         let s = settings(in: context)
-        if s.clearAccountFreezeIfExpired() { try? context.save() }
+        _ = settleExpiredAccountFreeze(in: context)
         guard !s.isAccountFrozen else { return (false, "Konto ist bereits eingefroren") }
         let seconds = max(60, durationSeconds)
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return (false, "Grund fehlt") }
         let now = Date().timeIntervalSince1970
+        let freezeId = UUID().uuidString
         s.accountFreezeActive = true
         s.accountFreezeUntil = now + Double(seconds)
         s.accountFreezeReason = String(trimmed.prefix(80))
         s.accountFreezeStartedAt = now
-        context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds))"))
+        s.accountFreezeId = freezeId
+        let previewBonus = FreezeBonus.minutes(forDurationSeconds: Double(seconds))
+        context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds)) · Bonus bis \(previewBonus) Min"))
         try? context.save()
 
         // App-internal freeze only — never fire Lock/Unlock shortcuts.
@@ -545,20 +548,69 @@ final class PaymentService {
                 endDate: Date(timeIntervalSince1970: s.accountFreezeUntil)
             )
         }
-        return (true, "Konto eingefroren")
+        return (true, "Konto eingefroren · danach bis \(previewBonus) Min Bonus")
+    }
+
+    /// Clears expired freeze and credits Freeze Bonus once (idempotent).
+    @discardableResult
+    func settleExpiredAccountFreeze(in context: ModelContext) -> FreezeSettlement {
+        let s = settings(in: context)
+        guard let snap = s.settleExpiredFreezeSnapshot() else { return .none }
+        try? context.save()
+        Task { await FreezeLiveActivityController.shared.stop(immediate: true) }
+
+        let duration = max(0, snap.until - snap.startedAt)
+        let bonus = FreezeBonus.minutes(forDurationSeconds: duration)
+        guard bonus > 0 else {
+            return FreezeSettlement(cleared: true, bonusMinutes: 0, credited: false, message: "Freeze beendet")
+        }
+
+        if s.lastFreezeBonusId == snap.freezeId {
+            return FreezeSettlement(cleared: true, bonusMinutes: bonus, credited: false, message: "Bonus bereits gutgeschrieben")
+        }
+        let req = FreezeBonus.requestId(freezeId: snap.freezeId)
+        if recentHasRequestId(req, in: context) {
+            s.lastFreezeBonusId = snap.freezeId
+            try? context.save()
+            return FreezeSettlement(cleared: true, bonusMinutes: bonus, credited: false, message: "Bonus bereits gutgeschrieben")
+        }
+
+        let result = credit(
+            amountMinutes: bonus,
+            note: "Freeze Bonus (+\(bonus) Min)",
+            requestId: req,
+            in: context
+        )
+        if result.success {
+            s.lastFreezeBonusId = snap.freezeId
+            context.insert(LimitChangeLog(summary: "Freeze Bonus +\(bonus) Min"))
+            try? context.save()
+            let newlyCredited = result.amountMinutes > 0
+            if newlyCredited {
+                NotificationCenter.default.post(
+                    name: .timepayFreezeBonusCredited,
+                    object: nil,
+                    userInfo: ["minutes": bonus]
+                )
+            }
+            return FreezeSettlement(
+                cleared: true,
+                bonusMinutes: bonus,
+                credited: newlyCredited,
+                message: result.message
+            )
+        }
+        return FreezeSettlement(cleared: true, bonusMinutes: bonus, credited: false, message: result.message)
     }
 
     func clearExpiredAccountFreeze(in context: ModelContext) {
-        let s = settings(in: context)
-        if s.clearAccountFreezeIfExpired() {
-            try? context.save()
-            Task { await FreezeLiveActivityController.shared.stop(immediate: true) }
-        }
+        _ = settleExpiredAccountFreeze(in: context)
     }
 
     private func recentHasRequestId(_ requestId: String, in context: ModelContext) -> Bool {
         guard !requestId.isEmpty else { return false }
-        return recentTransactions(in: context, limit: 40).contains { $0.requestId == requestId }
+        // Primary freeze-bonus guard is `lastFreezeBonusId`; ledger scan backs other idempotent credits.
+        return recentTransactions(in: context, limit: 120).contains { $0.requestId == requestId }
     }
 
     func settings(in context: ModelContext) -> AppSettings {
@@ -816,14 +868,29 @@ final class PaymentService {
     }
 
     @discardableResult
-    func credit(amountMinutes: Int, note: String, in context: ModelContext) -> PaymentResult {
+    func credit(
+        amountMinutes: Int,
+        note: String,
+        requestId: String? = nil,
+        in context: ModelContext
+    ) -> PaymentResult {
         guard amountMinutes > 0, let wallet = fetchWallet(in: context) else {
             return PaymentResult(success: false, message: "Aufstocken fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amountMinutes)
+        }
+        if let requestId, !requestId.isEmpty, recentHasRequestId(requestId, in: context) {
+            return PaymentResult(
+                success: true,
+                message: "Bereits gutgeschrieben",
+                transactionId: nil,
+                balanceAfter: wallet.balanceMinutes,
+                amountMinutes: 0
+            )
         }
         let tx = LedgerTransaction(
             kind: .credit,
             amountMinutes: amountMinutes,
             status: .posted,
+            requestId: requestId,
             source: .manual,
             note: note
         )

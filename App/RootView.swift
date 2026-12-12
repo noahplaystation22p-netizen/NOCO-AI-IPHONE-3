@@ -19,6 +19,8 @@ struct RootView: View {
     @State private var showShortcutError = false
     @State private var salaryToast: String?
     @State private var freezeTick = Date()
+    @State private var freezeBonusMinutes: Int?
+    @State private var showFreezeBonus = false
 
     private var winterOn: Bool {
         let s = settingsRows.first
@@ -89,7 +91,7 @@ struct RootView: View {
             }
             _ = PaymentService.shared.todaySpent(in: modelContext)
             PaymentService.shared.syncSharedBalance(in: modelContext)
-            PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
+            presentFreezeSettlementIfNeeded()
             PreBookingService.refreshStatuses(in: modelContext)
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
@@ -109,9 +111,18 @@ struct RootView: View {
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
             freezeTick = date
-            if PaymentService.shared.settings(in: modelContext).clearAccountFreezeIfExpired() {
-                try? modelContext.save()
-                Task { await FreezeLiveActivityController.shared.stop(immediate: true) }
+            presentFreezeSettlementIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayFreezeBonusCredited)) { note in
+            let mins = (note.userInfo?["minutes"] as? Int) ?? 0
+            guard mins > 0, !showFreezeBonus else { return }
+            freezeBonusMinutes = mins
+            showFreezeBonus = true
+        }
+        .fullScreenCover(isPresented: $showFreezeBonus) {
+            FreezeBonusCelebrationView(bonusMinutes: freezeBonusMinutes ?? 1) {
+                showFreezeBonus = false
+                freezeBonusMinutes = nil
             }
         }
         .fullScreenCover(isPresented: $flow.isVolumeConfirmPresenting) {
@@ -167,6 +178,11 @@ struct RootView: View {
         }
     }
 
+    /// Settle expired freeze + Freeze Bonus; celebration comes via notification when credited.
+    private func presentFreezeSettlementIfNeeded() {
+        _ = PaymentService.shared.settleExpiredAccountFreeze(in: modelContext)
+    }
+
     @available(iOS 18.0, *)
     private var modernTabs: some View {
         TabView(selection: $tab) {
@@ -219,7 +235,7 @@ struct RootView: View {
             flow.dismiss()
             tab = host == "prebook" || path.contains("prebook") ? .account : .home
             ActiveSessionStore.shared.reloadFromDefaults()
-            PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
+            presentFreezeSettlementIfNeeded()
             PreBookingService.refreshStatuses(in: modelContext)
             PaymentHaptics.soft()
             return

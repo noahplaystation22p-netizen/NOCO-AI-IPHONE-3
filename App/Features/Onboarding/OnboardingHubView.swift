@@ -8,6 +8,7 @@ struct OnboardingHubView: View {
     @State private var showFeatures = false
     @State private var showHow = false
     @State private var showFreeze = false
+    @State private var showEarn = false
 
     var body: some View {
         NavigationStack {
@@ -15,10 +16,17 @@ struct OnboardingHubView: View {
                 LiquidGlassBackground()
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("Drei kurze Präsentationen. Jederzeit überspringbar — und jederzeit wieder öffnen.")
+                        Text("Kurze Präsentationen. Jederzeit überspringbar — und jederzeit wieder öffnen.")
                             .font(.system(size: 14, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
                             .padding(.bottom, 4)
+
+                        hubRow(
+                            icon: "plus.circle.fill",
+                            title: "Wie kann ich Minuten verdienen?",
+                            subtitle: "Quests · Gehalt · Freeze Bonus",
+                            done: OnboardingProgress.earnDone
+                        ) { showEarn = true }
 
                         hubRow(
                             icon: "sparkles",
@@ -74,6 +82,7 @@ struct OnboardingHubView: View {
             }
             .preferredColorScheme(.dark)
         }
+        .fullScreenCover(isPresented: $showEarn) { OnboardingEarnMinutesView() }
         .fullScreenCover(isPresented: $showWhat) { OnboardingWhatIsView() }
         .fullScreenCover(isPresented: $showWhy) { OnboardingWhyView() }
         .fullScreenCover(isPresented: $showFeatures) { OnboardingFeaturesView() }

@@ -34,7 +34,7 @@ enum PaymentAuthorization {
     static func evaluatePayout(amountMinutes: Int, in context: ModelContext, ignoreCooling: Bool = false) -> PayGateResult {
         let amount = amountMinutes
         let settings = PaymentService.shared.settings(in: context)
-        _ = settings.clearAccountFreezeIfExpired()
+        _ = PaymentService.shared.settleExpiredAccountFreeze(in: context)
         _ = settings.clearPaymentCooldownIfExpired()
         _ = settings.clearGlobalGuardIfExpired()
         try? context.save()

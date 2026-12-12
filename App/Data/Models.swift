@@ -201,6 +201,10 @@ final class AppSettings {
     var accountFreezeUntil: Double = 0
     var accountFreezeReason: String = ""
     var accountFreezeStartedAt: Double = 0
+    /// Unique id for the current freeze episode (bonus idempotency).
+    var accountFreezeId: String = ""
+    /// Last freeze id that already received a Freeze Bonus.
+    var lastFreezeBonusId: String = ""
 
     /// Minutes reserved for an in-flight cooling payment (not spendable).
     var reservedMinutes: Int = 0
@@ -325,16 +329,29 @@ final class AppSettings {
         return Date().timeIntervalSince1970 < accountFreezeUntil
     }
 
-    /// Clears expired freeze. Returns `true` if a freeze was cleared.
+    /// Detects expired freeze without clearing. Clearing + bonus must go through `PaymentService.settleExpiredAccountFreeze`.
     @discardableResult
     func clearAccountFreezeIfExpired() -> Bool {
         guard accountFreezeActive else { return false }
         guard accountFreezeUntil > 0, Date().timeIntervalSince1970 >= accountFreezeUntil else { return false }
+        return true
+    }
+
+    /// If freeze ended, clears state and returns (freezeId, startedAt, until) for bonus settlement.
+    func settleExpiredFreezeSnapshot() -> (freezeId: String, startedAt: Double, until: Double)? {
+        guard accountFreezeActive else { return nil }
+        guard accountFreezeUntil > 0, Date().timeIntervalSince1970 >= accountFreezeUntil else { return nil }
+        let id = accountFreezeId.isEmpty
+            ? "\(Int(accountFreezeStartedAt))-\(Int(accountFreezeUntil))"
+            : accountFreezeId
+        let start = accountFreezeStartedAt
+        let until = accountFreezeUntil
         accountFreezeActive = false
         accountFreezeUntil = 0
         accountFreezeReason = ""
         accountFreezeStartedAt = 0
-        return true
+        accountFreezeId = ""
+        return (id, start, until)
     }
 
     var accountFreezeEndDate: Date? {

@@ -182,6 +182,17 @@ final class AppSettings {
     /// Pending shorter lock duration; applied only after `limitNextChangeAt` (-1 = none).
     var pendingLimitLockSeconds: Int = -1
 
+    /// Same change-protection pattern for salary edits.
+    var salaryChangeLockSeconds: Int = 0
+    var salaryNextChangeAt: Double = 0
+    var pendingSalaryLockSeconds: Int = -1
+
+    /// Account freeze — no pay / unlock until `accountFreezeUntil`.
+    var accountFreezeActive: Bool = false
+    var accountFreezeUntil: Double = 0
+    var accountFreezeReason: String = ""
+    var accountFreezeStartedAt: Double = 0
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,
@@ -205,7 +216,14 @@ final class AppSettings {
         topUpLockedUntil: Double = 0,
         limitChangeLockSeconds: Int = 0,
         limitNextChangeAt: Double = 0,
-        pendingLimitLockSeconds: Int = -1
+        pendingLimitLockSeconds: Int = -1,
+        salaryChangeLockSeconds: Int = 0,
+        salaryNextChangeAt: Double = 0,
+        pendingSalaryLockSeconds: Int = -1,
+        accountFreezeActive: Bool = false,
+        accountFreezeUntil: Double = 0,
+        accountFreezeReason: String = "",
+        accountFreezeStartedAt: Double = 0
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes
@@ -230,6 +248,13 @@ final class AppSettings {
         self.limitChangeLockSeconds = limitChangeLockSeconds
         self.limitNextChangeAt = limitNextChangeAt
         self.pendingLimitLockSeconds = pendingLimitLockSeconds
+        self.salaryChangeLockSeconds = salaryChangeLockSeconds
+        self.salaryNextChangeAt = salaryNextChangeAt
+        self.pendingSalaryLockSeconds = pendingSalaryLockSeconds
+        self.accountFreezeActive = accountFreezeActive
+        self.accountFreezeUntil = accountFreezeUntil
+        self.accountFreezeReason = accountFreezeReason
+        self.accountFreezeStartedAt = accountFreezeStartedAt
     }
 
     var isDailyLimitLocked: Bool {
@@ -248,6 +273,47 @@ final class AppSettings {
         limitChangeLockSeconds = pendingLimitLockSeconds
         pendingLimitLockSeconds = -1
         return true
+    }
+
+    var isSalaryLocked: Bool {
+        salaryNextChangeAt > Date().timeIntervalSince1970
+    }
+
+    var salaryUnlockDate: Date? {
+        guard isSalaryLocked else { return nil }
+        return Date(timeIntervalSince1970: salaryNextChangeAt)
+    }
+
+    @discardableResult
+    func applyPendingSalaryLockIfDue() -> Bool {
+        guard pendingSalaryLockSeconds >= 0 else { return false }
+        guard Date().timeIntervalSince1970 >= salaryNextChangeAt else { return false }
+        salaryChangeLockSeconds = pendingSalaryLockSeconds
+        pendingSalaryLockSeconds = -1
+        return true
+    }
+
+    var isAccountFrozen: Bool {
+        guard accountFreezeActive else { return false }
+        if accountFreezeUntil <= 0 { return true }
+        return Date().timeIntervalSince1970 < accountFreezeUntil
+    }
+
+    /// Clears expired freeze. Returns `true` if a freeze was cleared.
+    @discardableResult
+    func clearAccountFreezeIfExpired() -> Bool {
+        guard accountFreezeActive else { return false }
+        guard accountFreezeUntil > 0, Date().timeIntervalSince1970 >= accountFreezeUntil else { return false }
+        accountFreezeActive = false
+        accountFreezeUntil = 0
+        accountFreezeReason = ""
+        accountFreezeStartedAt = 0
+        return true
+    }
+
+    var accountFreezeEndDate: Date? {
+        guard isAccountFrozen, accountFreezeUntil > 0 else { return nil }
+        return Date(timeIntervalSince1970: accountFreezeUntil)
     }
 
     var isTopUpLocked: Bool {

@@ -30,6 +30,10 @@ struct SettingsView: View {
     @AppStorage("timepay.settings.shortcutsExpanded") private var shortcutsExpanded = false
     @State private var helpText = ""
     @State private var helpVisible = false
+    @State private var showSalaryEditor = false
+    @State private var showSalaryLockEditor = false
+    @State private var showFreezeGate = false
+    @State private var showFreezeStory = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -43,6 +47,24 @@ struct SettingsView: View {
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
+
+                // 0) Konto einfrieren — prominent, not its own tab
+                settingsCard {
+                    sectionLabel("Fokus")
+                    helpable("Konto einfrieren: für Minuten, Stunden oder Tage keine Zahlung und kein Unlock. Nicht abbrechbar.") {
+                        Button { showFreezeGate = true } label: {
+                            settingsNavRow(
+                                icon: "snowflake",
+                                title: "Konto einfrieren",
+                                subtitle: PaymentService.shared.isAccountFrozen(in: modelContext)
+                                    ? "Aktiv — Countdown läuft"
+                                    : "Pay & Unlock bewusst sperren"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(PaymentService.shared.isAccountFrozen(in: modelContext))
+                    }
+                }
 
                 // 1) Wallet / daily use
                 settingsCard {
@@ -110,26 +132,8 @@ struct SettingsView: View {
                 // 2) Minuten
                 settingsCard {
                     sectionLabel("Minuten")
-                    helpable("Gehalt: Automatische Gutschrift täglich, wöchentlich oder monatlich.") {
-                        Toggle(isOn: $salaryEnabled) {
-                            Text("Gehalt automatisch gutschreiben")
-                                .foregroundStyle(.white)
-                        }
-                        .tint(TimepayTheme.accentCyan)
-                    }
-                    if salaryEnabled {
-                        modernStepper(
-                            title: "Betrag",
-                            value: "\(salaryAmount) Min",
-                            onMinus: { salaryAmount = max(5, salaryAmount - 5) },
-                            onPlus: { salaryAmount = min(1000, salaryAmount + 5) }
-                        )
-                        Picker("Rhythmus", selection: $salaryFrequency) {
-                            ForEach(SalaryFrequency.allCases) { f in
-                                Text(f.title).tag(f)
-                            }
-                        }
-                        .pickerStyle(.segmented)
+                    helpable("Gehalt: Automatische Gutschrift. Änderungsschutz wie beim Tageslimit.") {
+                        salaryBlock
                     }
                     softDivider
                     helpable("Tageslimit: Max. Minuten, die du pro Kalendertag ausgeben darfst. Änderungsschutz verhindert spontane Erhöhungen.") {
@@ -235,6 +239,14 @@ struct SettingsView: View {
                         showHowStory = true
                     }
                     softDivider
+                    storyRow(
+                        icon: "snowflake",
+                        title: "Warum Konto einfrieren?",
+                        subtitle: "Fokus, Lernen, Gespräche"
+                    ) {
+                        showFreezeStory = true
+                    }
+                    softDivider
                     helpable("Zeigt beim App-Start die kurze How-to-Story.") {
                         Toggle(isOn: $showHowOnLaunch) {
                             Text("Tutorial beim Start")
@@ -279,23 +291,14 @@ struct SettingsView: View {
         .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
         .onChange(of: postPayDestination) { _, _ in autosave() }
         .onChange(of: showHowOnLaunch) { _, _ in autosave() }
-        .onChange(of: salaryEnabled) { _, _ in
-            autosave()
-            SalaryService.rescheduleReminder(in: modelContext)
-        }
-        .onChange(of: salaryAmount) { _, _ in
-            autosave()
-            SalaryService.rescheduleReminder(in: modelContext)
-        }
-        .onChange(of: salaryFrequency) { _, _ in
-            autosave()
-            SalaryService.rescheduleReminder(in: modelContext)
-        }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
         }
         .fullScreenCover(isPresented: $showHowStory) {
             HowTimepayWorksStoryView()
+        }
+        .fullScreenCover(isPresented: $showFreezeStory) {
+            AccountFreezeStoryView()
         }
         .sheet(isPresented: $showSavingsIntro) {
             SavingsIntroView {
@@ -352,6 +355,95 @@ struct SettingsView: View {
                 showLockEditor = false
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showSalaryEditor) {
+            SalaryEditSheet(
+                enabled: salaryEnabled,
+                amount: salaryAmount,
+                frequency: salaryFrequency
+            ) { enabled, amount, freq in
+                showSalaryEditor = false
+                let result = PaymentService.shared.updateSalary(
+                    enabled: enabled,
+                    amountMinutes: amount,
+                    frequency: freq.rawValue,
+                    in: modelContext
+                )
+                if result.ok {
+                    salaryEnabled = enabled
+                    salaryAmount = amount
+                    salaryFrequency = freq
+                    SalaryService.rescheduleReminder(in: modelContext)
+                }
+                flash(result.message)
+            } onCancel: {
+                showSalaryEditor = false
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showSalaryLockEditor) {
+            LimitLockEditSheet(
+                currentSeconds: PaymentService.shared.settings(in: modelContext).salaryChangeLockSeconds
+            ) { seconds in
+                showSalaryLockEditor = false
+                let result = PaymentService.shared.updateSalaryLockSeconds(seconds, in: modelContext)
+                flash(result.message)
+            } onCancel: {
+                showSalaryLockEditor = false
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showFreezeGate) {
+            AccountFreezeGateSheet {
+                flash("Konto eingefroren")
+            }
+            .presentationDetents([.large])
+        }
+    }
+
+    @ViewBuilder
+    private var salaryBlock: some View {
+        let s = PaymentService.shared.settings(in: modelContext)
+        _ = s.applyPendingSalaryLockIfDue()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Gehalt")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text(salaryEnabled ? "\(salaryAmount) Min · \(salaryFrequency.title)" : "Aus")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            if let until = s.salaryUnlockDate {
+                Text("Änderungsschutz aktiv")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                Text("Noch bis \(until.formatted(date: .abbreviated, time: .standard))")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+            } else {
+                Button("Gehalt ändern…") { showSalaryEditor = true }
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            }
+            softDivider
+            Button { showSalaryLockEditor = true } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Gehalt-Änderungsschutz")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(PaymentService.lockLabel(s.salaryChangeLockSeconds))
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.white.opacity(0.35))
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -603,9 +695,7 @@ struct SettingsView: View {
         s.opensUnlockShortcut = opensUnlockShortcut
         s.postPayDestination = postPayDestination.rawValue
         s.showHowStoryOnLaunch = showHowOnLaunch
-        s.salaryEnabled = salaryEnabled
-        s.salaryAmountMinutes = salaryAmount
-        s.salaryFrequency = salaryFrequency.rawValue
+        // salary* only via PaymentService.updateSalary (change lock)
         s.debounceSeconds = debounce
         s.volumeDoubleWindow = volumeWindow
         try? modelContext.save()

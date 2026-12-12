@@ -464,20 +464,22 @@ struct VolumeConfirmPayView: View {
             await playSuccessSequence()
             try? await Task.sleep(nanoseconds: 900_000_000)
             PaymentHaptics.soft()
-            let opensUnlock = PaymentService.shared.settings(in: modelContext).opensUnlockShortcut
+            let settings = PaymentService.shared.settings(in: modelContext)
+            let opensUnlock = settings.opensUnlockShortcut
             if opensUnlock {
                 withAnimation {
                     processStatus = "Freischaltung wird vorbereitet …"
                     processProgress = 0.9
                 }
-                // Stay on success visually; unlock starts after celebration.
                 let launch = PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
                 if launch == .missingName {
                     phase = .failed("Unlock-Kurzbefehl fehlt — unter Konto eintragen.")
                     PaymentHaptics.error()
                     return
                 }
-                scheduleExitToHome(after: 1.6)
+                // Destination is handled by x-callback (`timepay://home` or `timepay://postpay`).
+                // Only dismiss the pay UI — don't race leaveAfterPay against Shortcuts.
+                scheduleAutoClose(after: 1.6)
             } else {
                 scheduleExitToHome(after: 0.55)
             }

@@ -18,6 +18,7 @@ struct TIMEPAYApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active {
                         ActiveSessionStore.shared.cleanupExpiredSessions()
+                        Task { await FreezeLiveActivityController.shared.endIfExpired() }
                     }
                 }
         }

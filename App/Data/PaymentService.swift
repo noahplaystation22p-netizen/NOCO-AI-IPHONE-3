@@ -220,6 +220,9 @@ final class PaymentService {
     @discardableResult
     func withdrawFromSavings(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {
         let amount = amountMinutes
+        if isAccountFrozen(in: context) {
+            return PaymentResult(success: false, message: "Konto eingefroren — keine Auszahlung", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
+        }
         guard amount > 0, let wallet = fetchWallet(in: context), wallet.savingsOpened else {
             return PaymentResult(success: false, message: "Auszahlung fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
         }
@@ -361,6 +364,102 @@ final class PaymentService {
         return "\(seconds)s"
     }
 
+    // MARK: - Salary change lock
+
+    @discardableResult
+    func updateSalary(
+        enabled: Bool,
+        amountMinutes: Int,
+        frequency: String,
+        in context: ModelContext
+    ) -> (ok: Bool, message: String) {
+        let s = settings(in: context)
+        _ = s.applyPendingSalaryLockIfDue()
+        if s.isSalaryLocked {
+            if let until = s.salaryUnlockDate {
+                return (false, "Gehalt gesperrt bis \(until.formatted(date: .omitted, time: .shortened))")
+            }
+            return (false, "Änderungsschutz aktiv")
+        }
+        let clamped = min(1000, max(5, amountMinutes))
+        let oldAmount = s.salaryAmountMinutes
+        let oldEnabled = s.salaryEnabled
+        let oldFreq = s.salaryFrequency
+        s.salaryEnabled = enabled
+        s.salaryAmountMinutes = clamped
+        s.salaryFrequency = frequency
+        if s.salaryChangeLockSeconds > 0,
+           enabled != oldEnabled || clamped != oldAmount || frequency != oldFreq {
+            s.salaryNextChangeAt = Date().timeIntervalSince1970 + Double(s.salaryChangeLockSeconds)
+        }
+        context.insert(LimitChangeLog(summary: "Gehalt \(enabled ? "\(clamped) Min/\(frequency)" : "aus")"))
+        try? context.save()
+        return (true, enabled ? "Gehalt \(clamped) Min" : "Gehalt aus")
+    }
+
+    @discardableResult
+    func updateSalaryLockSeconds(_ seconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let s = settings(in: context)
+        s.applyPendingSalaryLockIfDue()
+        let next = max(0, seconds)
+        let current = s.salaryChangeLockSeconds
+        if next >= current || !s.isSalaryLocked {
+            s.salaryChangeLockSeconds = next
+            s.pendingSalaryLockSeconds = -1
+            context.insert(LimitChangeLog(summary: "Gehalt-Änderungsschutz → \(Self.lockLabel(next))"))
+            try? context.save()
+            return (true, "Gehalt-Schutz: \(Self.lockLabel(next))")
+        }
+        s.pendingSalaryLockSeconds = next
+        try? context.save()
+        return (true, "Verkürzung gilt erst nach Ablauf der Sperre")
+    }
+
+    // MARK: - Account freeze
+
+    func isAccountFrozen(in context: ModelContext) -> Bool {
+        let s = settings(in: context)
+        if s.clearAccountFreezeIfExpired() { try? context.save() }
+        return s.isAccountFrozen
+    }
+
+    /// Starts an irreversible freeze until `until`. Live Activity only if duration ≤ 4h.
+    @discardableResult
+    func startAccountFreeze(reason: String, durationSeconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let s = settings(in: context)
+        if s.clearAccountFreezeIfExpired() { try? context.save() }
+        guard !s.isAccountFrozen else { return (false, "Konto ist bereits eingefroren") }
+        let seconds = max(60, durationSeconds)
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return (false, "Grund fehlt") }
+        let now = Date().timeIntervalSince1970
+        s.accountFreezeActive = true
+        s.accountFreezeUntil = now + Double(seconds)
+        s.accountFreezeReason = String(trimmed.prefix(80))
+        s.accountFreezeStartedAt = now
+        context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds))"))
+        try? context.save()
+
+        // Re-lock screen-time apps; stay in TIMEPAY after storno-style lock.
+        _ = openLockShortcut(in: context)
+
+        if seconds <= 4 * 3600 {
+            FreezeLiveActivityController.shared.start(
+                reason: s.accountFreezeReason,
+                endDate: Date(timeIntervalSince1970: s.accountFreezeUntil)
+            )
+        }
+        return (true, "Konto eingefroren")
+    }
+
+    func clearExpiredAccountFreeze(in context: ModelContext) {
+        let s = settings(in: context)
+        if s.clearAccountFreezeIfExpired() {
+            try? context.save()
+            Task { await FreezeLiveActivityController.shared.stop(immediate: true) }
+        }
+    }
+
     private func recentHasRequestId(_ requestId: String, in context: ModelContext) -> Bool {
         guard !requestId.isEmpty else { return false }
         return recentTransactions(in: context, limit: 40).contains { $0.requestId == requestId }
@@ -382,6 +481,16 @@ final class PaymentService {
         }
 
         let settings = settings(in: context)
+        if settings.clearAccountFreezeIfExpired() { try? context.save() }
+        if settings.isAccountFrozen {
+            return PaymentResult(
+                success: false,
+                message: "Konto eingefroren — keine Zahlung möglich",
+                transactionId: nil,
+                balanceAfter: balance(in: context),
+                amountMinutes: amount
+            )
+        }
         refreshDailyLimitIfNeeded(settings)
         if isDuplicate(request, debounceSeconds: settings.debounceSeconds) {
             return PaymentResult(
@@ -603,28 +712,37 @@ final class PaymentService {
     func openUnlockShortcut(forMinutes minutes: Int, in context: ModelContext) -> ShortcutLaunchResult {
         let settings = settings(in: context)
         guard settings.opensUnlockShortcut else { return .skippedDisabled }
-        return openShortcut(named: unlockShortcutName(forMinutes: minutes, in: context), returnToHome: true)
+        // After unlock, bounce to post-pay destination (TikTok etc.) instead of always suspending.
+        let dest = PostPayDestination(rawValue: settings.postPayDestination) ?? .home
+        let returnURL = dest == .home ? "timepay://home" : "timepay://postpay"
+        return openShortcut(named: unlockShortcutName(forMinutes: minutes, in: context), returnURL: returnURL)
     }
 
     @discardableResult
     func openUnlockShortcut(named name: String) -> ShortcutLaunchResult {
-        openShortcut(named: name, returnToHome: true)
+        openShortcut(named: name, returnURL: "timepay://home")
     }
 
     @discardableResult
     func openLockShortcut(in context: ModelContext) -> ShortcutLaunchResult {
         let name = Self.resolveShortcutName(from: settings(in: context).lockShortcutName)
-        return openShortcut(named: name, returnToHome: true)
+        // After Storno: reopen TIMEPAY and stay (do not suspend to SpringBoard).
+        return openShortcut(named: name, returnURL: "timepay://storno")
     }
 
-    /// Runs a Shortcuts.app shortcut via x-callback and bounces back so Shortcuts doesn’t stay open.
+    /// Runs a Shortcuts.app shortcut via x-callback; `returnURL` nil = no bounce-back.
     @discardableResult
     func openShortcut(named name: String, returnToHome: Bool) -> ShortcutLaunchResult {
+        openShortcut(named: name, returnURL: returnToHome ? "timepay://home" : nil)
+    }
+
+    @discardableResult
+    func openShortcut(named name: String, returnURL: String?) -> ShortcutLaunchResult {
         let resolved = Self.resolveShortcutName(from: name)
         guard !resolved.isEmpty else { return .missingName }
         let encoded = resolved.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? resolved
-        if returnToHome {
-            let back = "timepay://home".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://home"
+        if let returnURL, !returnURL.isEmpty {
+            let back = returnURL.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? returnURL
             let err = "timepay://shortcut-error".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
                 ?? "timepay://shortcut-error"
             let urlString =

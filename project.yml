@@ -70,6 +70,8 @@ targets:
         LSApplicationQueriesSchemes:
           - tiktok
           - snssdk1233
+          - snssdk1180
+          - musically
           - instagram
           - youtube
         UIBackgroundModes:

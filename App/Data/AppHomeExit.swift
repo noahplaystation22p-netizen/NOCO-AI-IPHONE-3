@@ -36,11 +36,17 @@ enum AppHomeExit {
         case .home:
             leaveToHomeScreen()
         case .tiktok:
-            openApp(schemes: ["tiktok://", "snssdk1233://"], fallbackHome: true)
+            openApp(
+                schemes: ["tiktok://", "snssdk1233://", "snssdk1180://", "musically://"],
+                fallbackHome: true
+            )
         case .instagram:
             openApp(schemes: ["instagram://"], fallbackHome: true)
         case .youtube:
-            openApp(schemes: ["youtube://", "youtube://www.youtube.com", "http://www.youtube.com"], fallbackHome: true)
+            openApp(
+                schemes: ["youtube://", "youtube://www.youtube.com", "http://www.youtube.com", "https://www.youtube.com"],
+                fallbackHome: true
+            )
         }
     }
 
@@ -54,22 +60,26 @@ enum AppHomeExit {
 
     @MainActor
     private static func openApp(schemes: [String], fallbackHome: Bool) {
+        // Prefer canOpenURL when query schemes allow it; always attempt open as fallback.
         for scheme in schemes {
             guard let url = URL(string: scheme) else { continue }
             if UIApplication.shared.canOpenURL(url) {
                 UIApplication.shared.open(url, options: [:]) { success in
                     if !success, fallbackHome {
-                        leaveToHomeScreen()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            leaveToHomeScreen()
+                        }
                     }
                 }
                 return
             }
         }
-        // Try open anyway (canOpenURL may be false without LSApplicationQueriesSchemes).
         if let url = URL(string: schemes[0]) {
             UIApplication.shared.open(url, options: [:]) { success in
                 if !success, fallbackHome {
-                    leaveToHomeScreen()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        leaveToHomeScreen()
+                    }
                 }
             }
             return

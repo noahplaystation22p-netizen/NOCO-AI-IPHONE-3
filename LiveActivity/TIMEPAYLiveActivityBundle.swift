@@ -5,6 +5,7 @@ import SwiftUI
 struct TIMEPAYLiveActivityBundle: WidgetBundle {
     var body: some Widget {
         UnlockSessionLiveActivity()
+        FreezeAccountLiveActivity()
         WalletBalanceWidget()
     }
 }

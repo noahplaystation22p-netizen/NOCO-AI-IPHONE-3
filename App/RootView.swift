@@ -17,6 +17,16 @@ struct RootView: View {
     @State private var shortcutErrorMessage: String?
     @State private var showShortcutError = false
     @State private var salaryToast: String?
+    @State private var freezeTick = Date()
+
+    private var freezeSettings: AppSettings {
+        PaymentService.shared.settings(in: modelContext)
+    }
+
+    private var isFrozen: Bool {
+        _ = freezeTick
+        return PaymentService.shared.settings(in: modelContext).isAccountFrozen
+    }
 
     var body: some View {
         Group {
@@ -42,10 +52,18 @@ struct RootView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .overlay {
+            if isFrozen, let end = freezeSettings.accountFreezeEndDate {
+                AccountFreezeOverlay(reason: freezeSettings.accountFreezeReason, endDate: end)
+                    .transition(.opacity)
+                    .zIndex(50)
+            }
+        }
         .onAppear {
             PaymentService.shared.ensureSeedData(in: modelContext)
             _ = PaymentService.shared.todaySpent(in: modelContext)
             PaymentService.shared.syncSharedBalance(in: modelContext)
+            PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
@@ -61,6 +79,13 @@ struct RootView: View {
                 SalaryService.rescheduleReminder(in: modelContext)
             }
             maybePresentHowStory()
+        }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
+            freezeTick = date
+            if PaymentService.shared.settings(in: modelContext).clearAccountFreezeIfExpired() {
+                try? modelContext.save()
+                Task { await FreezeLiveActivityController.shared.stop(immediate: true) }
+            }
         }
         .fullScreenCover(isPresented: $flow.isVolumeConfirmPresenting) {
             VolumeConfirmPayView(minutes: flow.volumeConfirmMinutes) {
@@ -87,8 +112,12 @@ struct RootView: View {
         .onChange(of: tab) { old, new in
             guard new == .pay else { return }
             PaymentHaptics.medium()
-            let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
             tab = old == .pay ? .home : old
+            if PaymentService.shared.isAccountFrozen(in: modelContext) {
+                PaymentHaptics.error()
+                return
+            }
+            let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
             PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
         }
     }
@@ -148,13 +177,35 @@ struct RootView: View {
         let host = url.host?.lowercased() ?? ""
         let path = url.path.lowercased()
 
-        if host == "session" || host == "wallet" || host == "open"
-            || path.contains("session") || path.contains("wallet") {
+        if host == "session" || host == "wallet" || host == "open" || host == "freeze"
+            || path.contains("session") || path.contains("wallet") || path.contains("freeze") {
+            flow.dismissVolumeConfirm()
+            flow.dismiss()
+            tab = .home
+            ActiveSessionStore.shared.reloadFromDefaults()
+            PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
+            PaymentHaptics.soft()
+            return
+        }
+
+        if host == "storno" || path.contains("storno") {
             flow.dismissVolumeConfirm()
             flow.dismiss()
             tab = .home
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentHaptics.soft()
+            // Stay in TIMEPAY after lock shortcut — do not suspend.
+            return
+        }
+
+        if host == "postpay" || path.contains("postpay") {
+            flow.dismissVolumeConfirm()
+            flow.dismiss()
+            tab = .home
+            let dest = PaymentService.shared.settings(in: modelContext).postPayDestination
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                AppHomeExit.leaveAfterPay(destination: dest)
+            }
             return
         }
 

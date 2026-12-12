@@ -10,7 +10,7 @@ struct VirtualTimeCard: View {
     var onTap: (() -> Void)? = nil
 
     /// Slightly wider than ISO ID-1 for phone layout (same height budget).
-    private let cardAspect: CGFloat = 1.72
+    private let cardAspect: CGFloat = 1.84
 
     @StateObject private var motion = CardMotion()
     @State private var displayed = 0

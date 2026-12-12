@@ -7,6 +7,8 @@ struct VirtualTimeCard: View {
     var skinId: String = "classic"
     var allowsFlip: Bool = true
     var enablesMotion: Bool = true
+    /// Pause shine TimelineView (shop lists) to keep scroll/taps snappy.
+    var animatesShine: Bool = true
     var onTap: (() -> Void)? = nil
 
     /// Slightly wider than ISO ID-1 for phone layout (same height budget).
@@ -41,10 +43,10 @@ struct VirtualTimeCard: View {
             let height = width / cardAspect
 
             // One shared clock so front/back shine stays perfectly in sync (L↔R↔L).
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                let phase = Self.pingPongSweep(at: t, period: 3.6)
-                let glow = 0.45 + 0.45 * sin(t * 1.25)
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: !animatesShine)) { context in
+                let t = animatesShine ? context.date.timeIntervalSinceReferenceDate : 0
+                let phase = animatesShine ? Self.pingPongSweep(at: t, period: 3.6) : 0.15
+                let glow = animatesShine ? (0.45 + 0.45 * sin(t * 1.25)) : 0.55
                 ZStack {
                     cardChrome(sweep: phase, glow: glow, holographic: true) { frontContent }
                         .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)

@@ -1,0 +1,120 @@
+import Foundation
+import SwiftData
+
+enum PayBlockReason: Equatable {
+    case accountFrozen(String)
+    case scheduleFrozen(String)
+    case paymentCooldown(Date)
+    case coolingRequired(waitSeconds: Int)
+    case reservationActive
+    case insufficientFunds
+    case dailyLimit
+    case settingsLocked
+}
+
+struct PayGateResult: Equatable {
+    var allowed: Bool
+    var message: String
+    var block: PayBlockReason?
+    var coolingWaitSeconds: Int
+
+    static func ok(coolingWait: Int = 0) -> PayGateResult {
+        PayGateResult(allowed: coolingWait == 0, message: coolingWait == 0 ? "OK" : "Cooling Period", block: coolingWait > 0 ? .coolingRequired(waitSeconds: coolingWait) : nil, coolingWaitSeconds: coolingWait)
+    }
+
+    static func blocked(_ reason: PayBlockReason, message: String) -> PayGateResult {
+        PayGateResult(allowed: false, message: message, block: reason, coolingWaitSeconds: 0)
+    }
+}
+
+/// Central payout authorization — every pay entry point must consult this.
+@MainActor
+enum PaymentAuthorization {
+    /// Hard blocks only (freeze / schedule / cooldown / funds / limit). Cooling is reported separately.
+    static func evaluatePayout(amountMinutes: Int, in context: ModelContext, ignoreCooling: Bool = false) -> PayGateResult {
+        let amount = amountMinutes
+        let settings = PaymentService.shared.settings(in: context)
+        _ = settings.clearAccountFreezeIfExpired()
+        _ = settings.clearPaymentCooldownIfExpired()
+        _ = settings.clearGlobalGuardIfExpired()
+        try? context.save()
+
+        if settings.isAccountFrozen {
+            let reason = settings.accountFreezeReason.isEmpty ? "Konto eingefroren" : settings.accountFreezeReason
+            return .blocked(.accountFrozen(reason), message: "Konto eingefroren — \(reason)")
+        }
+
+        if let schedule = FreezeScheduleEngine.activeSchedule(in: context) {
+            return .blocked(.scheduleFrozen(schedule.title), message: "Zeitplan „\(schedule.title)“ — keine Auszahlung")
+        }
+
+        if settings.isPaymentCooldownActive, let until = settings.paymentCooldownEndDate {
+            return .blocked(.paymentCooldown(until), message: "Payment Cooldown bis \(until.formatted(date: .omitted, time: .shortened))")
+        }
+
+        let spendable = PaymentService.shared.spendableBalance(in: context)
+        if amount > spendable {
+            return .blocked(.insufficientFunds, message: "Nicht genügend Guthaben")
+        }
+
+        PaymentService.shared.refreshDailyLimitIfNeeded(settings)
+        let remainingToday = max(0, settings.dailyLimitMinutes - settings.dailySpentMinutes)
+        if amount > remainingToday {
+            return .blocked(.dailyLimit, message: "Tageslimit erreicht")
+        }
+
+        if !ignoreCooling {
+            if hasActiveReservation(in: context) {
+                return .blocked(.reservationActive, message: "Cooling Period läuft bereits")
+            }
+            let wait = coolingWait(for: amount, in: context)
+            if wait > 0 {
+                return .ok(coolingWait: wait)
+            }
+        }
+
+        return .ok()
+    }
+
+    /// Wait seconds for `amount`. Never silently picks a shorter bracket.
+    static func coolingWait(for amount: Int, in context: ModelContext) -> Int {
+        let rules = ((try? context.fetch(FetchDescriptor<CoolingRule>(sortBy: [SortDescriptor(\.amountMinutes)]))) ?? [])
+        guard !rules.isEmpty else { return 0 }
+
+        if let exact = rules.first(where: { $0.amountMinutes == amount }) {
+            return exact.waitSeconds
+        }
+        // Highest bracket ≤ amount
+        let lower = rules.filter { $0.amountMinutes <= amount }
+        if let best = lower.max(by: { $0.amountMinutes < $1.amountMinutes }) {
+            return best.waitSeconds
+        }
+        // Amount below all brackets → use the smallest bracket (stricter / never shorter than configured floor)
+        if let first = rules.first {
+            return first.waitSeconds
+        }
+        return 0
+    }
+
+    static func hasActiveReservation(in context: ModelContext) -> Bool {
+        let pending = (try? context.fetch(FetchDescriptor<PendingCoolingPayment>())) ?? []
+        return pending.contains(where: \.isActive)
+    }
+
+    static func activeReservation(in context: ModelContext) -> PendingCoolingPayment? {
+        let pending = (try? context.fetch(FetchDescriptor<PendingCoolingPayment>())) ?? []
+        return pending.first(where: \.isActive)
+    }
+
+    static func assertSettingsEditable(in context: ModelContext) -> (ok: Bool, message: String) {
+        let s = PaymentService.shared.settings(in: context)
+        if s.clearGlobalGuardIfExpired() { try? context.save() }
+        if s.isGlobalGuardActive {
+            if let until = s.globalGuardEndDate {
+                return (false, "Änderungsschutz aktiv bis \(until.formatted(date: .abbreviated, time: .shortened))")
+            }
+            return (false, "Änderungsschutz aktiv")
+        }
+        return (true, "")
+    }
+}

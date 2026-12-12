@@ -117,6 +117,14 @@ struct RootView: View {
                 PaymentHaptics.error()
                 return
             }
+            let gate = PaymentAuthorization.evaluatePayout(
+                amountMinutes: PaymentService.shared.settings(in: modelContext).defaultPayMinutes,
+                in: modelContext,
+                ignoreCooling: true
+            )
+            if !gate.allowed, gate.block != nil {
+                // Still open pay UI so the user sees the concrete block reason after volume/confirm.
+            }
             let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
             PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
         }

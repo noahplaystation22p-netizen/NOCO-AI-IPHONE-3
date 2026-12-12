@@ -3,9 +3,65 @@ import UserNotifications
 
 enum TimepayNotifier {
     private static let salaryId = "timepay.salary.due"
+    private static let coolingId = "timepay.cooling.ready"
+    private static let schedulePrefix = "timepay.schedule."
+    private static let guardEndId = "timepay.globalguard.end"
 
     static func requestPermissionIfNeeded() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+    }
+
+    static func scheduleCoolingReady(at date: Date, amount: Int) {
+        requestPermissionIfNeeded()
+        cancelCoolingReady()
+        let interval = date.timeIntervalSinceNow
+        guard interval > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Cooling Period vorbei"
+        content.body = "\(amount) Min bereit — öffne TIMEPAY und tippe „Jetzt bezahlen“."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: coolingId, content: content, trigger: trigger)
+        )
+    }
+
+    static func cancelCoolingReady() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [coolingId])
+    }
+
+    static func scheduleFreezeWindowNotifications(title: String, start: Date, end: Date) {
+        requestPermissionIfNeeded()
+        let startId = schedulePrefix + "start." + title
+        let endId = schedulePrefix + "end." + title
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [startId, endId])
+
+        func add(id: String, fire: Date, body: String, notifTitle: String) {
+            let interval = fire.timeIntervalSinceNow
+            guard interval > 5 else { return }
+            let content = UNMutableNotificationContent()
+            content.title = notifTitle
+            content.body = body
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+        }
+
+        add(id: startId, fire: start, body: "„\(title)“ — Auszahlungen sind jetzt gesperrt.", notifTitle: "Zeitplan gestartet")
+        add(id: endId, fire: end, body: "„\(title)“ ist vorbei — Auszahlungen wieder möglich.", notifTitle: "Zeitplan beendet")
+    }
+
+    static func scheduleGlobalGuardEnd(at date: Date) {
+        requestPermissionIfNeeded()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [guardEndId])
+        let interval = date.timeIntervalSinceNow
+        guard interval > 5 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Änderungsschutz beendet"
+        content.body = "Zahlungseinstellungen können wieder geändert werden."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: guardEndId, content: content, trigger: trigger))
     }
 
     /// Immediate local notice when salary was just credited.

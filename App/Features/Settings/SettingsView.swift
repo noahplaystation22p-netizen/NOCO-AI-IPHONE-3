@@ -34,6 +34,10 @@ struct SettingsView: View {
     @State private var showSalaryLockEditor = false
     @State private var showFreezeGate = false
     @State private var showFreezeStory = false
+    @State private var showSchedule = false
+    @State private var showCooling = false
+    @State private var showCooldown = false
+    @State private var showGlobalGuard = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -48,7 +52,25 @@ struct SettingsView: View {
                 }
                 .padding(.top, 8)
 
-                // 0) Konto einfrieren — prominent, not its own tab
+                // Global change protection — top of security-relevant settings
+                settingsCard {
+                    sectionLabel("Sicherheit")
+                    helpable("Schützt Gehalt, Limit, Zeitpläne, Cooling und Cooldown vor impulsiven Änderungen.") {
+                        Button { showGlobalGuard = true } label: {
+                            settingsNavRow(
+                                icon: PaymentService.shared.settings(in: modelContext).isGlobalGuardActive
+                                    ? "lock.shield.fill" : "lock.shield",
+                                title: "Änderungsschutz (global)",
+                                subtitle: PaymentService.shared.settings(in: modelContext).isGlobalGuardActive
+                                    ? "Aktiv — Einstellungen gesperrt"
+                                    : "Alle Auszahlungsregeln schützen"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // Fokus: manual freeze + schedules
                 settingsCard {
                     sectionLabel("Fokus")
                     helpable("Konto einfrieren: für Minuten, Stunden oder Tage keine Zahlung und kein Unlock. Nicht abbrechbar.") {
@@ -63,6 +85,42 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(PaymentService.shared.isAccountFrozen(in: modelContext))
+                    }
+                    softDivider
+                    helpable("Zeitplan: wiederkehrende Sperrzeiten (z. B. Schule, Lernen). Keine Auszahlung in diesen Fenstern.") {
+                        Button { showSchedule = true } label: {
+                            settingsNavRow(
+                                icon: "calendar.badge.clock",
+                                title: "Zeitplan",
+                                subtitle: FreezeScheduleEngine.activeSchedule(in: modelContext).map { "Jetzt: \($0.title)" }
+                                    ?? "Automatische Sperrzeiten"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    softDivider
+                    helpable("Cooling Period: Bedenkzeit vor der Auszahlung mit Betragsreservierung.") {
+                        Button { showCooling = true } label: {
+                            settingsNavRow(
+                                icon: "hourglass",
+                                title: "Cooling Period",
+                                subtitle: "Wartezeit vor dem Bezahlen"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    softDivider
+                    helpable("Payment Cooldown: Pause zwischen zwei erfolgreichen Auszahlungen.") {
+                        Button { showCooldown = true } label: {
+                            settingsNavRow(
+                                icon: "timer",
+                                title: "Payment Cooldown",
+                                subtitle: PaymentService.lockLabel(
+                                    PaymentService.shared.settings(in: modelContext).paymentCooldownSeconds
+                                )
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
 
@@ -141,9 +199,9 @@ struct SettingsView: View {
                     }
                 }
 
-                // 3) Sicherheit
+                // 3) Zahlungstechnik
                 settingsCard {
-                    sectionLabel("Sicherheit")
+                    sectionLabel("Zahlung")
                     helpable("Doppel-Scan-Schutz: Kurze Sperre nach einer Zahlung gegen versehentliche Doppelabbuchung.") {
                         modernStepper(
                             title: "Doppel-Scan-Schutz",
@@ -398,6 +456,22 @@ struct SettingsView: View {
                 flash("Konto eingefroren")
             }
             .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showSchedule) {
+            FreezeScheduleListView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showCooling) {
+            CoolingPeriodSettingsView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showCooldown) {
+            PaymentCooldownSettingsView()
+                .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showGlobalGuard) {
+            GlobalGuardSettingsView()
+                .presentationDetents([.large])
         }
     }
 
@@ -689,24 +763,32 @@ struct SettingsView: View {
 
     private func save() {
         let s = PaymentService.shared.settings(in: modelContext)
-        // dailyLimit only via protected updateDailyLimit
+        let guardOn = s.isGlobalGuardActive
+        // dailyLimit / salary only via protected APIs
         s.defaultPayMinutes = [1, 5, 10].contains(defaultPay) ? defaultPay : 1
         s.soundEnabled = soundEnabled
-        s.unlockShortcutName = PaymentService.resolveShortcutName(from: unlock1)
-        s.unlockShortcut5Min = PaymentService.resolveShortcutName(from: unlock5)
-        s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
-        s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
-        s.opensUnlockShortcut = opensUnlockShortcut
+        if !guardOn {
+            s.unlockShortcutName = PaymentService.resolveShortcutName(from: unlock1)
+            s.unlockShortcut5Min = PaymentService.resolveShortcutName(from: unlock5)
+            s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
+            s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
+            s.opensUnlockShortcut = opensUnlockShortcut
+            s.debounceSeconds = debounce
+            s.volumeDoubleWindow = volumeWindow
+        }
         s.postPayDestination = postPayDestination.rawValue
         s.showHowStoryOnLaunch = showHowOnLaunch
-        // salary* only via PaymentService.updateSalary (change lock)
-        s.debounceSeconds = debounce
-        s.volumeDoubleWindow = volumeWindow
         try? modelContext.save()
         unlock1 = s.unlockShortcutName
         unlock5 = s.unlockShortcut5Min
         unlock10 = s.unlockShortcut10Min
         lockShortcut = s.lockShortcutName
+        if guardOn {
+            // Reload protected fields so UI doesn't look editable-saved.
+            debounce = s.debounceSeconds
+            volumeWindow = s.volumeDoubleWindow
+            opensUnlockShortcut = s.opensUnlockShortcut
+        }
     }
 
     private func autosave() { save() }

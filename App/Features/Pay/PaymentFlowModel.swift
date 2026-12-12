@@ -55,6 +55,14 @@ final class PaymentFlowModel: ObservableObject {
             await sleepPhase(.checking, 0.55)
             await sleepPhase(.processing, 0.65)
 
+            let gate = PaymentAuthorization.evaluatePayout(amountMinutes: request.amountMinutes, in: context)
+            if !gate.allowed || gate.coolingWaitSeconds > 0 {
+                // Cooling / hard blocks use the volume-confirm flow (Face ID + cooling UI).
+                isPresenting = false
+                presentVolumeConfirm(minutes: request.amountMinutes)
+                return
+            }
+
             let result = PaymentService.shared.attemptPayment(request, in: context)
             lastResult = result
 

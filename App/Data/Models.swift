@@ -193,6 +193,19 @@ final class AppSettings {
     var accountFreezeReason: String = ""
     var accountFreezeStartedAt: Double = 0
 
+    /// Minutes reserved for an in-flight cooling payment (not spendable).
+    var reservedMinutes: Int = 0
+
+    /// After a successful pay, block further pays until this unix time.
+    var paymentCooldownSeconds: Int = 0
+    var paymentCooldownUntil: Double = 0
+
+    /// Global change-protection for payout-related settings.
+    var globalGuardActive: Bool = false
+    var globalGuardUntil: Double = 0
+    var globalGuardStartedAt: Double = 0
+    var globalGuardDurationSeconds: Int = 0
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,
@@ -314,6 +327,53 @@ final class AppSettings {
     var accountFreezeEndDate: Date? {
         guard isAccountFrozen, accountFreezeUntil > 0 else { return nil }
         return Date(timeIntervalSince1970: accountFreezeUntil)
+    }
+
+    var isPaymentCooldownActive: Bool {
+        paymentCooldownUntil > Date().timeIntervalSince1970
+    }
+
+    var paymentCooldownEndDate: Date? {
+        guard isPaymentCooldownActive else { return nil }
+        return Date(timeIntervalSince1970: paymentCooldownUntil)
+    }
+
+    /// Clears expired cooldown. Returns true if cleared.
+    @discardableResult
+    func clearPaymentCooldownIfExpired() -> Bool {
+        guard paymentCooldownUntil > 0, Date().timeIntervalSince1970 >= paymentCooldownUntil else { return false }
+        paymentCooldownUntil = 0
+        return true
+    }
+
+    var isGlobalGuardActive: Bool {
+        guard globalGuardActive else { return false }
+        let now = Date().timeIntervalSince1970
+        // Clock rolled back → keep locked.
+        if globalGuardStartedAt > 0, now + 2 < globalGuardStartedAt { return true }
+        if globalGuardUntil > 0, now < globalGuardUntil { return true }
+        // Duration still outstanding even if until was tampered.
+        if globalGuardDurationSeconds > 0, globalGuardStartedAt > 0 {
+            if now - globalGuardStartedAt < Double(globalGuardDurationSeconds) { return true }
+        }
+        return false
+    }
+
+    var globalGuardEndDate: Date? {
+        guard isGlobalGuardActive, globalGuardUntil > 0 else { return nil }
+        return Date(timeIntervalSince1970: globalGuardUntil)
+    }
+
+    /// Clears expired global guard. Returns true if cleared.
+    @discardableResult
+    func clearGlobalGuardIfExpired() -> Bool {
+        guard globalGuardActive else { return false }
+        guard !isGlobalGuardActive else { return false }
+        globalGuardActive = false
+        globalGuardUntil = 0
+        globalGuardStartedAt = 0
+        globalGuardDurationSeconds = 0
+        return true
     }
 
     var isTopUpLocked: Bool {

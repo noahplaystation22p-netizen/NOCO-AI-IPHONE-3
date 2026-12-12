@@ -315,6 +315,8 @@ final class PaymentService {
     /// Change daily limit when unlocked; starts change lock.
     @discardableResult
     func updateDailyLimit(_ newLimit: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
         let s = settings(in: context)
         _ = s.applyPendingLimitLockIfDue()
         if s.isDailyLimitLocked {
@@ -338,6 +340,8 @@ final class PaymentService {
     /// Update lock duration. Shortening/deactivating is deferred until current lock ends.
     @discardableResult
     func updateLimitLockSeconds(_ seconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
         let s = settings(in: context)
         s.applyPendingLimitLockIfDue()
         let next = max(0, seconds)
@@ -373,6 +377,8 @@ final class PaymentService {
         frequency: String,
         in context: ModelContext
     ) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
         let s = settings(in: context)
         _ = s.applyPendingSalaryLockIfDue()
         if s.isSalaryLocked {
@@ -399,6 +405,8 @@ final class PaymentService {
 
     @discardableResult
     func updateSalaryLockSeconds(_ seconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
         let s = settings(in: context)
         s.applyPendingSalaryLockIfDue()
         let next = max(0, seconds)
@@ -426,6 +434,8 @@ final class PaymentService {
     /// Starts an irreversible freeze until `until`. Live Activity only if duration ≤ 4h.
     @discardableResult
     func startAccountFreeze(reason: String, durationSeconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
         let s = settings(in: context)
         if s.clearAccountFreezeIfExpired() { try? context.save() }
         guard !s.isAccountFrozen else { return (false, "Konto ist bereits eingefroren") }
@@ -473,24 +483,44 @@ final class PaymentService {
         return created
     }
 
+    /// Balance minus cooling reservations.
+    func spendableBalance(in context: ModelContext) -> Int {
+        let s = settings(in: context)
+        return max(0, balance(in: context) - max(0, s.reservedMinutes))
+    }
+
     @discardableResult
-    func attemptPayment(_ request: PaymentRequest, in context: ModelContext) -> PaymentResult {
+    func attemptPayment(_ request: PaymentRequest, in context: ModelContext, bypassCoolingGate: Bool = false) -> PaymentResult {
         let amount = request.amountMinutes
         guard amount > 0 else {
             return PaymentResult(success: false, message: "Ungültiger Betrag", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
         }
 
-        let settings = settings(in: context)
-        if settings.clearAccountFreezeIfExpired() { try? context.save() }
-        if settings.isAccountFrozen {
+        let gate = PaymentAuthorization.evaluatePayout(
+            amountMinutes: amount,
+            in: context,
+            ignoreCooling: bypassCoolingGate
+        )
+        if case .coolingRequired = gate.block {
             return PaymentResult(
                 success: false,
-                message: "Konto eingefroren — keine Zahlung möglich",
+                message: "Cooling Period erforderlich",
                 transactionId: nil,
                 balanceAfter: balance(in: context),
                 amountMinutes: amount
             )
         }
+        if !gate.allowed, gate.block != nil {
+            return PaymentResult(
+                success: false,
+                message: gate.message,
+                transactionId: nil,
+                balanceAfter: balance(in: context),
+                amountMinutes: amount
+            )
+        }
+
+        let settings = settings(in: context)
         refreshDailyLimitIfNeeded(settings)
         if isDuplicate(request, debounceSeconds: settings.debounceSeconds) {
             return PaymentResult(
@@ -517,7 +547,11 @@ final class PaymentService {
         )
         context.insert(tx)
 
-        if wallet.balanceMinutes < amount {
+        let available = wallet.balanceMinutes - max(0, settings.reservedMinutes)
+        // When completing a cooled payment, reservation already holds the amount.
+        let need = bypassCoolingGate ? amount : amount
+        let pool = bypassCoolingGate ? wallet.balanceMinutes : available
+        if pool < need {
             tx.status = TransactionStatus.failed.rawValue
             try? context.save()
             rememberDebounce(request)
@@ -544,10 +578,16 @@ final class PaymentService {
             )
         }
 
+        if bypassCoolingGate {
+            settings.reservedMinutes = max(0, settings.reservedMinutes - amount)
+        }
         wallet.balanceMinutes -= amount
         wallet.updatedAt = .now
         settings.dailySpentMinutes += amount
         tx.status = TransactionStatus.posted.rawValue
+        if settings.paymentCooldownSeconds > 0 {
+            settings.paymentCooldownUntil = Date().timeIntervalSince1970 + Double(settings.paymentCooldownSeconds)
+        }
         try? context.save()
         rememberDebounce(request)
         syncSharedBalance(wallet.balanceMinutes)
@@ -559,6 +599,78 @@ final class PaymentService {
             balanceAfter: wallet.balanceMinutes,
             amountMinutes: amount
         )
+    }
+
+    // MARK: - Cooling reservation
+
+    @discardableResult
+    func startCoolingReservation(amountMinutes: Int, waitSeconds: Int, source: PaymentSource, in context: ModelContext) -> (ok: Bool, message: String, pending: PendingCoolingPayment?) {
+        let amount = amountMinutes
+        let gate = PaymentAuthorization.evaluatePayout(amountMinutes: amount, in: context, ignoreCooling: true)
+        guard gate.allowed else {
+            return (false, gate.message, nil)
+        }
+        if PaymentAuthorization.hasActiveReservation(in: context) {
+            return (false, "Cooling Period läuft bereits", nil)
+        }
+        let s = settings(in: context)
+        guard spendableBalance(in: context) >= amount else {
+            return (false, "Nicht genügend Guthaben", nil)
+        }
+        let pending = PendingCoolingPayment(
+            amountMinutes: amount,
+            waitSeconds: max(0, waitSeconds),
+            source: source
+        )
+        context.insert(pending)
+        s.reservedMinutes += amount
+        try? context.save()
+        TimepayNotifier.scheduleCoolingReady(at: Date(timeIntervalSince1970: pending.readyAt), amount: amount)
+        return (true, "Cooling Period gestartet", pending)
+    }
+
+    @discardableResult
+    func cancelCoolingReservation(_ pending: PendingCoolingPayment, in context: ModelContext) -> (ok: Bool, message: String) {
+        guard pending.isActive else { return (false, "Keine aktive Reservierung") }
+        let s = settings(in: context)
+        s.reservedMinutes = max(0, s.reservedMinutes - pending.amountMinutes)
+        pending.status = "cancelled"
+        // Reserved minutes never left the wallet balance — only blocked spendable.
+        let audit = LedgerTransaction(
+            kind: .debit,
+            amountMinutes: 0,
+            status: .failed,
+            requestId: pending.requestId + "-cancel",
+            source: .manual,
+            note: "Cooling abgebrochen (\(pending.amountMinutes) Min freigegeben)"
+        )
+        context.insert(audit)
+        try? context.save()
+        TimepayNotifier.cancelCoolingReady()
+        return (true, "Zahlung abgebrochen — Betrag freigegeben")
+    }
+
+    @discardableResult
+    func completeCoolingReservation(_ pending: PendingCoolingPayment, in context: ModelContext) -> PaymentResult {
+        guard pending.isActive else {
+            return PaymentResult(success: false, message: "Keine aktive Reservierung", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: pending.amountMinutes)
+        }
+        guard pending.isReady else {
+            return PaymentResult(success: false, message: "Cooling Period läuft noch", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: pending.amountMinutes)
+        }
+        let request = PaymentRequest(
+            amountMinutes: pending.amountMinutes,
+            tagId: nil,
+            requestId: pending.requestId,
+            source: PaymentSource(rawValue: pending.source) ?? .manual
+        )
+        let result = attemptPayment(request, in: context, bypassCoolingGate: true)
+        if result.success {
+            pending.status = "completed"
+            try? context.save()
+            TimepayNotifier.cancelCoolingReady()
+        }
+        return result
     }
 
     @discardableResult

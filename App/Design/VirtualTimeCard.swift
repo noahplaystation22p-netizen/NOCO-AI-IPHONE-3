@@ -29,19 +29,15 @@ struct VirtualTimeCard: View {
             let height = width / cardAspect
 
             ZStack {
-                face(isFront: true) {
-                    frontContent
-                }
-                .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-                .opacity(isFacingCamera(degrees) ? 1 : 0)
-                .allowsHitTesting(isFacingCamera(degrees))
+                face(isFront: true, content: frontContent)
+                    .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                    .opacity(isFacingCamera(degrees) ? 1 : 0)
+                    .allowsHitTesting(isFacingCamera(degrees))
 
-                face(isFront: false) {
-                    backContent
-                }
-                .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-                .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
-                .allowsHitTesting(isFacingCamera(degrees + 180))
+                face(isFront: false, content: backContent)
+                    .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                    .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
+                    .allowsHitTesting(isFacingCamera(degrees + 180))
             }
             .frame(width: width, height: height)
             .rotation3DEffect(
@@ -121,13 +117,13 @@ struct VirtualTimeCard: View {
         return n <= 90 || n >= 270
     }
 
-    private func face<Content: View>(isFront: Bool, @ViewBuilder content: () -> Content) -> some View {
+    private func face<Content: View>(isFront: Bool, content: Content) -> some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: !isFront)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let phase = isFront ? (t.truncatingRemainder(dividingBy: 3.8)) / 3.8 : 0.35
             let glow = isFront ? (0.5 + 0.5 * sin(t * 1.35)) : 0.4
             cardChrome(sweep: phase, glow: glow) {
-                content()
+                content
             }
         }
     }

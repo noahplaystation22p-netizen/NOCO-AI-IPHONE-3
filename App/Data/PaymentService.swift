@@ -427,6 +427,9 @@ final class PaymentService {
         enabled: Bool,
         amountMinutes: Int,
         frequency: String,
+        payHour: Int = 8,
+        weekday: Int = 6,
+        monthDay: Int = 1,
         in context: ModelContext
     ) -> (ok: Bool, message: String) {
         let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
@@ -440,19 +443,45 @@ final class PaymentService {
             return (false, "Änderungsschutz aktiv")
         }
         let clamped = min(1000, max(5, amountMinutes))
+        let hour = min(23, max(0, payHour))
+        let day = min(7, max(1, weekday))
+        let md = min(31, max(1, monthDay))
         let oldAmount = s.salaryAmountMinutes
         let oldEnabled = s.salaryEnabled
         let oldFreq = s.salaryFrequency
+        let oldHour = s.salaryPayHour
+        let oldWeekday = s.salaryWeekday
+        let oldMonthDay = s.salaryMonthDay
         s.salaryEnabled = enabled
         s.salaryAmountMinutes = clamped
         s.salaryFrequency = frequency
-        if s.salaryChangeLockSeconds > 0,
-           enabled != oldEnabled || clamped != oldAmount || frequency != oldFreq {
+        s.salaryPayHour = hour
+        s.salaryWeekday = day
+        s.salaryMonthDay = md
+        let changed = enabled != oldEnabled || clamped != oldAmount || frequency != oldFreq
+            || hour != oldHour || day != oldWeekday || md != oldMonthDay
+        if s.salaryChangeLockSeconds > 0, changed {
             s.salaryNextChangeAt = Date().timeIntervalSince1970 + Double(s.salaryChangeLockSeconds)
         }
-        context.insert(LimitChangeLog(summary: "Gehalt \(enabled ? "\(clamped) Min/\(frequency)" : "aus")"))
+        let freq = SalaryFrequency(rawValue: frequency) ?? .weekly
+        let summary = enabled
+            ? "Gehalt \(clamped) Min · \(SalaryService.scheduleSummary(frequency: freq, settings: s))"
+            : "Gehalt aus"
+        context.insert(LimitChangeLog(summary: summary))
         try? context.save()
-        return (true, enabled ? "Gehalt \(clamped) Min" : "Gehalt aus")
+        return (true, summary)
+    }
+
+    @discardableResult
+    func updateQuestDayResetHour(_ hour: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
+        let s = settings(in: context)
+        let next = min(23, max(0, hour))
+        s.questDayResetHour = next
+        context.insert(LimitChangeLog(summary: "Quest-Tageswechsel → \(AppDayClock.hourLabel(next))"))
+        try? context.save()
+        return (true, "Quests wechseln um \(AppDayClock.hourLabel(next))")
     }
 
     @discardableResult

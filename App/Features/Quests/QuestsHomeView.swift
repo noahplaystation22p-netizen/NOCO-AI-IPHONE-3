@@ -18,7 +18,7 @@ struct QuestsHomeView: View {
         QuestHomeViewMode(rawValue: viewModeRaw) ?? .groups
     }
 
-    private var dayKey: String { QuestDay.key() }
+    private var dayKey: String { QuestDay.key(in: modelContext) }
 
     private var todayGroups: [GoalGroup] {
         groups.filter { $0.isActive() }

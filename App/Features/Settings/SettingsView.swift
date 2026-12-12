@@ -35,6 +35,7 @@ struct SettingsView: View {
     @State private var helpVisible = false
     @State private var showSalaryEditor = false
     @State private var showSalaryLockEditor = false
+    @State private var showQuestDayReset = false
     @State private var showFreezeGate = false
     @State private var showFreezeStory = false
     @State private var showSchedule = false
@@ -168,11 +169,15 @@ struct SettingsView: View {
 
                 CollapsibleSettingsSection(
                     title: "EINNAHMEN & LIMIT",
-                    subtitle: "Gehalt und Tageslimit",
+                    subtitle: "Gehalt, Quests-Tag und Tageslimit",
                     storageKey: "timepay.konto.income"
                 ) {
-                    helpable("Gehalt: Automatische Gutschrift. Änderungsschutz wie beim Tageslimit.") {
+                    helpable("Gehalt: Automatische Gutschrift zu gewählter Uhrzeit / Wochentag / Monatstag.") {
                         salaryBlock
+                    }
+                    softDivider
+                    helpable("Ab wann Daily Quests als neuer Tag zählen (z. B. 04:00 statt Mitternacht).") {
+                        questDayBlock
                     }
                     softDivider
                     helpable("Tageslimit: Max. Minuten, die du pro Kalendertag ausgeben darfst.") {
@@ -482,16 +487,23 @@ struct SettingsView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showSalaryEditor) {
+            let s = PaymentService.shared.settings(in: modelContext)
             SalaryEditSheet(
                 enabled: salaryEnabled,
                 amount: salaryAmount,
-                frequency: salaryFrequency
-            ) { enabled, amount, freq in
+                frequency: salaryFrequency,
+                payHour: s.salaryPayHour,
+                weekday: s.salaryWeekday,
+                monthDay: s.salaryMonthDay
+            ) { enabled, amount, freq, hour, weekday, monthDay in
                 showSalaryEditor = false
                 let result = PaymentService.shared.updateSalary(
                     enabled: enabled,
                     amountMinutes: amount,
                     frequency: freq.rawValue,
+                    payHour: hour,
+                    weekday: weekday,
+                    monthDay: monthDay,
                     in: modelContext
                 )
                 if result.ok {
@@ -504,7 +516,19 @@ struct SettingsView: View {
             } onCancel: {
                 showSalaryEditor = false
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showQuestDayReset) {
+            QuestDayResetSheet(
+                currentHour: PaymentService.shared.settings(in: modelContext).questDayResetHour
+            ) { hour in
+                showQuestDayReset = false
+                let result = PaymentService.shared.updateQuestDayResetHour(hour, in: modelContext)
+                flash(result.message)
+            } onCancel: {
+                showQuestDayReset = false
+            }
+            .presentationDetents([.medium])
         }
         .sheet(isPresented: $showSalaryLockEditor) {
             LimitLockEditSheet(
@@ -552,8 +576,21 @@ struct SettingsView: View {
         return s
     }
 
+    private var questDayBlock: some View {
+        let hour = PaymentService.shared.settings(in: modelContext).questDayResetHour
+        return Button { showQuestDayReset = true } label: {
+            settingsNavRow(
+                icon: "moon.stars.fill",
+                title: "Quest-Tageswechsel",
+                subtitle: "Neuer Quest-Tag ab \(AppDayClock.hourLabel(hour))"
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     private var salaryBlock: some View {
         let s = salarySettingsPrepared
+        let freq = SalaryFrequency(rawValue: s.salaryFrequency) ?? salaryFrequency
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Gehalt")
@@ -563,6 +600,11 @@ struct SettingsView: View {
                 Text(salaryEnabled ? "\(salaryAmount) Min · \(salaryFrequency.title)" : "Aus")
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
+            }
+            if salaryEnabled {
+                Text(SalaryService.scheduleSummary(frequency: freq, settings: s))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
             }
             if let until = s.salaryUnlockDate {
                 Text("Änderungsschutz aktiv")

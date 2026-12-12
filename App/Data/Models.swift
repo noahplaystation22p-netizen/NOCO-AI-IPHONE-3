@@ -169,6 +169,15 @@ final class AppSettings {
     var salaryFrequency: String = "weekly"
     /// Last paid period key (yyyy-MM-dd / yyyy-'W'ww / yyyy-MM).
     var salaryLastPaidKey: String = ""
+    /// Local hour (0–23) when salary may be credited for the period.
+    var salaryPayHour: Int = 8
+    /// Calendar weekday 1=Sunday … 7=Saturday (weekly salary).
+    var salaryWeekday: Int = 6
+    /// Day of month 1–31 (monthly salary; clamped to month length).
+    var salaryMonthDay: Int = 1
+
+    /// Hour (0–23) when Daily Quests roll to the next day (default 0 = Mitternacht).
+    var questDayResetHour: Int = 0
 
     /// When true, Aufstocken is blocked until `topUpLockedUntil` (or forever if far future).
     var topUpDisabled: Bool = false

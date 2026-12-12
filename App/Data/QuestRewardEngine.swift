@@ -10,9 +10,13 @@ struct QuestCompleteResult: Equatable {
 
 @MainActor
 enum QuestDay {
-    static func key(for date: Date = .now, calendar: Calendar = .current) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    static func key(in context: ModelContext, date: Date = .now) -> String {
+        let hour = PaymentService.shared.settings(in: context).questDayResetHour
+        return AppDayClock.dayKey(for: date, resetHour: hour)
+    }
+
+    static func key(for date: Date = .now, resetHour: Int = 0, calendar: Calendar = .current) -> String {
+        AppDayClock.dayKey(for: date, resetHour: resetHour, calendar: calendar)
     }
 }
 
@@ -58,7 +62,7 @@ final class QuestRewardEngine {
     /// Mark a goal done for today; awards task and/or group rewards as rules allow.
     @discardableResult
     func completeGoal(_ goal: DailyGoal, in context: ModelContext) -> QuestCompleteResult {
-        let day = QuestDay.key()
+        let day = QuestDay.key(in: context)
         guard let group = fetchGroup(goal.groupId, in: context), group.isActive() else {
             return QuestCompleteResult(success: false, message: "Gruppe heute nicht aktiv", minutesAwarded: 0, groupJustCompleted: false)
         }
@@ -141,7 +145,7 @@ final class QuestRewardEngine {
     /// Undo a mistaken completion for today (claws back minutes if they were paid).
     @discardableResult
     func uncompleteGoal(_ goal: DailyGoal, in context: ModelContext) -> QuestCompleteResult {
-        let day = QuestDay.key()
+        let day = QuestDay.key(in: context)
         let taskKey = GoalCompletion.taskKey(day: day, groupId: goal.groupId, goalId: goal.id)
         guard let taskDone = completion(for: taskKey, in: context) else {
             return QuestCompleteResult(success: false, message: "Nicht erledigt", minutesAwarded: 0, groupJustCompleted: false)

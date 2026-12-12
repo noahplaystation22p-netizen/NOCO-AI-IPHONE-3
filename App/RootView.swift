@@ -101,7 +101,8 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $showHowOnLaunch) {
-            HowTimepayWorksStoryView()
+            OnboardingWhatIsView()
+                .onDisappear { OnboardingProgress.whatDone = true }
         }
         .alert("Kurzbefehl-Fehler", isPresented: $showShortcutError) {
             Button("OK", role: .cancel) {}
@@ -133,7 +134,7 @@ struct RootView: View {
 
     private func maybePresentHowStory() {
         let settings = PaymentService.shared.settings(in: modelContext)
-        guard settings.showHowStoryOnLaunch else { return }
+        guard settings.showHowStoryOnLaunch, !OnboardingProgress.whatDone else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             guard !flow.isVolumeConfirmPresenting, !flow.isPresenting else { return }
             showHowOnLaunch = true

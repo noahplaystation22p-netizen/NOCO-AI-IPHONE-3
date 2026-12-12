@@ -1,11 +1,14 @@
 import SwiftUI
 
-/// Shared full-screen story shell: glass background, close, dots, Weiter/Fertig.
+/// Shared full-screen story shell: glass background, skip/back, progress, Weiter/Fertig.
 struct StoryChrome<Content: View>: View {
     let pageCount: Int
     @Binding var page: Int
+    var finishTitle: String = "Fertig"
     var onClose: () -> Void
     @ViewBuilder var content: (Int) -> Content
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -13,23 +16,46 @@ struct StoryChrome<Content: View>: View {
 
             VStack(spacing: 0) {
                 HStack {
+                    if page > 0 {
+                        Button {
+                            PaymentHaptics.soft()
+                            withAnimation(motion) { page -= 1 }
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white.opacity(0.9))
+                                .frame(width: 36, height: 36)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Zurück")
+                    }
                     Spacer()
                     Button {
                         PaymentHaptics.soft()
                         onClose()
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.9))
-                            .frame(width: 36, height: 36)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                        Text("Überspringen")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Schließen")
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.12))
+                        Capsule()
+                            .fill(TimepayTheme.accentGradient)
+                            .frame(width: geo.size.width * CGFloat(page + 1) / CGFloat(max(1, pageCount)))
+                    }
+                }
+                .frame(height: 4)
+                .padding(.horizontal, 22)
+                .padding(.top, 10)
 
                 TabView(selection: $page) {
                     ForEach(0..<pageCount, id: \.self) { index in
@@ -39,7 +65,7 @@ struct StoryChrome<Content: View>: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(.spring(response: 0.4, dampingFraction: 0.86), value: page)
+                .animation(motion, value: page)
 
                 pageDots
                     .padding(.top, 8)
@@ -47,14 +73,12 @@ struct StoryChrome<Content: View>: View {
                 Button {
                     PaymentHaptics.medium()
                     if page < pageCount - 1 {
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) {
-                            page += 1
-                        }
+                        withAnimation(motion) { page += 1 }
                     } else {
                         onClose()
                     }
                 } label: {
-                    Text(page < pageCount - 1 ? "Weiter" : "Fertig")
+                    Text(page < pageCount - 1 ? "Weiter" : finishTitle)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
@@ -75,6 +99,10 @@ struct StoryChrome<Content: View>: View {
         .onChange(of: page) { _, _ in
             PaymentHaptics.soft()
         }
+    }
+
+    private var motion: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86)
     }
 
     private var pageDots: some View {

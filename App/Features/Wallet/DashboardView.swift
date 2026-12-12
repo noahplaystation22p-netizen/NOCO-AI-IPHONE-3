@@ -176,8 +176,9 @@ struct DashboardView: View {
         .fullScreenCover(isPresented: $showLedger) {
             LedgerListView()
         }
-        .fullScreenCover(isPresented: $showWhyStory) {
-            WhyTimepayStoryView()
+        .sheet(isPresented: $showWhyStory) {
+            OnboardingHubView()
+                .presentationDetents([.large])
         }
         .sheet(isPresented: $showCardShop) {
             CardShopSheet()

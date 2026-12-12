@@ -22,6 +22,10 @@ struct SettingsView: View {
     @State private var toastVisible = false
     @State private var showWhyStory = false
     @State private var showHowStory = false
+    @State private var showOnboardingHub = false
+    @State private var showWhatOnboarding = false
+    @State private var showWhyOnboarding = false
+    @State private var showFeaturesOnboarding = false
     @State private var showSavingsIntro = false
     @State private var showSavings = false
     @State private var showLimitEditor = false
@@ -295,22 +299,54 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "ÜBER TIMEPAY",
-                    subtitle: "Stories & Tutorial",
+                    title: "TIMEPAY KENNENLERNEN",
+                    subtitle: "Präsentationen & Tutorial",
                     storageKey: "timepay.konto.about"
                 ) {
                     storyRow(
+                        icon: "rectangle.stack.fill",
+                        title: "Alle Einführungen",
+                        subtitle: "Was · Wozu · Was kann alles"
+                    ) {
+                        showOnboardingHub = true
+                    }
+                    softDivider
+                    storyRow(
                         icon: "sparkles",
-                        title: "Warum gibt es TIMEPAY?",
-                        subtitle: "Lebenszeit sichtbar machen"
+                        title: "Was ist TIMEPAY?",
+                        subtitle: OnboardingProgress.whatDone ? "Erneut ansehen" : "Grundidee"
+                    ) {
+                        showWhatOnboarding = true
+                    }
+                    softDivider
+                    storyRow(
+                        icon: "heart.text.square",
+                        title: "Wozu ist TIMEPAY?",
+                        subtitle: OnboardingProgress.whyDone ? "Erneut ansehen" : "Der Sinn dahinter"
+                    ) {
+                        showWhyOnboarding = true
+                    }
+                    softDivider
+                    storyRow(
+                        icon: "square.grid.2x2.fill",
+                        title: "Was kann TIMEPAY alles?",
+                        subtitle: OnboardingProgress.featuresDone ? "Erneut ansehen" : "Alle Funktionen"
+                    ) {
+                        showFeaturesOnboarding = true
+                    }
+                    softDivider
+                    storyRow(
+                        icon: "chart.line.uptrend.xyaxis",
+                        title: "Lebenszeit-Rechner",
+                        subtitle: "Stunden → Lebensjahre"
                     ) {
                         showWhyStory = true
                     }
                     softDivider
                     storyRow(
                         icon: "wave.3.right",
-                        title: "Wie funktioniert TIMEPAY?",
-                        subtitle: "NFC → Pay → Unlock"
+                        title: "NFC & Zahlung im Detail",
+                        subtitle: "Lesegerät → Pay → Unlock"
                     ) {
                         showHowStory = true
                     }
@@ -323,9 +359,9 @@ struct SettingsView: View {
                         showFreezeStory = true
                     }
                     softDivider
-                    helpable("Zeigt beim App-Start die kurze How-to-Story.") {
+                    helpable("Beim ersten Start: „Was ist TIMEPAY?“ — danach nicht erneut.") {
                         Toggle(isOn: $showHowOnLaunch) {
-                            Text("Tutorial beim Start")
+                            Text("Einführung beim Start")
                                 .foregroundStyle(.white)
                         }
                         .tint(TimepayTheme.accentCyan)
@@ -367,6 +403,19 @@ struct SettingsView: View {
         .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
         .onChange(of: postPayDestination) { _, _ in autosave() }
         .onChange(of: showHowOnLaunch) { _, _ in autosave() }
+        .sheet(isPresented: $showOnboardingHub) {
+            OnboardingHubView()
+                .presentationDetents([.large])
+        }
+        .fullScreenCover(isPresented: $showWhatOnboarding) {
+            OnboardingWhatIsView()
+        }
+        .fullScreenCover(isPresented: $showWhyOnboarding) {
+            OnboardingWhyView()
+        }
+        .fullScreenCover(isPresented: $showFeaturesOnboarding) {
+            OnboardingFeaturesView()
+        }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
         }

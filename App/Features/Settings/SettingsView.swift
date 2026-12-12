@@ -111,19 +111,6 @@ struct SettingsView: View {
                     .tint(TimepayTheme.accentCyan)
                 }
 
-                Button {
-                    save()
-                    flash("Gespeichert")
-                } label: {
-                    Text("Speichern")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(Color.white, in: Capsule())
-                }
-                .buttonStyle(GlassPrimaryButtonStyle())
-
                 if toastVisible {
                     Text(toast)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -132,7 +119,7 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal, 22)
-            .padding(.bottom, 28)
+            .padding(.bottom, 88)
         }
         .onAppear(perform: load)
         .onChange(of: soundEnabled) { _, _ in autosave() }

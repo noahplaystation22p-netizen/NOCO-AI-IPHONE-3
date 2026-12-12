@@ -51,13 +51,12 @@ struct RootView: View {
             guard new == .pay else { return }
             PaymentHaptics.medium()
             let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
-            // Bounce selection back so Pay acts like an action, not a page.
             tab = old == .pay ? .home : old
             PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
         }
     }
 
-    /// System Tab bar — on iOS 26 this is Liquid Glass. Do not force toolbar backgrounds.
+    /// System `Tab` API — Liquid Glass when built with Xcode 26+ SDK and run on iOS 26.
     @available(iOS 18.0, *)
     private var modernTabs: some View {
         TabView(selection: $tab) {
@@ -68,7 +67,6 @@ struct RootView: View {
                 TimepayScreen { TopUpPayView() }
             }
             Tab("Pay", systemImage: "wave.3.right", value: .pay) {
-                // Placeholder — selection immediately triggers pay & snaps back.
                 TimepayScreen {
                     Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,6 +76,7 @@ struct RootView: View {
                 TimepayScreen { SettingsView() }
             }
         }
+        .modifier(LiquidGlassTabChrome())
     }
 
     private var legacyTabs: some View {
@@ -95,6 +94,7 @@ struct RootView: View {
                 .tabItem { Label("Konto", systemImage: "person.fill") }
                 .tag(AppTab.account)
         }
+        .modifier(LiquidGlassTabChrome())
     }
 
     private func handleURL(_ url: URL) {
@@ -102,7 +102,6 @@ struct RootView: View {
         let host = url.host?.lowercased() ?? ""
         let path = url.path.lowercased()
 
-        // Live Activity / Widget → stay in app on Home (session banner + Storno).
         if host == "session" || host == "wallet" || host == "open"
             || path.contains("session") || path.contains("wallet") {
             flow.dismissVolumeConfirm()
@@ -113,7 +112,6 @@ struct RootView: View {
             return
         }
 
-        // Shortcut x-callback → dismiss pay UI and return to iOS Home Screen.
         if host == "home" || host == "paid" || host == "stay" || path.contains("paid") || path.contains("home") {
             flow.dismissVolumeConfirm()
             flow.dismiss()
@@ -133,6 +131,18 @@ struct RootView: View {
 
         tab = .home
         PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
+    }
+}
+
+/// iOS 26 Liquid Glass comes from the system TabView when built with the iOS 26 SDK.
+/// Minimize-on-scroll is the main opt-in polish; do not paint custom tab-bar backgrounds.
+private struct LiquidGlassTabChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            content
+        }
     }
 }
 
@@ -211,7 +221,7 @@ struct TopUpPayView: View {
             }
             .buttonStyle(GlassPrimaryButtonStyle())
             .padding(.horizontal, 22)
-            .padding(.bottom, 8)
+            .padding(.bottom, 88)
             .disabled(amount == 0)
             .opacity(amount == 0 ? 0.45 : 1)
         }

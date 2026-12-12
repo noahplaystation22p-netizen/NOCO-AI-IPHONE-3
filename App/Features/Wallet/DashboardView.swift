@@ -112,7 +112,7 @@ struct DashboardView: View {
             }
             .padding(.horizontal, 22)
             .padding(.top, 12)
-            .padding(.bottom, 24)
+            .padding(.bottom, 88)
         }
         .onAppear {
             ActiveSessionStore.shared.reloadFromDefaults()

@@ -1,14 +1,22 @@
 import SwiftUI
 
-/// Interactive TIMEPAY card: gyro tilt, swipe-to-flip back, smooth shine, haptics.
+/// Interactive TIMEPAY card: gyro tilt, drag-to-flip (follows finger, both directions).
 struct VirtualTimeCard: View {
     let balance: Int
     let cardNumber: String
 
+    /// ISO ID-1 credit-card aspect (85.60 × 53.98 mm).
+    private let cardAspect: CGFloat = 1.586
+
     @StateObject private var motion = CardMotion()
     @State private var displayed = 0
-    @State private var flipped = false
-    @State private var dragRotate: Double = 0
+    /// Settled rotation in degrees (multiples of 180).
+    @State private var baseDegrees: Double = 0
+    /// Live drag delta while finger is down.
+    @State private var dragDegrees: Double = 0
+    @State private var crossedMid = false
+
+    private var degrees: Double { baseDegrees + dragDegrees }
 
     private var last4: String {
         let digits = cardNumber.filter(\.isNumber)
@@ -16,28 +24,42 @@ struct VirtualTimeCard: View {
     }
 
     var body: some View {
-        ZStack {
-            front
-                .opacity(flipped ? 0 : 1)
-                .rotation3DEffect(.degrees(flipped ? 180 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.65)
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = width / cardAspect
 
-            back
-                .opacity(flipped ? 1 : 0)
-                .rotation3DEffect(.degrees(flipped ? 0 : -180), axis: (x: 0, y: 1, z: 0), perspective: 0.65)
+            ZStack {
+                face(isFront: true) {
+                    frontContent
+                }
+                .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                .opacity(isFacingCamera(degrees) ? 1 : 0)
+                .allowsHitTesting(isFacingCamera(degrees))
+
+                face(isFront: false) {
+                    backContent
+                }
+                .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
+                .allowsHitTesting(isFacingCamera(degrees + 180))
+            }
+            .frame(width: width, height: height)
+            .rotation3DEffect(
+                .degrees(motion.roll * 10),
+                axis: (x: 0, y: 1, z: 0),
+                perspective: 0.75
+            )
+            .rotation3DEffect(
+                .degrees(-motion.pitch * 8),
+                axis: (x: 1, y: 0, z: 0),
+                perspective: 0.75
+            )
+            .shadow(color: TimepayTheme.accentBlue.opacity(0.26), radius: 20, y: 10)
+            .gesture(flipGesture(cardWidth: width))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
-        .frame(height: 210)
-        .rotation3DEffect(
-            .degrees(flipped ? 0 : motion.roll * 12 + dragRotate * 0.15),
-            axis: (x: 0, y: 1, z: 0),
-            perspective: 0.7
-        )
-        .rotation3DEffect(
-            .degrees(flipped ? 0 : -motion.pitch * 10),
-            axis: (x: 1, y: 0, z: 0),
-            perspective: 0.7
-        )
-        .shadow(color: TimepayTheme.accentBlue.opacity(0.28), radius: 26, y: 12)
-        .gesture(flipGesture)
+        .aspectRatio(cardAspect, contentMode: .fit)
+        .frame(maxHeight: 176)
         .onAppear {
             motion.start()
             displayed = 0
@@ -48,131 +70,132 @@ struct VirtualTimeCard: View {
         .onChange(of: balance) { _, newValue in animateCount(to: newValue) }
     }
 
-    private var flipGesture: some Gesture {
-        DragGesture(minimumDistance: 24)
+    private func flipGesture(cardWidth: CGFloat) -> some Gesture {
+        let sensitivity = 180.0 / max(120.0, Double(cardWidth) * 0.72)
+        return DragGesture(minimumDistance: 8)
             .onChanged { value in
-                if !flipped {
-                    dragRotate = Double(value.translation.width / 6).clamped(to: -40...40)
+                // Finger right → positive degrees (same visual direction).
+                dragDegrees = Double(value.translation.width) * sensitivity
+                let mid = abs(dragDegrees)
+                if mid >= 90, !crossedMid {
+                    crossedMid = true
+                    PaymentHaptics.light()
+                } else if mid < 70 {
+                    crossedMid = false
                 }
             }
             .onEnded { value in
-                dragRotate = 0
-                let shouldFlip = abs(value.translation.width) > 80 || abs(value.predictedEndTranslation.width) > 140
-                guard shouldFlip else {
+                let velocity = Double(value.predictedEndTranslation.width - value.translation.width)
+                let projected = baseDegrees + Double(value.translation.width) * sensitivity + velocity * sensitivity * 0.35
+                let target = (projected / 180.0).rounded() * 180.0
+                let willFlip = abs(target - baseDegrees) >= 90
+
+                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                    baseDegrees = target
+                    dragDegrees = 0
+                }
+                crossedMid = false
+
+                if willFlip {
+                    PaymentHaptics.medium()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        PaymentHaptics.rigid()
+                    }
+                } else {
                     PaymentHaptics.soft()
-                    return
                 }
-                PaymentHaptics.medium()
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) {
-                    flipped.toggle()
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                    PaymentHaptics.rigid()
+
+                // Keep angle from growing forever.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    baseDegrees = baseDegrees.truncatingRemainder(dividingBy: 360)
+                    if baseDegrees < 0 { baseDegrees += 360 }
+                    // Normalize so front ≈ 0 or back ≈ 180.
+                    if abs(baseDegrees - 360) < 0.5 { baseDegrees = 0 }
                 }
             }
     }
 
-    private var front: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
+    private func isFacingCamera(_ deg: Double) -> Bool {
+        var n = deg.truncatingRemainder(dividingBy: 360)
+        if n < 0 { n += 360 }
+        return n <= 90 || n >= 270
+    }
+
+    private func face<Content: View>(isFront: Bool, @ViewBuilder content: () -> Content) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !isFront)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let phase = (t.truncatingRemainder(dividingBy: 3.8)) / 3.8
-            let glow = 0.5 + 0.5 * sin(t * 1.35)
+            let phase = isFront ? (t.truncatingRemainder(dividingBy: 3.8)) / 3.8 : 0.35
+            let glow = isFront ? (0.5 + 0.5 * sin(t * 1.35)) : 0.4
             cardChrome(sweep: phase, glow: glow) {
-                frontContent
+                content()
             }
-        }
-    }
-
-    private var back: some View {
-        cardChrome(sweep: 0.35, glow: 0.4) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("TIMEPAY")
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                    .tracking(2)
-                    .foregroundStyle(.white.opacity(0.7))
-
-                Text("Konto-Details")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    infoRow("Kartennummer", formattedCardNumber)
-                    infoRow("Guthaben", "\(balance) Minuten")
-                    infoRow("Typ", "Virtual Time Card")
-                    infoRow("Status", "Aktiv")
-                }
-
-                Spacer()
-
-                Text("Wischen zum Umdrehen")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.45))
-            }
-            .padding(22)
         }
     }
 
     private var frontContent: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("TIMEPAY")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .tracking(2.4)
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .tracking(2.2)
                         .foregroundStyle(.white.opacity(0.75))
                     Text("VIRTUAL TIME")
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .tracking(1.2)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .tracking(1.1)
                         .foregroundStyle(TimepayTheme.accentCyan.opacity(0.85))
                 }
-                .padding(.leading, 54)
+                .padding(.leading, 46)
                 Spacer()
                 Image(systemName: "wave.3.right")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(TimepayTheme.accentCyan)
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
             Text(formattedCardNumber)
-                .font(.system(size: 18, weight: .semibold, design: .monospaced))
+                .font(.system(size: 15, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.92))
-                .tracking(1.5)
+                .tracking(1.2)
+                .minimumScaleFactor(0.75)
+                .lineLimit(1)
 
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("GUTHABEN")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .tracking(1.4)
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(1.3)
                         .foregroundStyle(.white.opacity(0.45))
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(displayed)")
-                            .font(.system(size: 40, weight: .bold, design: .rounded))
+                            .font(.system(size: 32, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
                             .contentTransition(.numericText())
                         Text("MIN")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan.opacity(0.9))
-                            .padding(.bottom, 6)
+                            .padding(.bottom, 4)
                     }
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
+                VStack(alignment: .trailing, spacing: 3) {
                     Text("VALID")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .font(.system(size: 8, weight: .bold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.4))
                     Text("∞")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(0.75))
                     Text("••\(last4)")
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.55))
                 }
             }
         }
-        .padding(22)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         .overlay(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
@@ -183,23 +206,52 @@ struct VirtualTimeCard: View {
                         endPoint: .bottomTrailing
                     )
                 )
-                .frame(width: 42, height: 32)
+                .frame(width: 36, height: 26)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
                 }
-                .padding(22)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
         }
+    }
+
+    private var backContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("TIMEPAY")
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .tracking(2)
+                .foregroundStyle(.white.opacity(0.7))
+
+            Text("Konto-Details")
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
+            VStack(alignment: .leading, spacing: 6) {
+                infoRow("Kartennummer", formattedCardNumber)
+                infoRow("Guthaben", "\(balance) Minuten")
+                infoRow("Typ", "Virtual Time Card")
+                infoRow("Status", "Aktiv")
+            }
+
+            Spacer(minLength: 0)
+
+            Text("Wischen zum Umdrehen")
+                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .foregroundStyle(.white.opacity(0.45))
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
     }
 
     private func cardChrome<Content: View>(sweep: Double, glow: Double, @ViewBuilder content: () -> Content) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color.black.opacity(0.35))
-                .offset(y: 10)
-                .blur(radius: 12)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.black.opacity(0.3))
+                .offset(y: 8)
+                .blur(radius: 10)
 
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
@@ -212,16 +264,16 @@ struct VirtualTimeCard: View {
                     )
                 )
 
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.ultraThinMaterial.opacity(0.5))
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(.ultraThinMaterial.opacity(0.45))
 
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: max(0, sweep - 0.22)),
                             .init(color: Color.white.opacity(0.10 + 0.08 * glow), location: max(0, sweep - 0.06)),
-                            .init(color: Color.white.opacity(0.3), location: sweep),
+                            .init(color: Color.white.opacity(0.28), location: sweep),
                             .init(color: TimepayTheme.accentCyan.opacity(0.1), location: min(1, sweep + 0.08)),
                             .init(color: .clear, location: min(1, sweep + 0.28))
                         ],
@@ -233,8 +285,8 @@ struct VirtualTimeCard: View {
 
             content()
 
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
         }
     }
 
@@ -246,8 +298,10 @@ struct VirtualTimeCard: View {
             Text(value)
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
-        .font(.system(size: 13, weight: .medium, design: .rounded))
+        .font(.system(size: 12, weight: .medium, design: .rounded))
     }
 
     private var formattedCardNumber: String {
@@ -276,11 +330,5 @@ struct VirtualTimeCard: View {
                 }
             }
         }
-    }
-}
-
-private extension Double {
-    func clamped(to range: ClosedRange<Double>) -> Double {
-        min(max(self, range.lowerBound), range.upperBound)
     }
 }

@@ -81,10 +81,10 @@ struct LiquidGlassBackground: View {
                 .offset(x: 50, y: drift ? 140 : 80)
                 .blur(radius: 55)
 
-            // Frosted glass veil — keeps content readable, lets system tab glass show through edges
+            // Light veil only — keep bottom clear so iOS 26 Liquid Glass tab bar can float/refract
             Rectangle()
                 .fill(.ultraThinMaterial)
-                .opacity(0.28)
+                .opacity(0.16)
                 .ignoresSafeArea()
 
             LinearGradient(

@@ -401,11 +401,15 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder
-    private var salaryBlock: some View {
+    private var salarySettingsPrepared: AppSettings {
         let s = PaymentService.shared.settings(in: modelContext)
         _ = s.applyPendingSalaryLockIfDue()
-        VStack(alignment: .leading, spacing: 10) {
+        return s
+    }
+
+    private var salaryBlock: some View {
+        let s = salarySettingsPrepared
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Gehalt")
                     .font(.system(size: 16, weight: .medium, design: .rounded))

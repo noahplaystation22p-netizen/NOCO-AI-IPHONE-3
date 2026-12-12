@@ -4,6 +4,7 @@ import SwiftUI
 struct CollapsibleSettingsSection<Content: View>: View {
     let title: String
     let subtitle: String
+    var icon: String = "folder"
     let storageKey: String
     var defaultExpanded: Bool = false
     @ViewBuilder var content: () -> Content
@@ -13,12 +14,14 @@ struct CollapsibleSettingsSection<Content: View>: View {
     init(
         title: String,
         subtitle: String,
+        icon: String = "folder",
         storageKey: String,
         defaultExpanded: Bool = false,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.icon = icon
         self.storageKey = storageKey
         self.defaultExpanded = defaultExpanded
         self.content = content
@@ -32,19 +35,22 @@ struct CollapsibleSettingsSection<Content: View>: View {
                 PaymentHaptics.soft()
             } label: {
                 HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    Image(systemName: icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .frame(width: 34, height: 34)
+                        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 3) {
                         Text(title)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .tracking(0.6)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
-                        if !expanded {
-                            Text(subtitle)
-                                .font(.system(size: 12, weight: .medium, design: .rounded))
-                                .foregroundStyle(TimepayTheme.textSecondary.opacity(0.85))
-                                .lineLimit(1)
-                        }
+                            .lineLimit(expanded ? 2 : 1)
                     }
-                    Spacer()
+                    Spacer(minLength: 8)
                     Image(systemName: expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(TimepayTheme.textSecondary)
@@ -55,6 +61,10 @@ struct CollapsibleSettingsSection<Content: View>: View {
 
             if expanded {
                 VStack(alignment: .leading, spacing: 12) {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .frame(height: 1)
+                        .padding(.vertical, 2)
                     content()
                 }
                 .padding(.top, 12)

@@ -47,19 +47,22 @@ struct SettingsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Konto")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Bereiche antippen zum Auf-/Zuklappen · lang drücken = Hilfe")
-                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                    Text("Tippen öffnet einen Bereich · lang drücken = kurze Hilfe")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
 
+                kontoOverviewStrip
+
                 CollapsibleSettingsSection(
-                    title: "SICHERHEIT & SCHUTZ",
+                    title: "Sicherheit",
                     subtitle: "Globaler Änderungsschutz",
+                    icon: "lock.shield.fill",
                     storageKey: "timepay.konto.sec",
                     defaultExpanded: true
                 ) {
@@ -79,8 +82,9 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "MEIN WALLET",
-                    subtitle: "Pay-Standard, Sparkonto, Spenden",
+                    title: "Wallet",
+                    subtitle: "Pay, Sparkonto, Spenden, Winter",
+                    icon: "creditcard.fill",
                     storageKey: "timepay.konto.wallet",
                     defaultExpanded: true
                 ) {
@@ -168,8 +172,9 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "EINNAHMEN & LIMIT",
-                    subtitle: "Gehalt, Quests-Tag und Tageslimit",
+                    title: "Einnahmen & Limit",
+                    subtitle: "Gehalt, Quest-Tag, Tageslimit",
+                    icon: "chart.line.uptrend.xyaxis",
                     storageKey: "timepay.konto.income"
                 ) {
                     helpable("Gehalt: Automatische Gutschrift zu gewählter Uhrzeit / Wochentag / Monatstag.") {
@@ -186,8 +191,9 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "AUSZAHLUNGSSPERREN",
+                    title: "Auszahlungssperren",
                     subtitle: "Freeze, Zeitplan, Cooling, Cooldown",
+                    icon: "hand.raised.fill",
                     storageKey: "timepay.konto.payout"
                 ) {
                     helpable("Konto einfrieren: nicht abbrechbar.") {
@@ -242,8 +248,9 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "ZAHLUNGSTECHNIK",
+                    title: "Zahlungstechnik",
                     subtitle: "Debounce, Volume, Sounds",
+                    icon: "slider.horizontal.3",
                     storageKey: "timepay.konto.paytech"
                 ) {
                     helpable("Doppel-Scan-Schutz.") {
@@ -273,8 +280,9 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "KURZBEFEHLE",
-                    subtitle: "Nur für die Ersteinrichtung",
+                    title: "Kurzbefehle",
+                    subtitle: "Unlock & Sperren einrichten",
+                    icon: "link",
                     storageKey: "timepay.settings.shortcutsExpanded",
                     defaultExpanded: false
                 ) {
@@ -304,8 +312,9 @@ struct SettingsView: View {
                 }
 
                 CollapsibleSettingsSection(
-                    title: "TIMEPAY KENNENLERNEN",
-                    subtitle: "Präsentationen & Tutorial",
+                    title: "TIMEPAY kennenlernen",
+                    subtitle: "Einführungen & Tutorial",
+                    icon: "sparkles",
                     storageKey: "timepay.konto.about"
                 ) {
                     storyRow(
@@ -574,6 +583,40 @@ struct SettingsView: View {
         let s = PaymentService.shared.settings(in: modelContext)
         _ = s.applyPendingSalaryLockIfDue()
         return s
+    }
+
+    private var kontoOverviewStrip: some View {
+        let s = PaymentService.shared.settings(in: modelContext)
+        let bal = PaymentService.shared.balance(in: modelContext)
+        let frozen = PaymentService.shared.isAccountFrozen(in: modelContext)
+        return HStack(spacing: 10) {
+            overviewChip(title: "Guthaben", value: "\(bal) Min")
+            overviewChip(
+                title: "Limit",
+                value: "\(PaymentService.shared.dailyRemaining(in: modelContext)) übrig"
+            )
+            overviewChip(
+                title: frozen ? "Freeze" : (s.isGlobalGuardActive ? "Schutz" : "Status"),
+                value: frozen ? "aktiv" : (s.isGlobalGuardActive ? "an" : "bereit")
+            )
+        }
+    }
+
+    private func overviewChip(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var questDayBlock: some View {

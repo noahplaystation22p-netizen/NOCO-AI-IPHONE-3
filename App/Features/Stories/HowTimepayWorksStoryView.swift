@@ -112,10 +112,11 @@ struct HowTimepayWorksStoryView: View {
                                 .fill(.ultraThinMaterial)
                                 .frame(width: 88, height: 88)
                                 .overlay {
-                                    Circle().strokeBorder(
-                                        faceOK ? TimepayTheme.success.opacity(0.8) : TimepayTheme.glassStrokeGradient,
-                                        lineWidth: 1.4
-                                    )
+                                    if faceOK {
+                                        Circle().strokeBorder(TimepayTheme.success.opacity(0.85), lineWidth: 1.4)
+                                    } else {
+                                        Circle().strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.4)
+                                    }
                                 }
                                 .shadow(color: faceOK ? TimepayTheme.success.opacity(0.4) : .clear, radius: 14)
                             Image(systemName: faceOK ? "checkmark" : "faceid")

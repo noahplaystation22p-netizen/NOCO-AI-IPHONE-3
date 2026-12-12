@@ -250,36 +250,51 @@ final class PaymentService {
         return Self.resolveShortcutName(from: settings.unlockShortcutName)
     }
 
-    func openUnlockShortcut(forMinutes minutes: Int, in context: ModelContext) {
+    enum ShortcutLaunchResult: Equatable {
+        case launched
+        case skippedDisabled
+        case missingName
+        case failedURL
+    }
+
+    @discardableResult
+    func openUnlockShortcut(forMinutes minutes: Int, in context: ModelContext) -> ShortcutLaunchResult {
         let settings = settings(in: context)
-        guard settings.opensUnlockShortcut else { return }
-        openShortcut(named: unlockShortcutName(forMinutes: minutes, in: context), returnToHome: true)
+        guard settings.opensUnlockShortcut else { return .skippedDisabled }
+        return openShortcut(named: unlockShortcutName(forMinutes: minutes, in: context), returnToHome: true)
     }
 
-    func openUnlockShortcut(named name: String) {
+    @discardableResult
+    func openUnlockShortcut(named name: String) -> ShortcutLaunchResult {
         openShortcut(named: name, returnToHome: true)
     }
 
-    func openLockShortcut(in context: ModelContext) {
+    @discardableResult
+    func openLockShortcut(in context: ModelContext) -> ShortcutLaunchResult {
         let name = Self.resolveShortcutName(from: settings(in: context).lockShortcutName)
-        openShortcut(named: name, returnToHome: true)
+        return openShortcut(named: name, returnToHome: true)
     }
 
     /// Runs a Shortcuts.app shortcut via x-callback and bounces back so Shortcuts doesn’t stay open.
-    func openShortcut(named name: String, returnToHome: Bool) {
+    @discardableResult
+    func openShortcut(named name: String, returnToHome: Bool) -> ShortcutLaunchResult {
         let resolved = Self.resolveShortcutName(from: name)
-        guard !resolved.isEmpty else { return }
+        guard !resolved.isEmpty else { return .missingName }
         let encoded = resolved.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? resolved
         if returnToHome {
             let back = "timepay://home".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://home"
+            let err = "timepay://shortcut-error".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
+                ?? "timepay://shortcut-error"
             let urlString =
-                "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(back)"
-            guard let url = URL(string: urlString) else { return }
+                "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(err)"
+            guard let url = URL(string: urlString) else { return .failedURL }
             UIApplication.shared.open(url)
+            return .launched
         } else {
             let urlString = "shortcuts://run-shortcut?name=\(encoded)"
-            guard let url = URL(string: urlString) else { return }
+            guard let url = URL(string: urlString) else { return .failedURL }
             UIApplication.shared.open(url)
+            return .launched
         }
     }
 

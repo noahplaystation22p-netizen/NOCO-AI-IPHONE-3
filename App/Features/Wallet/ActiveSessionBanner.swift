@@ -94,15 +94,23 @@ struct ActiveSessionBanner: View {
         PaymentHaptics.rigid()
         let outcome = await store.cancel(in: modelContext)
         busy = false
+        let lockMissing = UserDefaults.standard.bool(forKey: "timepay.lock.missing")
+        if lockMissing {
+            UserDefaults.standard.set(false, forKey: "timepay.lock.missing")
+        }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             switch outcome {
             case .credited(let mins):
                 stornoSuccess = true
-                stornoMessage = "+\(mins) Min gutgeschrieben"
+                stornoMessage = lockMissing
+                    ? "+\(mins) Min — Sperr-Kurzbefehl fehlt (Konto)"
+                    : "+\(mins) Min gutgeschrieben"
                 PaymentHaptics.success()
             case .tooLittleRemaining:
                 stornoSuccess = false
-                stornoMessage = "Unter 1 Minute – nichts gutzuschreiben"
+                stornoMessage = lockMissing
+                    ? "Gesperrt? Sperr-Kurzbefehl unter Konto setzen"
+                    : "Unter 1 Minute – nichts gutzuschreiben"
                 PaymentHaptics.warning()
             case .noSession:
                 stornoSuccess = false

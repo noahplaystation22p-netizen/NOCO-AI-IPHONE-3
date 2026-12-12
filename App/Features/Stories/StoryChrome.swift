@@ -93,6 +93,7 @@ struct StoryChrome<Content: View>: View {
 struct StoryHeadline: View {
     let title: String
     let subtitle: String
+    @State private var show = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -107,10 +108,19 @@ struct StoryHeadline: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .opacity(show ? 1 : 0)
+        .offset(y: show ? 0 : 10)
+        .onAppear {
+            show = false
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.86).delay(0.08)) {
+                show = true
+            }
+        }
     }
 }
 
 struct StoryStage<Content: View>: View {
+    var height: CGFloat = 280
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -122,9 +132,9 @@ struct StoryStage<Content: View>: View {
                         .fill(
                             LinearGradient(
                                 colors: [
-                                    Color.white.opacity(0.1),
+                                    Color.white.opacity(0.12),
                                     Color.white.opacity(0.02),
-                                    TimepayTheme.accentBlue.opacity(0.12)
+                                    TimepayTheme.accentBlue.opacity(0.14)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -133,14 +143,14 @@ struct StoryStage<Content: View>: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+                        .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.15)
                 }
-                .shadow(color: TimepayTheme.accentBlue.opacity(0.2), radius: 24, y: 12)
+                .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 26, y: 12)
 
             content
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 280)
+        .frame(height: height)
     }
 }
 

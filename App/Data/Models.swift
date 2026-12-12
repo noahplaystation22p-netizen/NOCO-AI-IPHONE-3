@@ -121,6 +121,8 @@ final class AppSettings {
     var lockShortcutName: String = ""
     /// If false, TIMEPAY only debits; put Unlock in the same Shortcuts-Automation (faster, no second Shortcuts hop).
     var opensUnlockShortcut: Bool = true
+    /// Show „Wie funktioniert TIMEPAY?“ each time the app launches.
+    var showHowStoryOnLaunch: Bool = true
     var debounceSeconds: Int
     /// Minutes spent today (resets when dayKey changes).
     var dailySpentMinutes: Int = 0
@@ -138,6 +140,7 @@ final class AppSettings {
         unlockShortcut10Min: String = "",
         lockShortcutName: String = "",
         opensUnlockShortcut: Bool = true,
+        showHowStoryOnLaunch: Bool = true,
         debounceSeconds: Int = 3,
         dailySpentMinutes: Int = 0,
         dailySpentDayKey: String = "",
@@ -151,6 +154,7 @@ final class AppSettings {
         self.unlockShortcut10Min = unlockShortcut10Min
         self.lockShortcutName = lockShortcutName
         self.opensUnlockShortcut = opensUnlockShortcut
+        self.showHowStoryOnLaunch = showHowStoryOnLaunch
         self.debounceSeconds = debounceSeconds
         self.dailySpentMinutes = dailySpentMinutes
         self.dailySpentDayKey = dailySpentDayKey

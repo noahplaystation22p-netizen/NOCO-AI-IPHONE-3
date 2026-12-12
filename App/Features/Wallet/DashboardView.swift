@@ -7,6 +7,7 @@ struct DashboardView: View {
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
     @State private var showLedger = false
     @State private var showWhyStory = false
+    @State private var appeared = false
 
     private var balance: Int {
         PaymentService.shared.balance(in: modelContext)
@@ -59,8 +60,12 @@ struct DashboardView: View {
                 }
 
                 VirtualTimeCard(balance: balance, cardNumber: cardNumber)
+                    .opacity(appeared ? 1 : 0)
+                    .offset(y: appeared ? 0 : 16)
+                    .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.05), value: appeared)
 
                 ActiveSessionBanner()
+                    .animation(.spring(response: 0.45, dampingFraction: 0.82), value: ActiveSessionStore.shared.session?.endDate)
 
                 GlassCard(padding: 14, corner: 20) {
                     HStack {
@@ -72,13 +77,18 @@ struct DashboardView: View {
                             Text("\(todaySpent) / \(dailyLimit) Min")
                                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.white)
+                                .contentTransition(.numericText())
                         }
                         Spacer()
                         Text("\(dailyRemaining) übrig")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan)
+                            .contentTransition(.numericText())
                     }
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.12), value: appeared)
 
                 Text("Bezahlen")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -89,6 +99,9 @@ struct DashboardView: View {
                     payChip(5)
                     payChip(10)
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 14)
+                .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.18), value: appeared)
 
                 if !transactions.isEmpty {
                     Button {
@@ -132,6 +145,10 @@ struct DashboardView: View {
         .onAppear {
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentService.shared.syncSharedBalance(in: modelContext)
+            appeared = false
+            withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
+                appeared = true
+            }
         }
         .fullScreenCover(isPresented: $showLedger) {
             LedgerListView()

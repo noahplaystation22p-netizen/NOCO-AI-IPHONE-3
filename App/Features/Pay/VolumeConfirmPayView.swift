@@ -389,7 +389,12 @@ struct VolumeConfirmPayView: View {
             PaymentHaptics.soft()
             let opensUnlock = PaymentService.shared.settings(in: modelContext).opensUnlockShortcut
             if opensUnlock {
-                PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
+                let launch = PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
+                if launch == .missingName {
+                    phase = .failed("Unlock-Kurzbefehl fehlt — unter Konto eintragen.")
+                    PaymentHaptics.error()
+                    return
+                }
                 scheduleExitToHome(after: 1.6)
             } else {
                 // Unlock läuft in der NFC-/Shortcuts-Automation — kein zweites Öffnen von Shortcuts.

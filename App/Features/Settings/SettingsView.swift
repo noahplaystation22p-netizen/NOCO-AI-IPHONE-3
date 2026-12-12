@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var unlock10 = ""
     @State private var lockShortcut = ""
     @State private var opensUnlockShortcut = true
+    @State private var showHowOnLaunch = true
     @State private var debounce = 3
     @State private var volumeWindow = 0.9
     @State private var toast = ""
@@ -48,6 +49,17 @@ struct SettingsView: View {
                     ) {
                         showHowStory = true
                     }
+                    Divider().overlay(Color.white.opacity(0.08))
+                    Toggle(isOn: $showHowOnLaunch) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Tutorial beim App-Start")
+                                .foregroundStyle(.white)
+                            Text("„Wie funktioniert’s?“ bei jedem Start zeigen.")
+                                .font(.system(size: 12, weight: .regular, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
+                        }
+                    }
+                    .tint(TimepayTheme.accentCyan)
                 }
 
                 settingsCard {
@@ -177,6 +189,7 @@ struct SettingsView: View {
         .onChange(of: unlock10) { _, _ in autosave() }
         .onChange(of: lockShortcut) { _, _ in autosave() }
         .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
+        .onChange(of: showHowOnLaunch) { _, _ in autosave() }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
         }
@@ -334,6 +347,7 @@ struct SettingsView: View {
         unlock10 = s.unlockShortcut10Min
         lockShortcut = s.lockShortcutName
         opensUnlockShortcut = s.opensUnlockShortcut
+        showHowOnLaunch = s.showHowStoryOnLaunch
         debounce = s.debounceSeconds
         volumeWindow = s.volumeDoubleWindow > 0 ? s.volumeDoubleWindow : 0.9
     }
@@ -348,6 +362,7 @@ struct SettingsView: View {
         s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
         s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
         s.opensUnlockShortcut = opensUnlockShortcut
+        s.showHowStoryOnLaunch = showHowOnLaunch
         s.debounceSeconds = debounce
         s.volumeDoubleWindow = volumeWindow
         try? modelContext.save()

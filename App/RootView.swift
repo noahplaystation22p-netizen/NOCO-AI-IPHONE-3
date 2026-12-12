@@ -13,6 +13,9 @@ struct RootView: View {
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
     @State private var tab: AppTab = .home
+    @State private var showHowOnLaunch = false
+    @State private var shortcutErrorMessage: String?
+    @State private var showShortcutError = false
 
     var body: some View {
         Group {
@@ -33,6 +36,7 @@ struct RootView: View {
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
+            maybePresentHowStory()
         }
         .fullScreenCover(isPresented: $flow.isVolumeConfirmPresenting) {
             VolumeConfirmPayView(minutes: flow.volumeConfirmMinutes) {
@@ -46,6 +50,15 @@ struct RootView: View {
                 tab = .home
             }
         }
+        .fullScreenCover(isPresented: $showHowOnLaunch) {
+            HowTimepayWorksStoryView()
+        }
+        .alert("Kurzbefehl-Fehler", isPresented: $showShortcutError) {
+            Button("OK", role: .cancel) {}
+            Button("Zu Konto") { tab = .account }
+        } message: {
+            Text(shortcutErrorMessage ?? "Kurzbefehl nicht gefunden. Name unter Konto prüfen.")
+        }
         .onOpenURL(perform: handleURL)
         .onChange(of: tab) { old, new in
             guard new == .pay else { return }
@@ -53,6 +66,16 @@ struct RootView: View {
             let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
             tab = old == .pay ? .home : old
             PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
+        }
+    }
+
+    private func maybePresentHowStory() {
+        let settings = PaymentService.shared.settings(in: modelContext)
+        guard settings.showHowStoryOnLaunch else { return }
+        // Avoid stacking over an incoming pay deep link.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            guard !flow.isVolumeConfirmPresenting, !flow.isPresenting else { return }
+            showHowOnLaunch = true
         }
     }
 
@@ -109,6 +132,17 @@ struct RootView: View {
             tab = .home
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentHaptics.soft()
+            return
+        }
+
+        if host == "shortcut-error" || path.contains("shortcut-error") {
+            flow.dismissVolumeConfirm()
+            flow.dismiss()
+            tab = .home
+            shortcutErrorMessage =
+                "Shortcuts konnte den Kurzbefehl nicht ausführen. Name unter Konto prüfen (Unlock / Sperren)."
+            showShortcutError = true
+            PaymentHaptics.error()
             return
         }
 

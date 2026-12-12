@@ -89,7 +89,11 @@ final class ActiveSessionStore: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
 
         // Re-lock via configured Kurzbefehl (Jomo / Screen Time).
-        PaymentService.shared.openLockShortcut(in: context)
+        let lockResult = PaymentService.shared.openLockShortcut(in: context)
+        if lockResult == .missingName {
+            // Persist a one-shot flag so UI can toast — RootView also handles x-error.
+            UserDefaults.standard.set(true, forKey: "timepay.lock.missing")
+        }
 
         guard full >= 1 else { return .tooLittleRemaining }
 

@@ -5,6 +5,8 @@ struct LedgerListView: View {
     @Environment(\.dismiss) private var dismiss
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
     @State private var selectedID: UUID?
+    @State private var dragOffset: CGFloat = 0
+    @State private var atTop = true
 
     private var selectedTx: LedgerTransaction? {
         guard let selectedID else { return nil }
@@ -15,6 +17,11 @@ struct LedgerListView: View {
         ZStack {
             LiquidGlassBackground()
             VStack(spacing: 0) {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 40, height: 5)
+                    .padding(.top, 10)
+
                 HStack {
                     Text("Kontoauszug")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
@@ -34,7 +41,7 @@ struct LedgerListView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 16)
+                .padding(.top, 12)
                 .padding(.bottom, 8)
 
                 if transactions.isEmpty {
@@ -46,6 +53,14 @@ struct LedgerListView: View {
                 } else {
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 10) {
+                            GeometryReader { geo in
+                                Color.clear.preference(
+                                    key: LedgerScrollOffsetKey.self,
+                                    value: geo.frame(in: .named("ledgerScroll")).minY
+                                )
+                            }
+                            .frame(height: 0)
+
                             ForEach(transactions, id: \.id) { tx in
                                 Button {
                                     PaymentHaptics.light()
@@ -60,8 +75,32 @@ struct LedgerListView: View {
                         .padding(.top, 8)
                         .padding(.bottom, 36)
                     }
+                    .coordinateSpace(name: "ledgerScroll")
+                    .onPreferenceChange(LedgerScrollOffsetKey.self) { minY in
+                        atTop = minY >= -2
+                    }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 20)
+                            .onChanged { value in
+                                guard atTop, value.translation.height > 0 else {
+                                    dragOffset = 0
+                                    return
+                                }
+                                dragOffset = value.translation.height * 0.35
+                            }
+                            .onEnded { value in
+                                if atTop, value.translation.height > 110 {
+                                    PaymentHaptics.soft()
+                                    dismiss()
+                                }
+                                withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
+                                    dragOffset = 0
+                                }
+                            }
+                    )
                 }
             }
+            .offset(y: max(0, dragOffset))
         }
         .sheet(isPresented: Binding(
             get: { selectedID != nil },
@@ -74,6 +113,13 @@ struct LedgerListView: View {
                     .presentationCornerRadius(28)
             }
         }
+    }
+}
+
+private struct LedgerScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

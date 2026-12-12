@@ -210,6 +210,44 @@ final class PaymentService {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    func isTopUpLocked(in context: ModelContext) -> Bool {
+        let s = settings(in: context)
+        if s.topUpDisabled, s.topUpLockedUntil > 0, Date().timeIntervalSince1970 >= s.topUpLockedUntil {
+            // Lock expired — allow enabling again from settings, keep flag until user turns on.
+            return false
+        }
+        return s.isTopUpLocked
+    }
+
+    func lockTopUp(for duration: TopUpLockDuration, in context: ModelContext) {
+        let s = settings(in: context)
+        s.topUpDisabled = true
+        s.topUpLockedUntil = Date().timeIntervalSince1970 + duration.seconds
+        try? context.save()
+    }
+
+    /// Only clears the commitment lock after hard Reset — not a normal toggle.
+    func factoryClearTopUpLock(in context: ModelContext) {
+        let s = settings(in: context)
+        s.topUpDisabled = false
+        s.topUpLockedUntil = 0
+        try? context.save()
+    }
+
+    func enableTopUpIfAllowed(in context: ModelContext) -> Bool {
+        let s = settings(in: context)
+        if s.topUpDisabled {
+            if s.topUpLockedUntil > 0, Date().timeIntervalSince1970 >= s.topUpLockedUntil {
+                s.topUpDisabled = false
+                s.topUpLockedUntil = 0
+                try? context.save()
+                return true
+            }
+            return false
+        }
+        return true
+    }
+
     func recentTransactions(in context: ModelContext, limit: Int = 20) -> [LedgerTransaction] {
         var descriptor = FetchDescriptor<LedgerTransaction>(
             sortBy: [SortDescriptor(\.createdAt, order: .reverse)]

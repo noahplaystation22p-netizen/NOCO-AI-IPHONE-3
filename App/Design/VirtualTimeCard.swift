@@ -57,6 +57,9 @@ struct VirtualTimeCard: View {
         .aspectRatio(cardAspect, contentMode: .fit)
         .frame(maxHeight: 176)
         .onAppear {
+            // Always show front when returning to Home.
+            baseDegrees = 0
+            dragDegrees = 0
             motion.start()
             displayed = 0
             animateCount(to: balance)
@@ -118,14 +121,21 @@ struct VirtualTimeCard: View {
     }
 
     private func face<Content: View>(isFront: Bool, content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !isFront)) { context in
+        // Same continuous L↔R↔L shine on both faces (shared clock).
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let phase = isFront ? (t.truncatingRemainder(dividingBy: 3.8)) / 3.8 : 0.35
-            let glow = isFront ? (0.5 + 0.5 * sin(t * 1.35)) : 0.4
-            cardChrome(sweep: phase, glow: glow) {
+            let phase = Self.pingPongSweep(at: t, period: 3.6)
+            let glow = 0.45 + 0.45 * sin(t * 1.25)
+            cardChrome(sweep: phase, glow: glow, holographic: isFront) {
                 content
             }
         }
+    }
+
+    /// 0→1→0 triangle so the beam travels left→right then right→left without jumping.
+    private static func pingPongSweep(at t: TimeInterval, period: Double) -> Double {
+        let u = t.truncatingRemainder(dividingBy: period) / period
+        return u < 0.5 ? (u * 2.0) : (2.0 - u * 2.0)
     }
 
     private var frontContent: some View {
@@ -240,38 +250,62 @@ struct VirtualTimeCard: View {
         .padding(.vertical, 16)
     }
 
-    private func cardChrome<Content: View>(sweep: Double, glow: Double, @ViewBuilder content: () -> Content) -> some View {
+    private func cardChrome<Content: View>(
+        sweep: Double,
+        glow: Double,
+        holographic: Bool,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.black.opacity(0.3))
-                .offset(y: 8)
-                .blur(radius: 10)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.black.opacity(0.32))
+                .offset(y: 9)
+                .blur(radius: 12)
 
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.10, green: 0.18, blue: 0.36),
+                            Color(red: 0.12, green: 0.22, blue: 0.42),
                             Color(red: 0.04, green: 0.07, blue: 0.14),
-                            Color(red: 0.08, green: 0.12, blue: 0.22)
+                            Color(red: 0.09, green: 0.14, blue: 0.26)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
 
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial.opacity(0.45))
+            if holographic {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(
+                        AngularGradient(
+                            colors: [
+                                TimepayTheme.accentCyan.opacity(0.12),
+                                Color.clear,
+                                TimepayTheme.accentBlue.opacity(0.14),
+                                Color.clear,
+                                TimepayTheme.accentCyan.opacity(0.1)
+                            ],
+                            center: .center
+                        )
+                    )
+                    .opacity(0.55)
+                    .blendMode(.screen)
+            }
 
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(.ultraThinMaterial.opacity(0.42))
+
+            // Continuous light beam
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(
                     LinearGradient(
                         stops: [
-                            .init(color: .clear, location: max(0, sweep - 0.22)),
-                            .init(color: Color.white.opacity(0.10 + 0.08 * glow), location: max(0, sweep - 0.06)),
-                            .init(color: Color.white.opacity(0.28), location: sweep),
-                            .init(color: TimepayTheme.accentCyan.opacity(0.1), location: min(1, sweep + 0.08)),
-                            .init(color: .clear, location: min(1, sweep + 0.28))
+                            .init(color: .clear, location: max(0, sweep - 0.2)),
+                            .init(color: Color.white.opacity(0.08 + 0.06 * glow), location: max(0, sweep - 0.05)),
+                            .init(color: Color.white.opacity(0.34), location: sweep),
+                            .init(color: TimepayTheme.accentCyan.opacity(0.14), location: min(1, sweep + 0.07)),
+                            .init(color: .clear, location: min(1, sweep + 0.24))
                         ],
                         startPoint: .leading,
                         endPoint: .trailing
@@ -281,8 +315,8 @@ struct VirtualTimeCard: View {
 
             content()
 
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
         }
     }
 

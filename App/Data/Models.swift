@@ -131,6 +131,19 @@ final class AppSettings {
     /// Max seconds between the two volume presses (default 0.9 = comfortable).
     var volumeDoubleWindow: Double = 0.9
 
+    /// Automatic minutes “salary” (daily / weekly / monthly).
+    var salaryEnabled: Bool = false
+    var salaryAmountMinutes: Int = 60
+    /// `daily` | `weekly` | `monthly`
+    var salaryFrequency: String = "weekly"
+    /// Last paid period key (yyyy-MM-dd / yyyy-'W'ww / yyyy-MM).
+    var salaryLastPaidKey: String = ""
+
+    /// When true, Aufstocken is blocked until `topUpLockedUntil` (or forever if far future).
+    var topUpDisabled: Bool = false
+    /// Unix time when Aufstocken may be turned on again (0 = not locked).
+    var topUpLockedUntil: Double = 0
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,
@@ -144,7 +157,13 @@ final class AppSettings {
         debounceSeconds: Int = 3,
         dailySpentMinutes: Int = 0,
         dailySpentDayKey: String = "",
-        volumeDoubleWindow: Double = 0.9
+        volumeDoubleWindow: Double = 0.9,
+        salaryEnabled: Bool = false,
+        salaryAmountMinutes: Int = 60,
+        salaryFrequency: String = "weekly",
+        salaryLastPaidKey: String = "",
+        topUpDisabled: Bool = false,
+        topUpLockedUntil: Double = 0
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes
@@ -159,6 +178,23 @@ final class AppSettings {
         self.dailySpentMinutes = dailySpentMinutes
         self.dailySpentDayKey = dailySpentDayKey
         self.volumeDoubleWindow = volumeDoubleWindow
+        self.salaryEnabled = salaryEnabled
+        self.salaryAmountMinutes = salaryAmountMinutes
+        self.salaryFrequency = salaryFrequency
+        self.salaryLastPaidKey = salaryLastPaidKey
+        self.topUpDisabled = topUpDisabled
+        self.topUpLockedUntil = topUpLockedUntil
+    }
+
+    var isTopUpLocked: Bool {
+        guard topUpDisabled else { return false }
+        if topUpLockedUntil <= 0 { return true }
+        return Date().timeIntervalSince1970 < topUpLockedUntil
+    }
+
+    var topUpUnlockDate: Date? {
+        guard topUpDisabled, topUpLockedUntil > 0 else { return nil }
+        return Date(timeIntervalSince1970: topUpLockedUntil)
     }
 
     func unlockShortcut(forMinutes minutes: Int) -> String {

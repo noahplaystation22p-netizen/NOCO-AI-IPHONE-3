@@ -12,12 +12,17 @@ struct SettingsView: View {
     @State private var lockShortcut = ""
     @State private var opensUnlockShortcut = true
     @State private var showHowOnLaunch = true
+    @State private var salaryEnabled = false
+    @State private var salaryAmount = 60
+    @State private var salaryFrequency = SalaryFrequency.weekly
     @State private var debounce = 3
     @State private var volumeWindow = 0.9
     @State private var toast = ""
     @State private var toastVisible = false
     @State private var showWhyStory = false
     @State private var showHowStory = false
+    @State private var showDisableTopUp = false
+    @State private var showFactoryReset = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -128,6 +133,89 @@ struct SettingsView: View {
                 }
 
                 settingsCard {
+                    sectionLabel("Gehalt (Minuten)")
+                    Toggle(isOn: $salaryEnabled) {
+                        Text("Automatisch gutschreiben")
+                            .foregroundStyle(.white)
+                    }
+                    .tint(TimepayTheme.accentCyan)
+                    if salaryEnabled {
+                        modernStepper(
+                            title: "Betrag",
+                            value: "\(salaryAmount) Min",
+                            onMinus: { salaryAmount = max(5, salaryAmount - 5) },
+                            onPlus: { salaryAmount = min(1000, salaryAmount + 5) }
+                        )
+                        Picker("Rhythmus", selection: $salaryFrequency) {
+                            ForEach(SalaryFrequency.allCases) { f in
+                                Text(f.title).tag(f)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        Text("Wie ein Konto: täglich, wöchentlich oder monatlich Minuten.")
+                            .font(.system(size: 12, weight: .regular, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+
+                settingsCard {
+                    sectionLabel("Aufstocken-Sperre")
+                    let locked = PaymentService.shared.isTopUpLocked(in: modelContext)
+                    let s = PaymentService.shared.settings(in: modelContext)
+                    if locked {
+                        Text("Gesperrt")
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.danger)
+                        if let until = s.topUpUnlockDate {
+                            Text("Wieder ab \(until.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
+                        }
+                        Button {
+                            showFactoryReset = true
+                        } label: {
+                            Text("App zurücksetzen (Sperre lösen)")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(TimepayTheme.danger.opacity(0.85), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text("Optional: keine Extra-Minuten mehr — nur Gehalt.")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Button {
+                            showDisableTopUp = true
+                        } label: {
+                            Text("Aufstocken sperren…")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+
+                        if s.topUpDisabled,
+                           s.topUpLockedUntil > 0,
+                           Date().timeIntervalSince1970 >= s.topUpLockedUntil {
+                            Button {
+                                if PaymentService.shared.enableTopUpIfAllowed(in: modelContext) {
+                                    flash("Aufstocken wieder aktiv")
+                                }
+                            } label: {
+                                Text("Aufstocken wieder aktivieren")
+                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(TimepayTheme.accentCyan)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                settingsCard {
                     sectionLabel("Limits")
                     modernStepper(
                         title: "Tageslimit",
@@ -190,11 +278,28 @@ struct SettingsView: View {
         .onChange(of: lockShortcut) { _, _ in autosave() }
         .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
         .onChange(of: showHowOnLaunch) { _, _ in autosave() }
+        .onChange(of: salaryEnabled) { _, _ in autosave() }
+        .onChange(of: salaryAmount) { _, _ in autosave() }
+        .onChange(of: salaryFrequency) { _, _ in autosave() }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
         }
         .fullScreenCover(isPresented: $showHowStory) {
             HowTimepayWorksStoryView()
+        }
+        .sheet(isPresented: $showDisableTopUp) {
+            DisableTopUpSheet { ok in
+                showDisableTopUp = false
+                if ok { flash("Aufstocken gesperrt") }
+            }
+            .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showFactoryReset) {
+            FactoryResetSheet { ok in
+                showFactoryReset = false
+                if ok { flash("Sperre aufgehoben") }
+            }
+            .presentationDetents([.medium])
         }
     }
 
@@ -348,6 +453,9 @@ struct SettingsView: View {
         lockShortcut = s.lockShortcutName
         opensUnlockShortcut = s.opensUnlockShortcut
         showHowOnLaunch = s.showHowStoryOnLaunch
+        salaryEnabled = s.salaryEnabled
+        salaryAmount = max(5, s.salaryAmountMinutes)
+        salaryFrequency = SalaryFrequency(rawValue: s.salaryFrequency) ?? .weekly
         debounce = s.debounceSeconds
         volumeWindow = s.volumeDoubleWindow > 0 ? s.volumeDoubleWindow : 0.9
     }
@@ -363,6 +471,9 @@ struct SettingsView: View {
         s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
         s.opensUnlockShortcut = opensUnlockShortcut
         s.showHowStoryOnLaunch = showHowOnLaunch
+        s.salaryEnabled = salaryEnabled
+        s.salaryAmountMinutes = salaryAmount
+        s.salaryFrequency = salaryFrequency.rawValue
         s.debounceSeconds = debounce
         s.volumeDoubleWindow = volumeWindow
         try? modelContext.save()

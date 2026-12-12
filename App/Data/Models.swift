@@ -151,7 +151,7 @@ final class AppSettings {
     /// If false, TIMEPAY only debits; put Unlock in the same Shortcuts-Automation (faster, no second Shortcuts hop).
     var opensUnlockShortcut: Bool = true
     /// After pay: `home` | `tiktok` | `instagram` | `youtube`
-    var postPayDestination: String = "home"
+    var postPayDestination: String = "stay"
     /// Show „Wie funktioniert TIMEPAY?“ each time the app launches.
     var showHowStoryOnLaunch: Bool = true
     var debounceSeconds: Int
@@ -223,6 +223,15 @@ final class AppSettings {
     var winterThemeOwned: Bool = false
     var winterThemeEnabled: Bool = false
 
+    /// Daily duty streak (all required quests + limit respected).
+    var streakEnabled: Bool = true
+    /// Current consecutive streak days (after last successful day).
+    var streakCount: Int = 0
+    /// Quest-day key of last streak-qualifying day.
+    var streakLastDayKey: String = ""
+    /// Quest-day key already paid for (idempotency).
+    var streakLastPaidDayKey: String = ""
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,
@@ -232,7 +241,7 @@ final class AppSettings {
         unlockShortcut10Min: String = "",
         lockShortcutName: String = "",
         opensUnlockShortcut: Bool = true,
-        postPayDestination: String = "home",
+        postPayDestination: String = "stay",
         showHowStoryOnLaunch: Bool = true,
         debounceSeconds: Int = 3,
         dailySpentMinutes: Int = 0,

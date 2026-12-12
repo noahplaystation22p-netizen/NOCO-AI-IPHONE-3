@@ -545,7 +545,8 @@ final class PaymentService {
         if seconds <= 4 * 3600 {
             FreezeLiveActivityController.shared.start(
                 reason: s.accountFreezeReason,
-                endDate: Date(timeIntervalSince1970: s.accountFreezeUntil)
+                endDate: Date(timeIntervalSince1970: s.accountFreezeUntil),
+                bonusMinutes: previewBonus
             )
         }
         return (true, "Konto eingefroren · danach bis \(previewBonus) Min Bonus")

@@ -72,7 +72,13 @@ struct RootView: View {
         }
         .overlay {
             if isFrozen, let end = freezeSettings.accountFreezeEndDate {
-                AccountFreezeOverlay(reason: freezeSettings.accountFreezeReason, endDate: end)
+                AccountFreezeOverlay(
+                    reason: freezeSettings.accountFreezeReason,
+                    endDate: end,
+                    bonusMinutes: FreezeBonus.minutes(
+                        forDurationSeconds: max(0, freezeSettings.accountFreezeUntil - freezeSettings.accountFreezeStartedAt)
+                    )
+                )
                     .transition(.opacity)
                     .zIndex(50)
             }
@@ -107,6 +113,13 @@ struct RootView: View {
             } else {
                 SalaryService.rescheduleReminder(in: modelContext)
             }
+            let streak = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
+            if streak.awarded {
+                withAnimation { salaryToast = "Streak +\(streak.bonusMinutes) Min" }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                    withAnimation { salaryToast = nil }
+                }
+            }
             maybePresentHowStory()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
@@ -118,6 +131,14 @@ struct RootView: View {
             guard mins > 0, !showFreezeBonus else { return }
             freezeBonusMinutes = mins
             showFreezeBonus = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayStreakCredited)) { note in
+            let mins = (note.userInfo?["minutes"] as? Int) ?? 0
+            guard mins > 0 else { return }
+            withAnimation { salaryToast = "Streak +\(mins) Min" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                withAnimation { salaryToast = nil }
+            }
         }
         .fullScreenCover(isPresented: $showFreezeBonus) {
             FreezeBonusCelebrationView(bonusMinutes: freezeBonusMinutes ?? 1) {

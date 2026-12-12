@@ -133,9 +133,11 @@ struct GlobalGuardActivateSheet: View {
                         ForEach(GuardUnit.allCases) { u in Text(u.title).tag(u) }
                     }
                     .pickerStyle(.segmented)
-                    Stepper("\(amount) \(unit.title)", value: $amount, in: 1...unit.max)
-                        .foregroundStyle(.white)
-                    Text("Dauer: \(PaymentService.lockLabel(durationSeconds))")
+                    .onChange(of: unit) { _, _ in
+                        amount = min(amount, unit.max)
+                    }
+                    TimeWheels.IntWheel(title: "Dauer", value: $amount, range: 1...unit.max, unit: unit.title)
+                    Text("Gesamt: \(PaymentService.lockLabel(durationSeconds))")
                         .foregroundStyle(TimepayTheme.accentCyan)
                 case 1:
                     VStack(alignment: .leading, spacing: 8) {

@@ -9,6 +9,7 @@ struct OnboardingHubView: View {
     @State private var showHow = false
     @State private var showFreeze = false
     @State private var showEarn = false
+    @State private var showPaySafety = false
 
     var body: some View {
         NavigationStack {
@@ -24,9 +25,16 @@ struct OnboardingHubView: View {
                         hubRow(
                             icon: "plus.circle.fill",
                             title: "Wie kann ich Minuten verdienen?",
-                            subtitle: "Quests · Gehalt · Freeze Bonus",
+                            subtitle: "Quests · Gehalt · Freeze · Streak",
                             done: OnboardingProgress.earnDone
                         ) { showEarn = true }
+
+                        hubRow(
+                            icon: "shield.lefthalf.filled",
+                            title: "Doppel-Scan, Cooling & Cooldown",
+                            subtitle: "Drei Schutzregeln kurz erklärt",
+                            done: OnboardingProgress.paySafetyDone
+                        ) { showPaySafety = true }
 
                         hubRow(
                             icon: "sparkles",
@@ -83,6 +91,7 @@ struct OnboardingHubView: View {
             .preferredColorScheme(.dark)
         }
         .fullScreenCover(isPresented: $showEarn) { OnboardingEarnMinutesView() }
+        .fullScreenCover(isPresented: $showPaySafety) { OnboardingPaySafetyView() }
         .fullScreenCover(isPresented: $showWhat) { OnboardingWhatIsView() }
         .fullScreenCover(isPresented: $showWhy) { OnboardingWhyView() }
         .fullScreenCover(isPresented: $showFeatures) { OnboardingFeaturesView() }

@@ -68,20 +68,13 @@ struct SalaryEditSheet: View {
                         }
 
                         if freq == .monthly {
-                            Stepper("Am \(monthDayValue). des Monats", value: $monthDayValue, in: 1...31)
-                                .foregroundStyle(.white)
+                            TimeWheels.IntWheel(title: "Tag im Monat", value: $monthDayValue, range: 1...31, unit: ".")
                             Text("In kurzen Monaten z. B. am letzten Tag.")
                                 .font(.system(size: 11, weight: .medium, design: .rounded))
                                 .foregroundStyle(TimepayTheme.textSecondary)
                         }
 
-                        Picker("Uhrzeit", selection: $hour) {
-                            ForEach(0..<24, id: \.self) { h in
-                                Text(AppDayClock.hourLabel(h)).tag(h)
-                            }
-                        }
-                        .pickerStyle(.wheel)
-                        .frame(height: 110)
+                        TimeWheels.HourOnly(title: "Uhrzeit", hour: $hour)
 
                         Text(schedulePreview)
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -177,13 +170,7 @@ struct QuestDayResetSheet: View {
                 .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
 
-            Picker("Uhrzeit", selection: $hour) {
-                ForEach(0..<24, id: \.self) { h in
-                    Text(AppDayClock.hourLabel(h)).tag(h)
-                }
-            }
-            .pickerStyle(.wheel)
-            .frame(height: 140)
+            TimeWheels.HourOnly(title: "Tageswechsel", hour: $hour)
 
             Text("Beispiel: \(AppDayClock.hourLabel(hour)) — bis dahin gehört die Nacht noch zum Vortag.")
                 .font(.system(size: 13, weight: .medium, design: .rounded))

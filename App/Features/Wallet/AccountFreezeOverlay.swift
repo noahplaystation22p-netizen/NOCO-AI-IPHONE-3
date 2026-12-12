@@ -5,6 +5,7 @@ import SwiftData
 struct AccountFreezeOverlay: View {
     let reason: String
     let endDate: Date
+    var bonusMinutes: Int = 0
 
     @State private var shimmer = false
     @State private var flake = false
@@ -52,32 +53,39 @@ struct AccountFreezeOverlay: View {
                         .padding(.horizontal, 28)
                 }
 
-                Text(timerInterval: Date()...endDate, countsDown: true)
-                    .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity)
-                    .background {
-                        RoundedRectangle(cornerRadius: 28, style: .continuous)
-                            .fill(.ultraThinMaterial)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                    .strokeBorder(
-                                        LinearGradient(
-                                            colors: [
-                                                Color.white.opacity(shimmer ? 0.45 : 0.12),
-                                                TimepayTheme.accentCyan.opacity(0.35),
-                                                Color.white.opacity(shimmer ? 0.1 : 0.35)
-                                            ],
-                                            startPoint: shimmer ? .topLeading : .bottomTrailing,
-                                            endPoint: shimmer ? .bottomTrailing : .topLeading
-                                        ),
-                                        lineWidth: 1.2
-                                    )
-                            }
+                VStack(spacing: 6) {
+                    Text(timerInterval: Date()...endDate, countsDown: true)
+                        .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .minimumScaleFactor(0.5)
+                        .lineLimit(1)
+                    if bonusMinutes > 0 {
+                        Text("danach +\(bonusMinutes) Min")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan.opacity(0.85))
                     }
+                }
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(shimmer ? 0.45 : 0.12),
+                                            TimepayTheme.accentCyan.opacity(0.35),
+                                            Color.white.opacity(shimmer ? 0.1 : 0.35)
+                                        ],
+                                        startPoint: shimmer ? .topLeading : .bottomTrailing,
+                                        endPoint: shimmer ? .bottomTrailing : .topLeading
+                                    ),
+                                    lineWidth: 1.2
+                                )
+                        }
+                }
                     .padding(.horizontal, 28)
 
                 Text("Zahlungen und App-Unlocks sind gesperrt.\nDas lässt sich nicht abbrechen.")

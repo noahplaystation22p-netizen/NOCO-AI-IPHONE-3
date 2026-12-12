@@ -7,6 +7,8 @@ struct FreezeAccountAttributes: ActivityAttributes {
         var endDate: Date
         var reason: String
         var label: String
+        /// Expected Freeze Bonus after successful completion (0 = hide).
+        var bonusMinutes: Int = 0
     }
 
     var reason: String

@@ -33,6 +33,7 @@ struct SettingsView: View {
     @State private var showDonate = false
     @State private var helpText = ""
     @State private var helpVisible = false
+    @State private var helpBannerToken = UUID()
     @State private var showSalaryEditor = false
     @State private var showSalaryLockEditor = false
     @State private var showQuestDayReset = false
@@ -51,7 +52,7 @@ struct SettingsView: View {
                     Text("Konto")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Tippen öffnet einen Bereich · lang drücken = kurze Hilfe")
+                    Text("? tippen = Hilfe · ? halten = Hilfe länger")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
@@ -66,7 +67,7 @@ struct SettingsView: View {
                     storageKey: "timepay.konto.sec",
                     defaultExpanded: true
                 ) {
-                    helpable("Schützt Gehalt, Limit, Zeitpläne, Cooling und Cooldown vor impulsiven Änderungen.") {
+                    helpable("Sperrt Auszahlungsregeln für eine gewählte Dauer — auch vor impulsiven Änderungen.") {
                         Button { showGlobalGuard = true } label: {
                             settingsNavRow(
                                 icon: PaymentService.shared.settings(in: modelContext).isGlobalGuardActive
@@ -88,16 +89,16 @@ struct SettingsView: View {
                     storageKey: "timepay.konto.wallet",
                     defaultExpanded: true
                 ) {
-                    helpable("Pay-Standard: Betrag, mit dem der Pay-Tab startet (1, 5 oder 10 Min).") {
-                        modernStepper(
-                            title: "Pay-Standard",
-                            value: "\(defaultPay) Min",
-                            onMinus: { defaultPay = [1, 5, 10].filter { $0 < defaultPay }.last ?? 1 },
-                            onPlus: { defaultPay = [1, 5, 10].filter { $0 > defaultPay }.first ?? 10 }
-                        )
+                    helpable("Startbetrag für den Pay-Tab: 1, 5 oder 10 Minuten.") {
+                        Picker("Pay-Standard", selection: $defaultPay) {
+                            Text("1 Min").tag(1)
+                            Text("5 Min").tag(5)
+                            Text("10 Min").tag(10)
+                        }
+                        .pickerStyle(.segmented)
                     }
                     softDivider
-                    helpable("PRE-BOOKING: Zeit im Voraus buchen und Minuten sparen.") {
+                    helpable("Zeit im Voraus buchen und Minuten sparen.") {
                         Button { showPreBooking = true } label: {
                             settingsNavRow(
                                 icon: "calendar.badge.plus",
@@ -108,7 +109,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                     softDivider
-                    helpable("Sparkonto: Minuten bewusst zurücklegen. Auszahlen nur mit Face ID.") {
+                    helpable("Minuten zurücklegen — Auszahlen nur mit Face ID.") {
                         Group {
                             if PaymentService.shared.isSavingsOpen(in: modelContext) {
                                 Button { showSavings = true } label: {
@@ -132,7 +133,7 @@ struct SettingsView: View {
                         }
                     }
                     softDivider
-                    helpable("Spenden: Minuten endgültig vom Hauptkonto abgeben — symbolisch, kein Geld.") {
+                    helpable("Minuten endgültig abgeben — symbolisch, kein echtes Geld.") {
                         Button { showDonate = true } label: {
                             settingsNavRow(
                                 icon: "heart.fill",
@@ -143,7 +144,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                     softDivider
-                    helpable("Wohin TIMEPAY nach einer erfolgreichen Zahlung wechselt.") {
+                    helpable("Wohin nach erfolgreicher Zahlung: in TIMEPAY bleiben oder App verlassen.") {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Nach dem Bezahlen")
                                 .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -155,6 +156,9 @@ struct SettingsView: View {
                             }
                             .pickerStyle(.menu)
                             .tint(TimepayTheme.accentCyan)
+                            Text(postPayDestination.subtitle)
+                                .font(.system(size: 12, weight: .medium, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
                         }
                     }
                     if PaymentService.shared.settings(in: modelContext).winterThemeOwned
@@ -177,16 +181,41 @@ struct SettingsView: View {
                     icon: "chart.line.uptrend.xyaxis",
                     storageKey: "timepay.konto.income"
                 ) {
-                    helpable("Gehalt: Automatische Gutschrift zu gewählter Uhrzeit / Wochentag / Monatstag.") {
+                    helpable("Automatische Minuten-Gutschrift zu deiner gewählten Uhrzeit.") {
                         salaryBlock
                     }
                     softDivider
-                    helpable("Ab wann Daily Quests als neuer Tag zählen (z. B. 04:00 statt Mitternacht).") {
+                    helpable("Ab welcher Uhrzeit Quests als neuer Tag zählen.") {
                         questDayBlock
                     }
                     softDivider
-                    helpable("Tageslimit: Max. Minuten, die du pro Kalendertag ausgeben darfst.") {
+                    helpable("Maximale Minuten, die du pro Tag ausgeben darfst.") {
                         dailyLimitBlock
+                    }
+                    softDivider
+                    helpable("Flammen-Streak: alle Pflicht-Quests + Limit → +1…10 Min am Stück.") {
+                        Toggle(isOn: Binding(
+                            get: { PaymentService.shared.settings(in: modelContext).streakEnabled },
+                            set: { on in
+                                let s = PaymentService.shared.settings(in: modelContext)
+                                s.streakEnabled = on
+                                try? modelContext.save()
+                                flash(on ? "Streak an" : "Streak aus")
+                            }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label("Tages-Streak", systemImage: "flame.fill")
+                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                Text({
+                                    let s = PaymentService.shared.settings(in: modelContext)
+                                    return s.streakCount > 0 ? "Aktuell \(s.streakCount) Tage" : "Ansporn für volle Quest-Tage"
+                                }())
+                                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                                    .foregroundStyle(TimepayTheme.textSecondary)
+                            }
+                        }
+                        .tint(TimepayTheme.accentCyan)
                     }
                 }
 
@@ -196,7 +225,7 @@ struct SettingsView: View {
                     icon: "hand.raised.fill",
                     storageKey: "timepay.konto.payout"
                 ) {
-                    helpable("Konto einfrieren: nicht abbrechbar.") {
+                    helpable("Friert Auszahlungen ein — nicht abbrechbar, danach kleiner Bonus.") {
                         Button { showFreezeGate = true } label: {
                             settingsNavRow(
                                 icon: "snowflake",
@@ -210,7 +239,7 @@ struct SettingsView: View {
                         .disabled(PaymentService.shared.isAccountFrozen(in: modelContext))
                     }
                     softDivider
-                    helpable("Zeitplan: wiederkehrende Sperrzeiten.") {
+                    helpable("Wiederkehrende Zeiten ohne Auszahlung (z. B. Schule).") {
                         Button { showSchedule = true } label: {
                             settingsNavRow(
                                 icon: "calendar.badge.clock",
@@ -222,7 +251,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                     softDivider
-                    helpable("Cooling Period: Bedenkzeit vor der Auszahlung.") {
+                    helpable("Bedenkzeit vor der Zahlung — danach tippst du auf „Jetzt bezahlen“.") {
                         Button { showCooling = true } label: {
                             settingsNavRow(
                                 icon: "hourglass",
@@ -233,7 +262,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                     }
                     softDivider
-                    helpable("Payment Cooldown: Pause nach erfolgreicher Zahlung.") {
+                    helpable("Kurze Pause nach erfolgreicher Zahlung — verhindert Ketten-Pays.") {
                         Button { showCooldown = true } label: {
                             settingsNavRow(
                                 icon: "timer",
@@ -253,25 +282,21 @@ struct SettingsView: View {
                     icon: "slider.horizontal.3",
                     storageKey: "timepay.konto.paytech"
                 ) {
-                    helpable("Doppel-Scan-Schutz.") {
-                        modernStepper(
-                            title: "Doppel-Scan-Schutz",
-                            value: "\(debounce) s",
-                            onMinus: { debounce = max(1, debounce - 1) },
-                            onPlus: { debounce = min(30, debounce + 1) }
-                        )
+                    helpable("Gleiche NFC-/URL-Zahlung nur einmal in dieser Zeit — nicht Face ID.") {
+                        TimeWheels.IntWheel(title: "Doppel-Scan-Schutz", value: $debounce, range: 1...30, unit: "s")
                     }
                     softDivider
-                    helpable("Volume-Fenster.") {
-                        modernStepper(
-                            title: "Volume-Fenster",
-                            value: String(format: "%.1fs", volumeWindow),
-                            onMinus: { volumeWindow = max(0.5, (volumeWindow * 10 - 1).rounded() / 10) },
-                            onPlus: { volumeWindow = min(1.4, (volumeWindow * 10 + 1).rounded() / 10) }
-                        )
+                    helpable("Zeitfenster für doppeltes Lauter/Leiser bei der Zahlung.") {
+                        Picker("Volume-Fenster", selection: $volumeWindow) {
+                            ForEach([0.5, 0.7, 0.9, 1.1, 1.4], id: \.self) { v in
+                                Text(String(format: "%.1f s", v)).tag(v)
+                            }
+                        }
+                        .pickerStyle(.wheel)
+                        .frame(height: 100)
                     }
                     softDivider
-                    helpable("Sounds.") {
+                    helpable("Zahlungs-Sounds ein oder aus.") {
                         Toggle(isOn: $soundEnabled) {
                             Text("Sounds").foregroundStyle(.white)
                         }
@@ -373,7 +398,7 @@ struct SettingsView: View {
                         showFreezeStory = true
                     }
                     softDivider
-                    helpable("Beim ersten Start: „Was ist TIMEPAY?“ — danach nicht erneut.") {
+                    helpable("Beim App-Start die kurze „Was ist TIMEPAY?“-Story zeigen.") {
                         Toggle(isOn: $showHowOnLaunch) {
                             Text("Einführung beim Start")
                                 .foregroundStyle(.white)
@@ -392,18 +417,23 @@ struct SettingsView: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 88)
         }
-        .overlay(alignment: .top) {
+            .overlay(alignment: .top) {
             if helpVisible {
                 Text(helpText)
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .padding(.horizontal, 20)
-                    .padding(.top, 8)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(TimepayTheme.accentCyan.opacity(0.35), lineWidth: 1)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
                     .transition(.move(edge: .top).combined(with: .opacity))
+                    .accessibilityAddTraits(.isStaticText)
             }
         }
         .onAppear { load() }
@@ -841,34 +871,6 @@ struct SettingsView: View {
             .foregroundStyle(TimepayTheme.textSecondary)
     }
 
-    private func modernStepper(title: String, value: String, onMinus: @escaping () -> Void, onPlus: @escaping () -> Void) -> some View {
-        HStack {
-            Text(title)
-                .font(.system(size: 16, weight: .medium, design: .rounded))
-                .foregroundStyle(.white)
-            Spacer()
-            HStack(spacing: 14) {
-                circleButton("minus", action: onMinus)
-                Text(value)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(minWidth: 64)
-                circleButton("plus", action: onPlus)
-            }
-        }
-    }
-
-    private func circleButton(_ system: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: system)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
-                .background(Color.white.opacity(0.1), in: Circle())
-        }
-        .buttonStyle(.plain)
-    }
-
     private func tipRow(icon: String, text: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
@@ -882,20 +884,44 @@ struct SettingsView: View {
         }
     }
 
+    /// Setting row + separate help control (never long-presses the setting itself).
     @ViewBuilder
     private func helpable<Content: View>(_ text: String, @ViewBuilder content: () -> Content) -> some View {
-        content()
+        HStack(alignment: .center, spacing: 10) {
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            helpButton(text)
+        }
+    }
+
+    private func helpButton(_ text: String) -> some View {
+        Image(systemName: "questionmark.circle.fill")
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(TimepayTheme.accentCyan.opacity(0.9))
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                    PaymentHaptics.soft()
-                    helpText = text
-                    withAnimation(TimepayMotion.snappy) { helpVisible = true }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
-                        withAnimation(TimepayMotion.soft) { helpVisible = false }
-                    }
-                }
-            )
+            .accessibilityLabel("Hilfe")
+            .accessibilityHint("Tippen für kurze Hilfe, halten für längere Anzeige")
+            .onTapGesture {
+                showHelpBanner(text, seconds: 2.8)
+            }
+            .onLongPressGesture(minimumDuration: 0.35, maximumDistance: 48) {
+                showHelpBanner(text, seconds: 6.5)
+            }
+    }
+
+    private func showHelpBanner(_ text: String, seconds: Double) {
+        PaymentHaptics.soft()
+        helpText = text
+        withAnimation(TimepayMotion.snappy) { helpVisible = true }
+        // Bump token so overlapping timers don't hide a newer banner early.
+        let token = UUID()
+        helpBannerToken = token
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            guard helpBannerToken == token else { return }
+            withAnimation(TimepayMotion.soft) { helpVisible = false }
+        }
     }
 
     private func load() {
@@ -908,7 +934,7 @@ struct SettingsView: View {
         unlock10 = s.unlockShortcut10Min
         lockShortcut = s.lockShortcutName
         opensUnlockShortcut = s.opensUnlockShortcut
-        postPayDestination = PostPayDestination(rawValue: s.postPayDestination) ?? .home
+        postPayDestination = PostPayDestination(rawValue: s.postPayDestination) ?? .stay
         showHowOnLaunch = s.showHowStoryOnLaunch
         salaryEnabled = s.salaryEnabled
         salaryAmount = max(5, s.salaryAmountMinutes)

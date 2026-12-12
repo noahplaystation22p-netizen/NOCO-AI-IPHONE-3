@@ -144,49 +144,40 @@ struct VolumeConfirmPayView: View {
                 }
 
                 if phase == .cooling, let pending = coolingPending {
-                    VStack(spacing: 10) {
-                        Text("Cooling Period")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text("\(pending.amountMinutes) Min reserviert")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
-                        Text(timerInterval: Date()...Date(timeIntervalSince1970: pending.readyAt), countsDown: true)
-                            .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(TimepayTheme.accentCyan)
-                            .onChange(of: coolingTick) { _, _ in
-                                if pending.isReady {
-                                    withAnimation { phase = .coolingReady }
-                                }
-                            }
-                        Button("Zahlung abbrechen") {
+                    CoolingCountdownPanel(
+                        pending: pending,
+                        tick: coolingTick,
+                        onReady: { promoteCoolingReady() },
+                        onCancel: {
                             _ = PaymentService.shared.cancelCoolingReservation(pending, in: modelContext)
                             coolingPending = nil
                             cancelPay()
                         }
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.danger)
-                        .padding(.top, 8)
+                    )
+                    .onReceive(Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()) { date in
+                        coolingTick = date
+                        if pending.isReady { promoteCoolingReady() }
                     }
-                    .onReceive(Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()) { coolingTick = $0 }
                 }
 
                 if phase == .coolingReady {
-                    VStack(spacing: 12) {
-                        Text("Bereit")
+                    VStack(spacing: 14) {
+                        Text("Cooling vorbei")
                             .font(.system(size: 18, weight: .bold, design: .rounded))
                             .foregroundStyle(TimepayTheme.success)
-                        Text("Bestätige jetzt mit Face ID.")
+                        Text("\(coolingPending?.amountMinutes ?? minutes) Min bereit — tippe, wenn du zahlen willst. Die App bleibt offen.")
                             .font(.system(size: 14, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 12)
                         Button {
                             Task { await finishCooledPay() }
                         } label: {
                             Text("Jetzt bezahlen")
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
+                                .font(.system(size: 17, weight: .bold, design: .rounded))
                                 .foregroundStyle(.black)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
+                                .padding(.vertical, 16)
                                 .background(TimepayTheme.accentCyan, in: Capsule())
                         }
                         .buttonStyle(GlassPrimaryButtonStyle())
@@ -289,9 +280,7 @@ struct VolumeConfirmPayView: View {
             if let active = PaymentAuthorization.activeReservation(in: modelContext) {
                 minutes = Self.snapPayMinutes(active.amountMinutes)
                 coolingPending = active
-                withAnimation(TimepayMotion.soft) {
-                    phase = active.isReady ? .coolingReady : .cooling
-                }
+                enterCoolingPhase(waitSeconds: active.isReady ? 0 : max(1, Int(active.readyAt - Date().timeIntervalSince1970)))
             } else {
                 Task { await runPreparing() }
             }
@@ -518,10 +507,7 @@ struct VolumeConfirmPayView: View {
         if let existing = PaymentAuthorization.activeReservation(in: modelContext),
            existing.amountMinutes == payMinutes {
             coolingPending = existing
-            withAnimation(TimepayMotion.soft) {
-                phase = existing.isReady ? .coolingReady : .cooling
-            }
-            PaymentHaptics.soft()
+            enterCoolingPhase(waitSeconds: existing.isReady ? 0 : max(1, Int(existing.readyAt - Date().timeIntervalSince1970)))
             return
         }
 
@@ -541,19 +527,13 @@ struct VolumeConfirmPayView: View {
                     return
                 }
                 coolingPending = pending
-                withAnimation(TimepayMotion.soft) {
-                    phase = wait <= 0 ? .coolingReady : .cooling
-                }
-                PaymentHaptics.soft()
+                enterCoolingPhase(waitSeconds: wait)
                 return
             case .reservationActive:
                 if let existing = PaymentAuthorization.activeReservation(in: modelContext) {
                     minutes = Self.snapPayMinutes(existing.amountMinutes)
                     coolingPending = existing
-                    withAnimation(TimepayMotion.soft) {
-                        phase = existing.isReady ? .coolingReady : .cooling
-                    }
-                    PaymentHaptics.soft()
+                    enterCoolingPhase(waitSeconds: existing.isReady ? 0 : max(1, Int(existing.readyAt - Date().timeIntervalSince1970)))
                     return
                 }
                 phase = .failed(gate.message)
@@ -579,10 +559,7 @@ struct VolumeConfirmPayView: View {
                 return
             }
             coolingPending = pending
-            withAnimation(TimepayMotion.soft) {
-                phase = gate.coolingWaitSeconds <= 0 ? .coolingReady : .cooling
-            }
-            PaymentHaptics.soft()
+            enterCoolingPhase(waitSeconds: gate.coolingWaitSeconds)
             return
         }
 
@@ -590,8 +567,42 @@ struct VolumeConfirmPayView: View {
     }
 
     @MainActor
+    private func enterCoolingPhase(waitSeconds: Int) {
+        dismissTask?.cancel()
+        volume.stop()
+        withAnimation(TimepayMotion.soft) {
+            phase = waitSeconds <= 0 ? .coolingReady : .cooling
+        }
+        if waitSeconds <= 0 {
+            PaymentHaptics.success()
+        } else {
+            PaymentHaptics.soft()
+        }
+    }
+
+    @MainActor
+    private func promoteCoolingReady() {
+        guard phase == .cooling else { return }
+        dismissTask?.cancel()
+        volume.stop()
+        if let pending = coolingPending, pending.status == "waiting" {
+            pending.status = "ready"
+            try? modelContext.save()
+        }
+        withAnimation(TimepayMotion.soft) {
+            phase = .coolingReady
+        }
+        PaymentHaptics.success()
+    }
+
+    @MainActor
     private func finishCooledPay() async {
         guard let pending = coolingPending else { return }
+        guard pending.isReady else {
+            phase = .cooling
+            PaymentHaptics.warning()
+            return
+        }
         await authorizeAndSettle(payMinutes: pending.amountMinutes, cooled: true)
     }
 
@@ -653,7 +664,13 @@ struct VolumeConfirmPayView: View {
                 }
                 scheduleAutoClose(after: 1.6)
             } else {
-                scheduleExitToHome(after: 0.55)
+                let dest = PostPayDestination(rawValue: settings.postPayDestination) ?? .stay
+                if dest == .stay || cooled {
+                    // Stay in TIMEPAY (setting or after Cooling) — only close the pay sheet.
+                    scheduleAutoClose(after: 1.15)
+                } else {
+                    scheduleExitToHome(after: 0.55)
+                }
             }
         } else {
             PaymentHaptics.error()
@@ -747,6 +764,91 @@ struct VolumeConfirmPayView: View {
             onFinished()
             let dest = PaymentService.shared.settings(in: modelContext).postPayDestination
             AppHomeExit.leaveAfterPay(destination: dest)
+        }
+    }
+}
+
+// MARK: - Cooling countdown
+
+private struct CoolingCountdownPanel: View {
+    let pending: PendingCoolingPayment
+    let tick: Date
+    var onReady: () -> Void
+    var onCancel: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var total: TimeInterval {
+        max(0.001, pending.readyAt - pending.startedAt)
+    }
+
+    private var remaining: TimeInterval {
+        max(0, pending.readyAt - tick.timeIntervalSince1970)
+    }
+
+    private var progress: CGFloat {
+        CGFloat(min(1, max(0, 1 - (remaining / total))))
+    }
+
+    private var timeLabel: String {
+        let secs = Int(ceil(remaining))
+        if secs >= 60 {
+            return String(format: "%d:%02d", secs / 60, secs % 60)
+        }
+        return String(format: "0:%02d", secs)
+    }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Cooling Period")
+                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+            Text("\(pending.amountMinutes) Min reserviert — danach „Jetzt bezahlen“")
+                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+                .multilineTextAlignment(.center)
+
+            ZStack {
+                Circle()
+                    .stroke(Color.white.opacity(0.12), lineWidth: 10)
+                    .frame(width: 168, height: 168)
+
+                Circle()
+                    .trim(from: 0, to: progress)
+                    .stroke(
+                        AngularGradient(
+                            colors: [
+                                TimepayTheme.accentCyan,
+                                TimepayTheme.accentBlue,
+                                TimepayTheme.accentCyan
+                            ],
+                            center: .center
+                        ),
+                        style: StrokeStyle(lineWidth: 10, lineCap: .round)
+                    )
+                    .frame(width: 168, height: 168)
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .linear(duration: 0.05), value: progress)
+
+                VStack(spacing: 4) {
+                    Text(timeLabel)
+                        .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .contentTransition(.numericText())
+                    Text("warten")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
+            }
+            .padding(.vertical, 4)
+
+            Button("Zahlung abbrechen", action: onCancel)
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(TimepayTheme.danger)
+                .padding(.top, 4)
+        }
+        .onChange(of: remaining) { _, value in
+            if value <= 0 { onReady() }
         }
     }
 }

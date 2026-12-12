@@ -134,6 +134,13 @@ final class QuestRewardEngine {
         }
 
         try? context.save()
+
+        let streak = StreakService.evaluateAndCreditIfNeeded(in: context)
+        if streak.awarded {
+            messages.append("Streak +\(streak.bonusMinutes) Min")
+            awarded += streak.bonusMinutes
+        }
+
         return QuestCompleteResult(
             success: true,
             message: messages.joined(separator: " · "),

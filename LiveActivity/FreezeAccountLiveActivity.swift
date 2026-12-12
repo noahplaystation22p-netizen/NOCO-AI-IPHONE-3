@@ -24,6 +24,11 @@ struct FreezeAccountLiveActivity: Widget {
                     Text(context.state.reason.isEmpty ? context.state.label : context.state.reason)
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
                         .lineLimit(1)
+                    if context.state.bonusMinutes > 0 {
+                        Text("danach +\(context.state.bonusMinutes) Min")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Spacer()
@@ -59,13 +64,20 @@ struct FreezeAccountLiveActivity: Widget {
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Link(destination: openURL) {
-                        Text("In TIMEPAY öffnen")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(Color.white.opacity(0.12), in: Capsule())
+                    VStack(spacing: 8) {
+                        if context.state.bonusMinutes > 0 {
+                            Text("danach +\(context.state.bonusMinutes) Min Bonus")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                        Link(destination: openURL) {
+                            Text("In TIMEPAY öffnen")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(Color.white.opacity(0.12), in: Capsule())
+                        }
                     }
                 }
             } compactLeading: {

@@ -43,8 +43,7 @@ struct PaymentCooldownSettingsView: View {
                 .disabled(locked)
 
                 if preset == .custom {
-                    Stepper("\(customSeconds) Sekunden", value: $customSeconds, in: 0...3600, step: 10)
-                        .foregroundStyle(.white)
+                    TimeWheels.Duration(title: "Individuell", totalSeconds: $customSeconds, maxMinutes: 60)
                         .disabled(locked)
                 }
 

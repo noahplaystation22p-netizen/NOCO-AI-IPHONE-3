@@ -169,24 +169,22 @@ struct LedgerRow: View {
         }
     }
 
+    private var note: String { tx.note ?? "" }
+
     private var isStorno: Bool {
-        (tx.note ?? "").localizedCaseInsensitiveContains("Storno")
+        note.localizedCaseInsensitiveContains("Storno")
     }
 
     private var title: String {
-        if isStorno { return "Storno" }
-        if tx.kindValue == .credit { return "Aufstockung" }
-        return "Zahlung"
+        LedgerLabels.title(for: tx)
     }
 
     private var iconName: String {
-        if isStorno { return "arrow.uturn.backward.circle.fill" }
-        return tx.kindValue == .credit ? "plus.circle.fill" : "wave.3.right"
+        LedgerLabels.icon(for: tx)
     }
 
     private var accent: Color {
-        if isStorno { return TimepayTheme.accentCyan }
-        return tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.accentBlue
+        LedgerLabels.accent(for: tx)
     }
 
     private var amountText: String {
@@ -203,8 +201,7 @@ struct LedgerDetailView: View {
     }
 
     private var artLabel: String {
-        if isStorno { return "Storno" }
-        return tx.kindValue == .credit ? "Aufstockung" : "Zahlung"
+        LedgerLabels.title(for: tx)
     }
 
     var body: some View {
@@ -293,5 +290,50 @@ struct LedgerDetailView: View {
                 .foregroundStyle(.white)
                 .multilineTextAlignment(.trailing)
         }
+    }
+}
+
+enum LedgerLabels {
+    static func title(for tx: LedgerTransaction) -> String {
+        let note = tx.note ?? ""
+        if note.localizedCaseInsensitiveContains("Storno") { return "Storno" }
+        if note.localizedCaseInsensitiveContains("Freeze Bonus") { return "Freeze Bonus" }
+        if note.localizedCaseInsensitiveContains("Streak") { return "Streak" }
+        if note.localizedCaseInsensitiveContains("Cooling") { return "Cooling" }
+        if note.localizedCaseInsensitiveContains("Gehalt") { return "Gehalt" }
+        if note.localizedCaseInsensitiveContains("Quest") { return "Quest" }
+        if note.localizedCaseInsensitiveContains("PRE-BOOKING") || note.localizedCaseInsensitiveContains("Pre-Booking") {
+            return "PRE-BOOKING"
+        }
+        if note.localizedCaseInsensitiveContains("Spende") || note.localizedCaseInsensitiveContains("Donate") {
+            return "Spende"
+        }
+        if note.localizedCaseInsensitiveContains("Winter") { return "Winter Edition" }
+        if note.localizedCaseInsensitiveContains("Karte") || note.localizedCaseInsensitiveContains("Card") {
+            return "Karten-Shop"
+        }
+        if tx.kindValue == .credit { return "Aufstockung" }
+        return "Zahlung"
+    }
+
+    static func icon(for tx: LedgerTransaction) -> String {
+        let note = tx.note ?? ""
+        if note.localizedCaseInsensitiveContains("Storno") { return "arrow.uturn.backward.circle.fill" }
+        if note.localizedCaseInsensitiveContains("Freeze Bonus") { return "snowflake" }
+        if note.localizedCaseInsensitiveContains("Streak") { return "flame.fill" }
+        if note.localizedCaseInsensitiveContains("Cooling") { return "hourglass" }
+        if note.localizedCaseInsensitiveContains("Gehalt") { return "banknote" }
+        if note.localizedCaseInsensitiveContains("Quest") { return "checkmark.circle.fill" }
+        return tx.kindValue == .credit ? "plus.circle.fill" : "wave.3.right"
+    }
+
+    static func accent(for tx: LedgerTransaction) -> Color {
+        let note = tx.note ?? ""
+        if note.localizedCaseInsensitiveContains("Storno") { return TimepayTheme.accentCyan }
+        if note.localizedCaseInsensitiveContains("Freeze Bonus") { return TimepayTheme.accentCyan }
+        if note.localizedCaseInsensitiveContains("Streak") { return Color.orange }
+        if note.localizedCaseInsensitiveContains("Cooling") { return TimepayTheme.accentBlueSoft }
+        if note.localizedCaseInsensitiveContains("Gehalt") { return TimepayTheme.success }
+        return tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.accentBlue
     }
 }

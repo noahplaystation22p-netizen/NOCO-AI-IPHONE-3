@@ -10,7 +10,7 @@ final class FreezeLiveActivityController {
     private var endTask: Task<Void, Never>?
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
-    func start(reason: String, endDate: Date) {
+    func start(reason: String, endDate: Date, bonusMinutes: Int = 0) {
         guard endDate.timeIntervalSinceNow > 5 else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
             scheduleNaturalEnd(at: endDate)
@@ -21,7 +21,8 @@ final class FreezeLiveActivityController {
         let state = FreezeAccountAttributes.ContentState(
             endDate: endDate,
             reason: reason,
-            label: "Konto eingefroren"
+            label: "Konto eingefroren",
+            bonusMinutes: max(0, bonusMinutes)
         )
 
         endTask?.cancel()
@@ -51,7 +52,8 @@ final class FreezeLiveActivityController {
         let final = FreezeAccountAttributes.ContentState(
             endDate: now,
             reason: "",
-            label: "Freeze beendet"
+            label: "Freeze beendet",
+            bonusMinutes: 0
         )
         for activity in Activity<FreezeAccountAttributes>.activities {
             await activity.end(.init(state: final, staleDate: nil), dismissalPolicy: immediate ? .immediate : .after(.now + 1.5))
@@ -66,7 +68,7 @@ final class FreezeLiveActivityController {
             if activity.content.state.endDate <= now.addingTimeInterval(0.5) {
                 hadExpired = true
                 await activity.end(
-                    .init(state: .init(endDate: now, reason: "", label: "Freeze beendet"), staleDate: nil),
+                    .init(state: .init(endDate: now, reason: "", label: "Freeze beendet", bonusMinutes: 0), staleDate: nil),
                     dismissalPolicy: .immediate
                 )
             }

@@ -106,21 +106,20 @@ struct CoolingPeriodSettingsView: View {
                 Text("Regel hinzufügen")
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Stepper("Betrag: \(newAmount) Min", value: $newAmount, in: 1...120)
-                    .foregroundStyle(.white)
+                TimeWheels.IntWheel(title: "Betrag", value: $newAmount, range: 1...120, unit: "Min")
                 Picker("Wartezeit", selection: $preset) {
                     ForEach(CoolingWaitPreset.allCases) { p in
                         Text(p.label).tag(p)
                     }
                 }
-                .pickerStyle(.menu)
+                .pickerStyle(.wheel)
+                .frame(height: 120)
                 .tint(TimepayTheme.accentCyan)
                 if preset == .custom {
-                    Stepper("\(customSeconds) s", value: $customSeconds, in: 5...3600, step: 5)
-                        .foregroundStyle(.white)
+                    TimeWheels.Duration(title: "Individuell", totalSeconds: $customSeconds, maxMinutes: 60)
                 }
                 Button("Speichern") {
-                    let wait = preset == .custom ? customSeconds : max(0, preset.seconds)
+                    let wait = preset == .custom ? max(5, customSeconds) : max(0, preset.seconds)
                     if rules.contains(where: { $0.amountMinutes == newAmount }) {
                         toast = "Betrag schon vorhanden"
                         return

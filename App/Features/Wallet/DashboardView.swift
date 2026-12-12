@@ -32,6 +32,14 @@ struct DashboardView: View {
         PaymentService.shared.dailyRemaining(in: modelContext)
     }
 
+    private var streakEnabled: Bool {
+        PaymentService.shared.settings(in: modelContext).streakEnabled
+    }
+
+    private var streakCount: Int {
+        PaymentService.shared.settings(in: modelContext).streakCount
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 22) {
@@ -40,6 +48,26 @@ struct DashboardView: View {
                         Text("TIMEPAY")
                             .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
+                        if streakEnabled {
+                            HStack(spacing: 4) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundStyle(
+                                        LinearGradient(
+                                            colors: [Color.orange, Color.red.opacity(0.9)],
+                                            startPoint: .bottom,
+                                            endPoint: .top
+                                        )
+                                    )
+                                    .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reduceMotion && streakCount > 0)
+                                if streakCount > 0 {
+                                    Text("\(streakCount)")
+                                        .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                                        .foregroundStyle(.orange)
+                                }
+                            }
+                            .accessibilityLabel(streakCount > 0 ? "Streak \(streakCount) Tage" : "Streak")
+                        }
                         if winterAtmosphere {
                             Image(systemName: "snowflake")
                                 .font(.system(size: 16, weight: .semibold))
@@ -179,6 +207,7 @@ struct DashboardView: View {
         .onAppear {
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentService.shared.syncSharedBalance(in: modelContext)
+            _ = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
             appeared = false
             withAnimation(TimepayMotion.soft) {
                 appeared = true
@@ -197,8 +226,7 @@ struct DashboardView: View {
     }
 
     private func previewTitle(_ tx: LedgerTransaction) -> String {
-        if (tx.note ?? "").localizedCaseInsensitiveContains("Storno") { return "Storno" }
-        return tx.note ?? tx.kind
+        LedgerLabels.title(for: tx)
     }
 
     private func payChip(_ minutes: Int) -> some View {

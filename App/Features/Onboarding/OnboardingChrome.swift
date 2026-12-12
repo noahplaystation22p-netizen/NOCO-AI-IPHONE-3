@@ -112,6 +112,7 @@ enum OnboardingProgress {
     private static let whyKey = "timepay.onboarding.why.done"
     private static let featuresKey = "timepay.onboarding.features.done"
     private static let earnKey = "timepay.onboarding.earn.done"
+    private static let paySafetyKey = "timepay.onboarding.paysafety.done"
 
     static var whatDone: Bool {
         get { UserDefaults.standard.bool(forKey: whatKey) }
@@ -128,5 +129,9 @@ enum OnboardingProgress {
     static var earnDone: Bool {
         get { UserDefaults.standard.bool(forKey: earnKey) }
         set { UserDefaults.standard.set(newValue, forKey: earnKey) }
+    }
+    static var paySafetyDone: Bool {
+        get { UserDefaults.standard.bool(forKey: paySafetyKey) }
+        set { UserDefaults.standard.set(newValue, forKey: paySafetyKey) }
     }
 }

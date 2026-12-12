@@ -1,6 +1,7 @@
 import UIKit
 
 enum PostPayDestination: String, CaseIterable, Identifiable {
+    case stay
     case home
     case tiktok
     case instagram
@@ -10,6 +11,7 @@ enum PostPayDestination: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .stay: return "In TIMEPAY bleiben"
         case .home: return "Homebildschirm"
         case .tiktok: return "TikTok"
         case .instagram: return "Instagram"
@@ -19,6 +21,7 @@ enum PostPayDestination: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
+        case .stay: return "Pay schließen, App bleibt offen"
         case .home: return "Zurück zum SpringBoard"
         case .tiktok: return "Öffnet TikTok (falls installiert)"
         case .instagram: return "Öffnet Instagram (falls installiert)"
@@ -28,11 +31,13 @@ enum PostPayDestination: String, CaseIterable, Identifiable {
 }
 
 enum AppHomeExit {
-    /// Leave TIMEPAY after a successful payment.
+    /// Leave TIMEPAY after a successful payment (or stay if destination is `.stay`).
     @MainActor
     static func leaveAfterPay(destination raw: String) {
-        let dest = PostPayDestination(rawValue: raw) ?? .home
+        let dest = PostPayDestination(rawValue: raw) ?? .stay
         switch dest {
+        case .stay:
+            return
         case .home:
             leaveToHomeScreen()
         case .tiktok:

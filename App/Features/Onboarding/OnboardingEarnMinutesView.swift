@@ -1,14 +1,13 @@
 import SwiftUI
 
-/// „Wie kann ich Minuten verdienen?“ — Quests, Gehalt, Freeze Bonus.
+/// „Wie kann ich Minuten verdienen?“ — Quests, Gehalt, Freeze, Streak (ohne Girocard-Dauerfeuer).
 struct OnboardingEarnMinutesView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = 0
 
     var body: some View {
         OnboardingChrome(
-            pageCount: 4,
+            pageCount: 5,
             page: $page,
             finishTitle: "Verstanden",
             onClose: { dismiss() },
@@ -21,73 +20,76 @@ struct OnboardingEarnMinutesView: View {
                     case 0: sceneQuests
                     case 1: sceneSalary
                     case 2: sceneFreeze
+                    case 3: sceneStreak
                     default: sceneFinale
                     }
                 }
                 Spacer(minLength: 2)
             }
         }
-        .onChange(of: page) { _, _ in
-            PaymentHaptics.soft()
-        }
+        .onChange(of: page) { _, _ in PaymentHaptics.soft() }
     }
-
-    // MARK: - Scene 1 Quests
 
     private var sceneQuests: some View {
         VStack(spacing: 14) {
             headerBlock(
                 title: "Wie kann ich Minuten verdienen?",
-                subtitle: "Es gibt drei Möglichkeiten, dein TIMEPAY-Wallet aufzufüllen."
+                subtitle: "Mehrere Wege, dein TIMEPAY-Wallet aufzufüllen."
             )
-            StoryStage(height: 200) {
-                EarnDemo.QuestToWallet()
+            StoryStage(height: 180) {
+                EarnDemo.QuestCheck()
             }
             StoryHeadline(
                 title: "Durch Quests",
-                subtitle: "Erledige deine persönlichen Quests und erhalte dafür TIMEPAY-Minuten. Ob Lernen, Beten, Sport oder andere tägliche Aufgaben – du bestimmst deine Ziele und Belohnungen."
+                subtitle: "Erledige deine persönlichen Quests und erhalte dafür TIMEPAY-Minuten. Lernen, Beten, Sport — du bestimmst Ziele und Belohnungen."
             )
         }
     }
-
-    // MARK: - Scene 2 Salary
 
     private var sceneSalary: some View {
         VStack(spacing: 14) {
-            StoryStage(height: 210) {
-                EarnDemo.SalaryToWallet()
+            StoryStage(height: 180) {
+                EarnDemo.SalaryPulse()
             }
             StoryHeadline(
                 title: "Durch dein Monatsgehalt",
-                subtitle: "Lege dein persönliches TIMEPAY-Monatsgehalt fest. Deine geplanten Minuten werden nach deinem eingestellten Zeitplan deinem Wallet gutgeschrieben."
+                subtitle: "Lege dein TIMEPAY-Gehalt fest. Die Minuten werden nach deinem Zeitplan gutgeschrieben."
             )
         }
     }
-
-    // MARK: - Scene 3 Freeze
 
     private var sceneFreeze: some View {
         VStack(spacing: 14) {
-            StoryStage(height: 220) {
-                EarnDemo.FreezeBonusToWallet()
+            StoryStage(height: 180) {
+                EarnDemo.FreezeSpark()
             }
             StoryHeadline(
                 title: "Durch Konto einfrieren",
-                subtitle: "Friere dein Konto für eine bestimmte Zeit ein und verzichte währenddessen auf Auszahlungen. Als Belohnung erhältst du 5 % der abgeschlossenen Einfrierzeit – mindestens 1 und maximal 10 Minuten."
+                subtitle: "Friere dein Konto ein und verzichte auf Auszahlungen. Belohnung: 5 % der Zeit — mindestens 1, maximal 10 Minuten."
             )
         }
     }
 
-    // MARK: - Finale
+    private var sceneStreak: some View {
+        VStack(spacing: 14) {
+            StoryStage(height: 190) {
+                EarnDemo.StreakFlame()
+            }
+            StoryHeadline(
+                title: "Durch deinen Streak",
+                subtitle: "Alle Pflicht-Quests erledigt und Tageslimit eingehalten? Die Flamme wächst — Tag 1 = +1 Min, Tag 2 = +2 … maximal +10 Min am Stück."
+            )
+        }
+    }
 
     private var sceneFinale: some View {
         VStack(spacing: 14) {
-            StoryStage(height: 220) {
-                EarnDemo.ThreeSourcesFinale()
+            StoryStage(height: 200) {
+                EarnDemo.FourSourcesFinale()
             }
             StoryHeadline(
-                title: "Drei Wege. Ein Wallet. Deine Zeit.",
-                subtitle: "Du entscheidest, wie du deine Minuten verdienst und einsetzt."
+                title: "Vier Wege. Ein Wallet. Deine Zeit.",
+                subtitle: "Du entscheidest, wie du Minuten verdienst und einsetzt."
             )
         }
     }
@@ -106,230 +108,162 @@ struct OnboardingEarnMinutesView: View {
     }
 }
 
-// MARK: - Earn demos
+// MARK: - Lightweight demos (no VirtualTimeCard)
 
 private enum EarnDemo {
-    struct QuestToWallet: View {
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    struct QuestCheck: View {
         @State private var done = false
-        @State private var fly = false
-        @State private var balance = 40
-
         var body: some View {
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(systemName: done ? "checkmark.circle.fill" : "book.fill")
-                        .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
-                        .font(.system(size: 22, weight: .semibold))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Bibel lesen")
-                            .font(.system(size: 15, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text(done ? "Erledigt" : "Quest · +15 Min")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.textSecondary)
-                    }
-                    Spacer()
+            HStack(spacing: 12) {
+                Image(systemName: done ? "checkmark.circle.fill" : "checklist")
+                    .font(.system(size: 28, weight: .semibold))
+                    .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Tages-Quest")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text(done ? "+15 Min gutgeschrieben" : "Offen · +15 Min")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.textSecondary)
                 }
-                .padding(14)
-                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                ZStack {
-                    OnboardingDemo.CardBalance(balance: balance, maxHeight: 88)
-                    if fly {
-                        Text("+15 Min")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .foregroundStyle(TimepayTheme.success)
-                            .offset(y: reduceMotion ? 0 : -28)
-                            .transition(.opacity.combined(with: .scale))
-                    }
-                }
+                Spacer()
             }
-            .onAppear { run() }
-        }
-
-        private func run() {
-            done = false
-            fly = false
-            balance = 40
-            let d = reduceMotion ? 0.3 : 0.75
-            DispatchQueue.main.asyncAfter(deadline: .now() + d) {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { done = true }
-                PaymentHaptics.success()
-                DispatchQueue.main.asyncAfter(deadline: .now() + d * 0.7) {
-                    withAnimation {
-                        fly = true
-                        balance = 55
-                    }
-                }
-            }
-        }
-    }
-
-    struct SalaryToWallet: View {
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @State private var showPay = false
-        @State private var balance = 80
-
-        var body: some View {
-            VStack(spacing: 12) {
-                if showPay {
-                    VStack(spacing: 6) {
-                        Text("GEHALT")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .tracking(1.2)
-                            .foregroundStyle(TimepayTheme.accentCyan)
-                        Text("+60 Min")
-                            .font(.system(size: 28, weight: .heavy, design: .rounded))
-                            .foregroundStyle(.white)
-                        Text("Monatsgehalt gutgeschrieben")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity)
-                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .strokeBorder(TimepayTheme.accentCyan.opacity(0.35), lineWidth: 1)
-                    }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
-                OnboardingDemo.CardBalance(balance: balance, maxHeight: 96)
-            }
-            .onAppear { run() }
-        }
-
-        private func run() {
-            showPay = false
-            balance = 80
-            let d = reduceMotion ? 0.25 : 0.65
-            DispatchQueue.main.asyncAfter(deadline: .now() + d) {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) { showPay = true }
-                PaymentHaptics.medium()
-                DispatchQueue.main.asyncAfter(deadline: .now() + d) {
-                    withAnimation(.easeOut(duration: 0.7)) { balance = 140 }
+            .padding(18)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .onAppear {
+                done = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { done = true }
                     PaymentHaptics.success()
                 }
             }
         }
     }
 
-    struct FreezeBonusToWallet: View {
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @State private var frozen = true
-        @State private var ice = 1.0
-        @State private var bonusShown = false
-        @State private var balance = 90
-        @State private var elapsed = "00:58:12"
-
+    struct SalaryPulse: View {
+        @State private var show = false
         var body: some View {
             VStack(spacing: 10) {
-                ZStack {
-                    OnboardingDemo.CardBalance(balance: balance, maxHeight: 100)
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(Color.cyan.opacity(0.14 * ice))
-                        .overlay {
-                            VStack(spacing: 4) {
-                                Image(systemName: "snowflake")
-                                    .font(.system(size: 22, weight: .semibold))
-                                    .foregroundStyle(TimepayTheme.accentCyan.opacity(ice))
-                                Text(elapsed)
-                                    .font(.system(size: 16, weight: .bold, design: .rounded).monospacedDigit())
-                                    .foregroundStyle(.white.opacity(ice))
-                            }
-                        }
-                        .padding(.horizontal, 28)
-                        .opacity(ice)
-                        .allowsHitTesting(false)
-
-                    if bonusShown {
-                        Text("+3 Min")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            .foregroundStyle(TimepayTheme.accentCyan)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .offset(y: reduceMotion ? 0 : -36)
-                            .transition(.opacity.combined(with: .scale))
-                    }
+                Text("GEHALT")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .tracking(1.4)
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                Text(show ? "+60 Min" : "…")
+                    .font(.system(size: 36, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText())
+                Text("Automatisch nach Plan")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onAppear {
+                show = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                    withAnimation { show = true }
+                    PaymentHaptics.medium()
                 }
             }
-            .onAppear { run() }
         }
+    }
 
-        private func run() {
-            frozen = true
-            ice = 1
-            bonusShown = false
-            balance = 90
-            elapsed = "00:58:12"
-            let melt = reduceMotion ? 0.3 : 1.0
-            DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.2 : 0.55)) {
-                withAnimation(.easeInOut(duration: melt)) { ice = 0 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + melt * 0.7) {
-                    withAnimation {
-                        bonusShown = true
-                        balance = 93
-                        frozen = false
-                    }
+    struct FreezeSpark: View {
+        @State private var thawed = false
+        var body: some View {
+            VStack(spacing: 12) {
+                Image(systemName: thawed ? "sun.max.fill" : "snowflake")
+                    .font(.system(size: 44, weight: .semibold))
+                    .foregroundStyle(thawed ? TimepayTheme.accentCyan : TimepayTheme.accentBlueSoft)
+                    .symbolEffect(.pulse, isActive: !thawed)
+                Text(thawed ? "+3 Min Freeze Bonus" : "Konto eingefroren …")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(thawed ? TimepayTheme.success : TimepayTheme.textSecondary)
+            }
+            .onAppear {
+                thawed = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { thawed = true }
                     PaymentHaptics.success()
                 }
             }
         }
     }
 
-    struct ThreeSourcesFinale: View {
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
-        @State private var step = 0
+    struct StreakFlame: View {
+        @State private var day = 1
+        var body: some View {
+            VStack(spacing: 12) {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 48, weight: .bold))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Color.orange, Color.red.opacity(0.85)],
+                            startPoint: .bottom,
+                            endPoint: .top
+                        )
+                    )
+                    .symbolEffect(.pulse, options: .repeating.speed(0.45), isActive: true)
+                Text("\(day)‑Tage‑Streak")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText())
+                Text("+\(min(10, day)) Min Bonus")
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            }
+            .onAppear {
+                day = 1
+                for i in 2...5 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Double(i - 1) * 0.35) {
+                        withAnimation { day = i }
+                        PaymentHaptics.soft()
+                    }
+                }
+            }
+        }
+    }
 
+    struct FourSourcesFinale: View {
+        @State private var step = 0
         private let items: [(String, String)] = [
             ("checklist", "Quests"),
-            ("banknote", "Monatsgehalt"),
-            ("snowflake", "Konto einfrieren")
+            ("banknote", "Gehalt"),
+            ("snowflake", "Freeze"),
+            ("flame.fill", "Streak")
         ]
 
         var body: some View {
-            VStack(spacing: 16) {
-                HStack(spacing: 10) {
+            VStack(spacing: 14) {
+                HStack(spacing: 8) {
                     ForEach(Array(items.enumerated()), id: \.offset) { i, item in
-                        VStack(spacing: 8) {
+                        VStack(spacing: 6) {
                             Image(systemName: item.0)
-                                .font(.system(size: 20, weight: .semibold))
-                                .foregroundStyle(TimepayTheme.accentCyan)
-                                .frame(width: 44, height: 44)
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(i == 3 ? Color.orange : TimepayTheme.accentCyan)
+                                .frame(width: 40, height: 40)
                                 .background(Color.white.opacity(0.1), in: Circle())
                             Text(item.1)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.system(size: 10, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
                         }
                         .opacity(step > i ? 1 : 0.25)
                         .scaleEffect(step > i ? 1 : 0.9)
-                        .offset(y: step >= 4 ? 28 : 0)
                     }
                 }
-
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(TimepayTheme.accentCyan.opacity(step >= 4 ? 1 : 0.25))
-
-                OnboardingDemo.CardBalance(balance: step >= 4 ? 160 : 100, maxHeight: 92)
-                    .scaleEffect(step >= 4 ? 1.04 : 1)
+                Text("→ Wallet")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .opacity(step >= 4 ? 1 : 0.3)
             }
-            .onAppear { run() }
-        }
-
-        private func run() {
-            step = 0
-            let d = reduceMotion ? 0.2 : 0.45
-            for i in 1...4 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + d * Double(i)) {
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.84)) { step = i }
-                    if i == 4 { PaymentHaptics.success() }
-                    else { PaymentHaptics.soft() }
+            .onAppear {
+                step = 0
+                for i in 1...4 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4 * Double(i)) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.84)) { step = i }
+                        if i == 4 { PaymentHaptics.success() } else { PaymentHaptics.soft() }
+                    }
                 }
             }
         }

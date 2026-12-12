@@ -172,9 +172,9 @@ private struct FreezeScheduleEditSheet: View {
                     weekdayToggles
                 }
                 Section("Uhrzeit") {
-                    Stepper("Start \(FreezeScheduleEngine.formatTime(minutes: start))", value: $start, in: 0...1439, step: 15)
+                    TimeWheels.HourMinute(title: "Start", totalMinutes: $start)
                         .disabled(locked)
-                    Stepper("Ende \(FreezeScheduleEngine.formatTime(minutes: end))", value: $end, in: 0...1439, step: 15)
+                    TimeWheels.HourMinute(title: "Ende", totalMinutes: $end)
                         .disabled(locked)
                     if end <= start {
                         Text("Endet am nächsten Tag (über Mitternacht).")

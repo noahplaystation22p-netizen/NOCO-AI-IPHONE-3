@@ -14,9 +14,21 @@ struct DashboardView: View {
         PaymentService.shared.cardNumber(in: modelContext)
     }
 
+    private var todaySpent: Int {
+        PaymentService.shared.todaySpent(in: modelContext)
+    }
+
+    private var dailyLimit: Int {
+        PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+    }
+
+    private var dailyRemaining: Int {
+        PaymentService.shared.dailyRemaining(in: modelContext)
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 22) {
                 HStack {
                     Text("TIMEPAY")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
@@ -31,6 +43,24 @@ struct DashboardView: View {
                 }
 
                 VirtualTimeCard(balance: balance, cardNumber: cardNumber)
+
+                GlassCard(padding: 14, corner: 20) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("HEUTE")
+                                .font(.system(size: 10, weight: .bold, design: .rounded))
+                                .tracking(1.2)
+                                .foregroundStyle(TimepayTheme.textSecondary)
+                            Text("\(todaySpent) / \(dailyLimit) Min")
+                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        Spacer()
+                        Text("\(dailyRemaining) übrig")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan)
+                    }
+                }
 
                 Text("Bezahlen")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -70,7 +100,7 @@ struct DashboardView: View {
 
     private func payChip(_ minutes: Int) -> some View {
         Button {
-            PaymentHaptics.light()
+            PaymentHaptics.medium()
             PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
         } label: {
             VStack(spacing: 6) {
@@ -88,14 +118,14 @@ struct DashboardView: View {
                     .fill(.ultraThinMaterial)
                     .overlay {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(TimepayTheme.accentGradient.opacity(0.55))
+                            .fill(TimepayTheme.accentGradient.opacity(0.5))
                     }
                     .overlay {
                         RoundedRectangle(cornerRadius: 22, style: .continuous)
                             .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
                     }
             }
-            .shadow(color: TimepayTheme.accentBlue.opacity(0.25), radius: 12, y: 6)
+            .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 12, y: 6)
         }
         .buttonStyle(GlassPrimaryButtonStyle())
     }

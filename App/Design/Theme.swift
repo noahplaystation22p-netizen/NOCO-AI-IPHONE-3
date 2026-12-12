@@ -81,14 +81,14 @@ struct LiquidGlassBackground: View {
                 .offset(x: 50, y: drift ? 140 : 80)
                 .blur(radius: 55)
 
-            // Frosted glass veil
+            // Frosted glass veil — keeps content readable, lets system tab glass show through edges
             Rectangle()
                 .fill(.ultraThinMaterial)
-                .opacity(0.22)
+                .opacity(0.28)
                 .ignoresSafeArea()
 
             LinearGradient(
-                colors: [Color.white.opacity(0.12), .clear, Color.white.opacity(0.05)],
+                colors: [Color.white.opacity(0.14), .clear, Color.white.opacity(0.06)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

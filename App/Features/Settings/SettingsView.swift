@@ -28,9 +28,10 @@ struct SettingsView: View {
 
                 settingsCard {
                     sectionLabel("So verknüpfst du alles")
-                    tipRow(icon: "1.circle.fill", text: "Home: 1 / 5 / 10 Min bezahlen — oder NFC mit TIMEPAY 1/5 Min Intent.")
-                    tipRow(icon: "2.circle.fill", text: "Unter Konto je einen Jomo-Kurzbefehl für 1, 5 und 10 Minuten eintragen.")
-                    tipRow(icon: "3.circle.fill", text: "Aufstocken nur mit Aktivitäts-Bestätigung + Face ID.")
+                    tipRow(icon: "1.circle.fill", text: "Home oder Tab „Pay“: 1 / 5 / 10 Min — NFC-Automation mit TIMEPAY-Intent.")
+                    tipRow(icon: "2.circle.fill", text: "Je einen Jomo-Kurzbefehl für 1, 5 und 10 Minuten eintragen.")
+                    tipRow(icon: "3.circle.fill", text: "Tageslimit setzt sich jeden Tag um Mitternacht zurück.")
+                    tipRow(icon: "4.circle.fill", text: "Aufstocken nur mit Aktivitäts-Bestätigung + Face ID.")
                 }
 
                 settingsCard {

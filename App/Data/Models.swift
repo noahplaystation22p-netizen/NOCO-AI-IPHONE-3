@@ -118,6 +118,10 @@ final class AppSettings {
     var unlockShortcut5Min: String = ""
     var unlockShortcut10Min: String = ""
     var debounceSeconds: Int
+    /// Minutes spent today (resets when dayKey changes).
+    var dailySpentMinutes: Int = 0
+    /// Calendar day key `yyyy-MM-dd` for the spent counter.
+    var dailySpentDayKey: String = ""
 
     init(
         dailyLimitMinutes: Int = 180,
@@ -126,7 +130,9 @@ final class AppSettings {
         unlockShortcutName: String = "",
         unlockShortcut5Min: String = "",
         unlockShortcut10Min: String = "",
-        debounceSeconds: Int = 3
+        debounceSeconds: Int = 3,
+        dailySpentMinutes: Int = 0,
+        dailySpentDayKey: String = ""
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes
@@ -135,6 +141,8 @@ final class AppSettings {
         self.unlockShortcut5Min = unlockShortcut5Min
         self.unlockShortcut10Min = unlockShortcut10Min
         self.debounceSeconds = debounceSeconds
+        self.dailySpentMinutes = dailySpentMinutes
+        self.dailySpentDayKey = dailySpentDayKey
     }
 
     func unlockShortcut(forMinutes minutes: Int) -> String {

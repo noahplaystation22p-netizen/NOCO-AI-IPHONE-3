@@ -76,6 +76,7 @@ final class PaymentService {
         }
 
         let settings = settings(in: context)
+        refreshDailyLimitIfNeeded(settings)
         if isDuplicate(request, debounceSeconds: settings.debounceSeconds) {
             return PaymentResult(
                 success: false,
@@ -114,8 +115,23 @@ final class PaymentService {
             )
         }
 
+        let remainingToday = max(0, settings.dailyLimitMinutes - settings.dailySpentMinutes)
+        if amount > remainingToday {
+            tx.status = TransactionStatus.failed.rawValue
+            try? context.save()
+            rememberDebounce(request)
+            return PaymentResult(
+                success: false,
+                message: "Tageslimit erreicht (\(settings.dailySpentMinutes)/\(settings.dailyLimitMinutes) Min)",
+                transactionId: tx.id,
+                balanceAfter: wallet.balanceMinutes,
+                amountMinutes: amount
+            )
+        }
+
         wallet.balanceMinutes -= amount
         wallet.updatedAt = .now
+        settings.dailySpentMinutes += amount
         tx.status = TransactionStatus.posted.rawValue
         try? context.save()
         rememberDebounce(request)
@@ -219,6 +235,37 @@ final class PaymentService {
             return wallet.cardNumber
         }
         return WalletState.makeCardNumber()
+    }
+
+    /// Resets daily spent counter at local midnight.
+    func refreshDailyLimitIfNeeded(_ settings: AppSettings) {
+        let key = Self.dayKey(for: Date())
+        if settings.dailySpentDayKey != key {
+            settings.dailySpentDayKey = key
+            settings.dailySpentMinutes = 0
+        }
+    }
+
+    func todaySpent(in context: ModelContext) -> Int {
+        let s = settings(in: context)
+        refreshDailyLimitIfNeeded(s)
+        try? context.save()
+        return s.dailySpentMinutes
+    }
+
+    func dailyRemaining(in context: ModelContext) -> Int {
+        let s = settings(in: context)
+        refreshDailyLimitIfNeeded(s)
+        return max(0, s.dailyLimitMinutes - s.dailySpentMinutes)
+    }
+
+    static func dayKey(for date: Date) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar.current
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: date)
     }
 
     func openShortcutsApp() {

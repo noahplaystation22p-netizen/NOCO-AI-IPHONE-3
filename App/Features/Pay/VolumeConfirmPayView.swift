@@ -17,6 +17,7 @@ struct VolumeConfirmPayView: View {
     @State private var ringExpand: CGFloat = 0.6
     @State private var ringOpacity: Double = 0
     @State private var sparkle = false
+    @State private var cancelFlash = false
     @State private var dismissTask: Task<Void, Never>?
 
     enum Phase: Equatable {
@@ -32,11 +33,13 @@ struct VolumeConfirmPayView: View {
         ZStack {
             // Liquid glass wash over deep black
             ZStack {
-                Color.black.ignoresSafeArea()
+                (phase == .cancelled ? TimepayTheme.danger.opacity(0.55) : Color.black)
+                    .ignoresSafeArea()
+                    .animation(.easeOut(duration: 0.12), value: phase)
                 Rectangle()
                     .fill(.ultraThinMaterial)
                     .ignoresSafeArea()
-                    .opacity(0.35)
+                    .opacity(phase == .cancelled ? 0.15 : 0.4)
             }
 
             ambientGlow
@@ -89,6 +92,13 @@ struct VolumeConfirmPayView: View {
                         .transition(.opacity)
                 }
 
+                if phase == .cancelled {
+                    Text("Abgebrochen")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.danger)
+                        .scaleEffect(cancelFlash ? 1.08 : 0.92)
+                }
+
                 if case .failed(let msg) = phase {
                     Text(msg)
                         .font(.system(size: 15, weight: .medium, design: .rounded))
@@ -132,7 +142,7 @@ struct VolumeConfirmPayView: View {
     private var ambientGlow: some View {
         ZStack {
             Circle()
-                .fill((phase == .success ? TimepayTheme.success : TimepayTheme.accentBlue).opacity(0.22))
+                .fill(glowColor.opacity(0.28))
                 .frame(width: 300, height: 300)
                 .blur(radius: 70)
                 .scaleEffect(pulse ? 1.18 : 0.88)
@@ -146,8 +156,24 @@ struct VolumeConfirmPayView: View {
                     .scaleEffect(successBurst ? 1.2 : 0.4)
                     .opacity(successBurst ? 0.35 : 0.8)
             }
+
+            if phase == .cancelled {
+                Circle()
+                    .fill(TimepayTheme.danger.opacity(cancelFlash ? 0.45 : 0.2))
+                    .frame(width: 380, height: 380)
+                    .blur(radius: 40)
+                    .scaleEffect(cancelFlash ? 1.25 : 0.7)
+            }
         }
         .allowsHitTesting(false)
+    }
+
+    private var glowColor: Color {
+        switch phase {
+        case .success: return TimepayTheme.success
+        case .cancelled, .failed: return TimepayTheme.danger
+        default: return TimepayTheme.accentBlue
+        }
     }
 
     private var heroOrb: some View {
@@ -186,18 +212,9 @@ struct VolumeConfirmPayView: View {
                 .frame(width: 136, height: 136)
                 .overlay {
                     Circle()
-                        .strokeBorder(
-                            phase == .success
-                                ? AnyShapeStyle(TimepayTheme.success.opacity(0.7))
-                                : AnyShapeStyle(TimepayTheme.glassStrokeGradient),
-                            lineWidth: 1.4
-                        )
+                        .strokeBorder(orbStroke, lineWidth: 1.4)
                 }
-                .shadow(
-                    color: (phase == .success ? TimepayTheme.success : TimepayTheme.accentBlue)
-                        .opacity(phase == .success ? 0.55 : 0.25),
-                    radius: phase == .success ? 28 : 16
-                )
+                .shadow(color: orbShadow.opacity(0.55), radius: phase == .success || phase == .cancelled ? 28 : 16)
 
             Group {
                 if phase == .success {
@@ -206,6 +223,12 @@ struct VolumeConfirmPayView: View {
                         .foregroundStyle(TimepayTheme.success)
                         .scaleEffect(checkScale)
                         .opacity(checkOpacity)
+                } else if phase == .cancelled {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 48, weight: .bold))
+                        .foregroundStyle(TimepayTheme.danger)
+                        .scaleEffect(cancelFlash ? 1.15 : 0.7)
+                        .opacity(cancelFlash ? 1 : 0.4)
                 } else {
                     Image(systemName: phaseIcon)
                         .font(.system(size: 44, weight: .medium))
@@ -223,8 +246,8 @@ struct VolumeConfirmPayView: View {
         case .authenticating: return "Face ID"
         case .processing: return "Zahlung…"
         case .success: return "Bezahlt"
-        case .cancelled: return "Abgebrochen"
-        case .failed: return "Fehlgeschlagen"
+        case .cancelled: return "Stop"
+        case .failed: return "Abgelehnt"
         }
     }
 
@@ -236,6 +259,22 @@ struct VolumeConfirmPayView: View {
         case .success: return "checkmark"
         case .cancelled: return "xmark"
         case .failed: return "exclamationmark.triangle"
+        }
+    }
+
+    private var orbStroke: AnyShapeStyle {
+        switch phase {
+        case .success: return AnyShapeStyle(TimepayTheme.success.opacity(0.75))
+        case .cancelled, .failed: return AnyShapeStyle(TimepayTheme.danger.opacity(0.85))
+        default: return AnyShapeStyle(TimepayTheme.glassStrokeGradient)
+        }
+    }
+
+    private var orbShadow: Color {
+        switch phase {
+        case .success: return TimepayTheme.success
+        case .cancelled, .failed: return TimepayTheme.danger
+        default: return TimepayTheme.accentBlue
         }
     }
 
@@ -325,11 +364,19 @@ struct VolumeConfirmPayView: View {
 
     private func cancelPay() {
         volume.stop()
-        PaymentHaptics.warning()
-        withAnimation(.easeOut(duration: 0.2)) {
-            phase = .cancelled
+        PaymentHaptics.error()
+        if PaymentService.shared.settings(in: modelContext).soundEnabled {
+            PaymentSoundPlayer.shared.playCancel()
         }
-        scheduleAutoClose(after: 0.55)
+        // Abrupt red cut — almost no ease
+        withAnimation(.easeOut(duration: 0.08)) {
+            phase = .cancelled
+            cancelFlash = true
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            PaymentHaptics.rigid()
+        }
+        scheduleAutoClose(after: 0.42)
     }
 
     private func restartAwait() {

@@ -26,6 +26,12 @@ final class PaymentSoundPlayer {
         }
     }
 
+    func playCancel() {
+        playResource("payment_cancel") {
+            AudioServicesPlaySystemSound(1053)
+        }
+    }
+
     private func playResource(_ name: String, fallback: @escaping () -> Void) {
         guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
             fallback()

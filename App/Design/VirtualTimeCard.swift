@@ -1,14 +1,12 @@
 import SwiftUI
 
-/// TIMEPAY virtual card — liquid glass, PAN-style number, animated balance.
+/// TIMEPAY virtual card — liquid glass, smooth looping shine (no snap).
 struct VirtualTimeCard: View {
     let balance: Int
     let cardNumber: String
 
-    @State private var shine = false
     @State private var displayed = 0
     @State private var breathe = false
-    @State private var tilt = false
 
     private var last4: String {
         let digits = cardNumber.filter(\.isNumber)
@@ -16,8 +14,31 @@ struct VirtualTimeCard: View {
     }
 
     var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            // Continuous 0…1 loop — no autoreverse snap
+            let phase = (t.truncatingRemainder(dividingBy: 3.6)) / 3.6
+            let sweep = phase
+            let glow = 0.5 + 0.5 * sin(t * 1.4)
+
+            cardBody(sweep: sweep, glow: glow)
+        }
+        .frame(height: 210)
+        .shadow(color: TimepayTheme.accentBlue.opacity(0.3), radius: 28, y: 14)
+        .onAppear {
+            displayed = 0
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) {
+                breathe = true
+            }
+            animateCount(to: balance)
+        }
+        .onChange(of: balance) { _, newValue in
+            animateCount(to: newValue)
+        }
+    }
+
+    private func cardBody(sweep: Double, glow: Double) -> some View {
         ZStack {
-            // Depth shadow plate
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(Color.black.opacity(0.35))
                 .offset(y: 10)
@@ -37,24 +58,25 @@ struct VirtualTimeCard: View {
                 )
 
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.ultraThinMaterial.opacity(0.42))
+                .fill(.ultraThinMaterial.opacity(0.48))
 
-            // Holographic sweep
+            // Soft continuous specular band (moves L→R, fades at edges)
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [
-                            Color.white.opacity(shine ? 0.28 : 0.08),
-                            TimepayTheme.accentCyan.opacity(0.12),
-                            .clear,
-                            TimepayTheme.accentBlue.opacity(0.1)
+                        stops: [
+                            .init(color: .clear, location: max(0, sweep - 0.22)),
+                            .init(color: Color.white.opacity(0.10 + 0.08 * glow), location: max(0, sweep - 0.06)),
+                            .init(color: Color.white.opacity(0.32), location: sweep),
+                            .init(color: TimepayTheme.accentCyan.opacity(0.12), location: min(1, sweep + 0.08)),
+                            .init(color: .clear, location: min(1, sweep + 0.28))
                         ],
-                        startPoint: tilt ? .topLeading : .bottomTrailing,
-                        endPoint: tilt ? .bottomTrailing : .topLeading
+                        startPoint: .leading,
+                        endPoint: .trailing
                     )
                 )
+                .blendMode(.screen)
 
-            // Chip
             VStack {
                 HStack {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -81,7 +103,7 @@ struct VirtualTimeCard: View {
 
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
-                .shadow(color: TimepayTheme.accentCyan.opacity(breathe ? 0.25 : 0.08), radius: breathe ? 18 : 6)
+                .shadow(color: TimepayTheme.accentCyan.opacity(0.08 + 0.18 * glow), radius: 8 + 10 * glow)
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
@@ -99,7 +121,6 @@ struct VirtualTimeCard: View {
                     Image(systemName: "wave.3.right")
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(TimepayTheme.accentCyan)
-                        .symbolEffect(.pulse, isActive: true)
                 }
                 .padding(.leading, 54)
 
@@ -144,21 +165,6 @@ struct VirtualTimeCard: View {
                 }
             }
             .padding(22)
-        }
-        .frame(height: 210)
-        .rotation3DEffect(.degrees(tilt ? 1.2 : -1.2), axis: (x: 0.2, y: 1, z: 0))
-        .shadow(color: TimepayTheme.accentBlue.opacity(0.3), radius: 28, y: 14)
-        .onAppear {
-            displayed = 0
-            withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
-                shine = true
-                breathe = true
-                tilt = true
-            }
-            animateCount(to: balance)
-        }
-        .onChange(of: balance) { _, newValue in
-            animateCount(to: newValue)
         }
     }
 

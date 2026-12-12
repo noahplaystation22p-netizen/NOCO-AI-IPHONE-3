@@ -1,10 +1,18 @@
 import SwiftUI
 import SwiftData
 
+private enum AppTab: Hashable {
+    case home
+    case topUp
+    case pay
+    case account
+}
+
 struct RootView: View {
     @Environment(\.modelContext) private var modelContext
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
+    @State private var tab: AppTab = .home
 
     var body: some View {
         Group {
@@ -14,56 +22,76 @@ struct RootView: View {
                 legacyTabs
             }
         }
-        .tint(TimepayTheme.accentBlue)
+        .tint(TimepayTheme.accentCyan)
         .environmentObject(flow)
         .environmentObject(nfcScanner)
         .preferredColorScheme(.dark)
         .onAppear {
             PaymentService.shared.ensureSeedData(in: modelContext)
+            _ = PaymentService.shared.todaySpent(in: modelContext)
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
         }
         .fullScreenCover(isPresented: $flow.isVolumeConfirmPresenting) {
             VolumeConfirmPayView(minutes: flow.volumeConfirmMinutes) {
                 flow.dismissVolumeConfirm()
+                tab = .home
             }
         }
         .fullScreenCover(isPresented: $flow.isPresenting) {
             PaymentView(flow: flow) {
                 flow.dismiss()
+                tab = .home
             }
         }
         .onOpenURL(perform: handleURL)
+        .onChange(of: tab) { old, new in
+            guard new == .pay else { return }
+            PaymentHaptics.medium()
+            let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
+            // Bounce selection back so Pay acts like an action, not a page.
+            tab = old == .pay ? .home : old
+            PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
+        }
     }
 
+    /// System Tab bar — on iOS 26 this is Liquid Glass. Do not force toolbar backgrounds.
     @available(iOS 18.0, *)
     private var modernTabs: some View {
-        TabView {
-            Tab("Home", systemImage: "house.fill") {
+        TabView(selection: $tab) {
+            Tab("Home", systemImage: "house.fill", value: .home) {
                 TimepayScreen { DashboardView() }
             }
-            Tab("Aufstocken", systemImage: "plus.circle.fill") {
+            Tab("Aufstocken", systemImage: "plus.circle.fill", value: .topUp) {
                 TimepayScreen { TopUpPayView() }
             }
-            Tab("Konto", systemImage: "person.fill") {
-                TimepayScreen { SettingsView() }
+            Tab("Pay", systemImage: "wave.3.right", value: .pay) {
+                // Placeholder — selection immediately triggers pay & snaps back.
+                TimepayScreen {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
-            Tab("NFC", systemImage: "wave.3.right") {
-                TimepayScreen { NFCSetupView() }
+            Tab("Konto", systemImage: "person.fill", value: .account) {
+                TimepayScreen { SettingsView() }
             }
         }
     }
 
     private var legacyTabs: some View {
-        TabView {
+        TabView(selection: $tab) {
             TimepayScreen { DashboardView() }
                 .tabItem { Label("Home", systemImage: "house.fill") }
+                .tag(AppTab.home)
             TimepayScreen { TopUpPayView() }
                 .tabItem { Label("Aufstocken", systemImage: "plus.circle.fill") }
+                .tag(AppTab.topUp)
+            TimepayScreen { Color.clear }
+                .tabItem { Label("Pay", systemImage: "wave.3.right") }
+                .tag(AppTab.pay)
             TimepayScreen { SettingsView() }
                 .tabItem { Label("Konto", systemImage: "person.fill") }
-            TimepayScreen { NFCSetupView() }
-                .tabItem { Label("NFC", systemImage: "wave.3.right") }
+                .tag(AppTab.account)
         }
     }
 
@@ -75,6 +103,7 @@ struct RootView: View {
         if host == "home" || host == "paid" || host == "stay" || path.contains("paid") || path.contains("home") {
             flow.dismissVolumeConfirm()
             flow.dismiss()
+            tab = .home
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 AppHomeExit.leaveToHomeScreen()
             }
@@ -88,6 +117,7 @@ struct RootView: View {
 
         guard host == "pay" || path.contains("pay") || url.absoluteString.contains("pay") else { return }
 
+        tab = .home
         PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
     }
 }
@@ -103,7 +133,7 @@ private struct TimepayScreen<Content: View>: View {
     }
 }
 
-/// Only top-up — pay lives on Home (1 / 5 / 10).
+/// Only top-up — pay lives on Home (1 / 5 / 10) + Pay tab.
 struct TopUpPayView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var digits = "0"
@@ -159,7 +189,11 @@ struct TopUpPayView: View {
                     .foregroundStyle(.black)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-                    .background(Color.white, in: Capsule())
+                    .background {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().fill(Color.white.opacity(0.92)))
+                    }
             }
             .buttonStyle(GlassPrimaryButtonStyle())
             .padding(.horizontal, 22)

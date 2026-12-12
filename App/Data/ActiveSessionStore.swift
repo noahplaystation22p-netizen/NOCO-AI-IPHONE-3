@@ -88,8 +88,8 @@ final class ActiveSessionStore: ObservableObject {
         clearLocal()
         WidgetCenter.shared.reloadAllTimelines()
 
-        // Jomo / Screen Time rules are managed outside TIMEPAY.
-        // Stop them manually in Kurzbefehle/Jomo if a dedicated stop shortcut is not wired.
+        // Re-lock via configured Kurzbefehl (Jomo / Screen Time).
+        PaymentService.shared.openLockShortcut(in: context)
 
         guard full >= 1 else { return .tooLittleRemaining }
 

@@ -66,7 +66,7 @@ struct ActiveSessionBanner: View {
                         .buttonStyle(.plain)
                         .disabled(busy)
 
-                        Text("Restzeit wird auf volle Minuten abgerundet gutgeschrieben. Jomo ggf. separat stoppen.")
+                        Text("Restzeit abrunden + Sperr-Kurzbefehl (unter Konto).")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary.opacity(0.85))
                     }

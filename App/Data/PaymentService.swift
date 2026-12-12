@@ -251,19 +251,36 @@ final class PaymentService {
     }
 
     func openUnlockShortcut(forMinutes minutes: Int, in context: ModelContext) {
-        openUnlockShortcut(named: unlockShortcutName(forMinutes: minutes, in: context))
+        let settings = settings(in: context)
+        guard settings.opensUnlockShortcut else { return }
+        openShortcut(named: unlockShortcutName(forMinutes: minutes, in: context), returnToHome: true)
     }
 
     func openUnlockShortcut(named name: String) {
+        openShortcut(named: name, returnToHome: true)
+    }
+
+    func openLockShortcut(in context: ModelContext) {
+        let name = Self.resolveShortcutName(from: settings(in: context).lockShortcutName)
+        openShortcut(named: name, returnToHome: true)
+    }
+
+    /// Runs a Shortcuts.app shortcut via x-callback and bounces back so Shortcuts doesn’t stay open.
+    func openShortcut(named name: String, returnToHome: Bool) {
         let resolved = Self.resolveShortcutName(from: name)
         guard !resolved.isEmpty else { return }
         let encoded = resolved.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? resolved
-        // After unlock, return via timepay://home → TIMEPAY dismisses UI and goes to Home Screen.
-        let back = "timepay://home".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://home"
-        let urlString =
-            "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(back)"
-        guard let url = URL(string: urlString) else { return }
-        UIApplication.shared.open(url)
+        if returnToHome {
+            let back = "timepay://home".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "timepay://home"
+            let urlString =
+                "shortcuts://x-callback-url/run-shortcut?name=\(encoded)&x-success=\(back)&x-cancel=\(back)&x-error=\(back)"
+            guard let url = URL(string: urlString) else { return }
+            UIApplication.shared.open(url)
+        } else {
+            let urlString = "shortcuts://run-shortcut?name=\(encoded)"
+            guard let url = URL(string: urlString) else { return }
+            UIApplication.shared.open(url)
+        }
     }
 
     func cardNumber(in context: ModelContext) -> String {

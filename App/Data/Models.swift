@@ -117,6 +117,10 @@ final class AppSettings {
     var unlockShortcutName: String
     var unlockShortcut5Min: String = ""
     var unlockShortcut10Min: String = ""
+    /// Jomo/Screen-Time lock shortcut — runs on Storno (and optional natural end).
+    var lockShortcutName: String = ""
+    /// If false, TIMEPAY only debits; put Unlock in the same Shortcuts-Automation (faster, no second Shortcuts hop).
+    var opensUnlockShortcut: Bool = true
     var debounceSeconds: Int
     /// Minutes spent today (resets when dayKey changes).
     var dailySpentMinutes: Int = 0
@@ -132,6 +136,8 @@ final class AppSettings {
         unlockShortcutName: String = "",
         unlockShortcut5Min: String = "",
         unlockShortcut10Min: String = "",
+        lockShortcutName: String = "",
+        opensUnlockShortcut: Bool = true,
         debounceSeconds: Int = 3,
         dailySpentMinutes: Int = 0,
         dailySpentDayKey: String = "",
@@ -143,6 +149,8 @@ final class AppSettings {
         self.unlockShortcutName = unlockShortcutName
         self.unlockShortcut5Min = unlockShortcut5Min
         self.unlockShortcut10Min = unlockShortcut10Min
+        self.lockShortcutName = lockShortcutName
+        self.opensUnlockShortcut = opensUnlockShortcut
         self.debounceSeconds = debounceSeconds
         self.dailySpentMinutes = dailySpentMinutes
         self.dailySpentDayKey = dailySpentDayKey

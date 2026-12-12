@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var unlock1 = ""
     @State private var unlock5 = ""
     @State private var unlock10 = ""
+    @State private var lockShortcut = ""
+    @State private var opensUnlockShortcut = true
     @State private var debounce = 3
     @State private var volumeWindow = 0.9
     @State private var toast = ""
@@ -50,10 +52,10 @@ struct SettingsView: View {
 
                 settingsCard {
                     sectionLabel("So verknüpfst du alles")
-                    tipRow(icon: "1.circle.fill", text: "Home oder Tab „Pay“: 1 / 5 / 10 Min — NFC-Automation mit TIMEPAY-Intent.")
-                    tipRow(icon: "2.circle.fill", text: "Je einen Jomo-Kurzbefehl für 1, 5 und 10 Minuten eintragen.")
-                    tipRow(icon: "3.circle.fill", text: "Tageslimit setzt sich jeden Tag um Mitternacht zurück.")
-                    tipRow(icon: "4.circle.fill", text: "Aufstocken nur mit Aktivitäts-Bestätigung + Face ID.")
+                    tipRow(icon: "1.circle.fill", text: "NFC-Automation: TIMEPAY-Intent + optional denselben Unlock im selben Kurzbefehl (schneller).")
+                    tipRow(icon: "2.circle.fill", text: "Unlock 1/5/10 und einen Sperr-Kurzbefehl für Storno eintragen.")
+                    tipRow(icon: "3.circle.fill", text: "„Unlock aus TIMEPAY“ aus = Shortcuts öffnet sich nicht nochmal nach dem Bezahlen.")
+                    tipRow(icon: "4.circle.fill", text: "Tageslimit setzt sich um Mitternacht zurück. Aufstocken nur mit Face ID.")
                 }
 
                 settingsCard {
@@ -75,6 +77,17 @@ struct SettingsView: View {
                         text: $unlock10,
                         hint: "Jomo Unlock 10 Min"
                     )
+                    Divider().overlay(Color.white.opacity(0.08))
+                    Toggle(isOn: $opensUnlockShortcut) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Unlock aus TIMEPAY starten")
+                                .foregroundStyle(.white)
+                            Text("Aus = Unlock nur in deiner Automation (kein zweites Shortcuts-Fenster).")
+                                .font(.system(size: 12, weight: .regular, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
+                        }
+                    }
+                    .tint(TimepayTheme.accentCyan)
 
                     Button {
                         PaymentService.shared.openShortcutsApp()
@@ -88,6 +101,18 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 4)
+                }
+
+                settingsCard {
+                    sectionLabel("Sperren (Storno)")
+                    shortcutField(
+                        title: "Sperr-Kurzbefehl",
+                        text: $lockShortcut,
+                        hint: "Jomo Lock / Blockieren"
+                    )
+                    Text("Läuft bei Storno — blockiert die Apps wieder. x-callback springt danach zurück.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
                 }
 
                 settingsCard {
@@ -150,6 +175,8 @@ struct SettingsView: View {
         .onChange(of: unlock1) { _, _ in autosave() }
         .onChange(of: unlock5) { _, _ in autosave() }
         .onChange(of: unlock10) { _, _ in autosave() }
+        .onChange(of: lockShortcut) { _, _ in autosave() }
+        .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
         }
@@ -305,6 +332,8 @@ struct SettingsView: View {
         unlock1 = s.unlockShortcutName == "TIMEPAY-Unlock" ? "" : s.unlockShortcutName
         unlock5 = s.unlockShortcut5Min
         unlock10 = s.unlockShortcut10Min
+        lockShortcut = s.lockShortcutName
+        opensUnlockShortcut = s.opensUnlockShortcut
         debounce = s.debounceSeconds
         volumeWindow = s.volumeDoubleWindow > 0 ? s.volumeDoubleWindow : 0.9
     }
@@ -317,12 +346,15 @@ struct SettingsView: View {
         s.unlockShortcutName = PaymentService.resolveShortcutName(from: unlock1)
         s.unlockShortcut5Min = PaymentService.resolveShortcutName(from: unlock5)
         s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
+        s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
+        s.opensUnlockShortcut = opensUnlockShortcut
         s.debounceSeconds = debounce
         s.volumeDoubleWindow = volumeWindow
         try? modelContext.save()
         unlock1 = s.unlockShortcutName
         unlock5 = s.unlockShortcut5Min
         unlock10 = s.unlockShortcut10Min
+        lockShortcut = s.lockShortcutName
     }
 
     private func autosave() { save() }

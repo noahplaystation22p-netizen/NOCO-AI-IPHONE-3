@@ -387,8 +387,14 @@ struct VolumeConfirmPayView: View {
             await playSuccessSequence()
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             PaymentHaptics.soft()
-            PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
-            scheduleExitToHome(after: 1.6)
+            let opensUnlock = PaymentService.shared.settings(in: modelContext).opensUnlockShortcut
+            if opensUnlock {
+                PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
+                scheduleExitToHome(after: 1.6)
+            } else {
+                // Unlock läuft in der NFC-/Shortcuts-Automation — kein zweites Öffnen von Shortcuts.
+                scheduleExitToHome(after: 0.55)
+            }
         } else {
             PaymentHaptics.error()
             if PaymentService.shared.settings(in: modelContext).soundEnabled {

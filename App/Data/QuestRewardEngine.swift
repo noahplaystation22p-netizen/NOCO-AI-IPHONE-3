@@ -138,6 +138,66 @@ final class QuestRewardEngine {
         )
     }
 
+    /// Undo a mistaken completion for today (claws back minutes if they were paid).
+    @discardableResult
+    func uncompleteGoal(_ goal: DailyGoal, in context: ModelContext) -> QuestCompleteResult {
+        let day = QuestDay.key()
+        let taskKey = GoalCompletion.taskKey(day: day, groupId: goal.groupId, goalId: goal.id)
+        guard let taskDone = completion(for: taskKey, in: context) else {
+            return QuestCompleteResult(success: false, message: "Nicht erledigt", minutesAwarded: 0, groupJustCompleted: false)
+        }
+
+        var clawed = 0
+        if taskDone.minutesAwarded > 0 {
+            let result = PaymentService.shared.clawback(
+                amountMinutes: taskDone.minutesAwarded,
+                note: "Quest-Rücknahme: \(goal.title)",
+                in: context
+            )
+            clawed += result.amountMinutes
+        }
+        context.delete(taskDone)
+
+        // If group payout no longer valid, reverse it.
+        if let group = fetchGroup(goal.groupId, in: context), group.rewardModeValue != .perTask {
+            let groupKey = GoalCompletion.groupKey(day: day, groupId: group.id)
+            if let groupDone = completion(for: groupKey, in: context) {
+                let goalsList = goals(for: group.id, in: context)
+                let doneIds = Set(completions(dayKey: day, in: context).compactMap(\.goalId).filter { $0 != goal.id })
+                let stillReady: Bool
+                switch group.rewardModeValue {
+                case .perTask:
+                    stillReady = false
+                case .allRequired:
+                    let required = goalsList.filter { !$0.isOptional }
+                    stillReady = !required.isEmpty && required.allSatisfy { doneIds.contains($0.id) }
+                case .minimumCount:
+                    let need = max(1, min(group.requiredCount, goalsList.count))
+                    stillReady = doneIds.count >= need
+                }
+                if !stillReady {
+                    if groupDone.minutesAwarded > 0 {
+                        let result = PaymentService.shared.clawback(
+                            amountMinutes: groupDone.minutesAwarded,
+                            note: "Quest-Gruppe Rücknahme: \(group.title)",
+                            in: context
+                        )
+                        clawed += result.amountMinutes
+                    }
+                    context.delete(groupDone)
+                }
+            }
+        }
+
+        try? context.save()
+        return QuestCompleteResult(
+            success: true,
+            message: clawed > 0 ? "Zurückgenommen (−\(clawed) Min)" : "Zurückgenommen",
+            minutesAwarded: -clawed,
+            groupJustCompleted: false
+        )
+    }
+
     private func tryAwardGroup(_ group: GoalGroup, day: String, in context: ModelContext) -> (minutes: Int, message: String) {
         let groupKey = GoalCompletion.groupKey(day: day, groupId: group.id)
         if completion(for: groupKey, in: context) != nil {

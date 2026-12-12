@@ -62,6 +62,8 @@ struct SavingsAccountView: View {
     @State private var goalDraft = 300
     @State private var toast = ""
     @State private var celebrateGoal = false
+    @State private var transferBurst = false
+    @State private var transferBurstLabel = ""
 
     private var wallet: WalletState? {
         var d = FetchDescriptor<WalletState>()
@@ -215,9 +217,11 @@ struct SavingsAccountView: View {
         .sheet(isPresented: $showDeposit) {
             SavingsTransferSheet(mode: .deposit) { msg in
                 showDeposit = false
-                toast = msg
+                playTransferSuccess(msg)
                 if goal > 0, PaymentService.shared.savingsBalance(in: modelContext) >= goal {
-                    celebrateGoal = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                        celebrateGoal = true
+                    }
                 }
             }
             .presentationDetents([.medium, .large])
@@ -225,11 +229,15 @@ struct SavingsAccountView: View {
         .sheet(isPresented: $showWithdraw) {
             SavingsTransferSheet(mode: .withdraw) { msg in
                 showWithdraw = false
-                toast = msg
+                playTransferSuccess(msg)
             }
             .presentationDetents([.large])
         }
         .overlay {
+            if transferBurst {
+                SavingsTransferBurst(label: transferBurstLabel)
+                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+            }
             if celebrateGoal {
                 VStack(spacing: 10) {
                     Text("Sparziel erreicht")
@@ -247,6 +255,47 @@ struct SavingsAccountView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func playTransferSuccess(_ message: String) {
+        toast = message
+        transferBurstLabel = message
+        PaymentSoundPlayer.shared.playSuccess()
+        PaymentHaptics.success()
+        withAnimation(TimepayMotion.snappy) { transferBurst = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) {
+            withAnimation(TimepayMotion.soft) { transferBurst = false }
+        }
+    }
+}
+
+private struct SavingsTransferBurst: View {
+    let label: String
+    @State private var pulse = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(TimepayTheme.accentCyan.opacity(0.35), lineWidth: 2)
+                .frame(width: pulse ? 160 : 72, height: pulse ? 160 : 72)
+                .opacity(pulse ? 0 : 0.9)
+            VStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 36, weight: .bold))
+                    .foregroundStyle(TimepayTheme.success)
+                    .scaleEffect(pulse ? 1.08 : 0.86)
+                Text(label)
+                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+            }
+            .padding(22)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.85)) { pulse = true }
         }
     }
 }
@@ -411,7 +460,6 @@ private struct SavingsTransferSheet: View {
                 let result = PaymentService.shared.depositToSavings(amountMinutes: amount, requestId: requestId, in: modelContext)
                 busy = false
                 if result.success {
-                    PaymentHaptics.success()
                     onDone(result.message)
                 } else {
                     error = result.message
@@ -426,7 +474,6 @@ private struct SavingsTransferSheet: View {
         let result = PaymentService.shared.withdrawFromSavings(amountMinutes: amount, requestId: requestId, in: modelContext)
         busy = false
         if result.success {
-            PaymentHaptics.success()
             onDone(result.message)
         } else {
             error = result.message

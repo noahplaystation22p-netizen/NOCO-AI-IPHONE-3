@@ -22,12 +22,14 @@ struct SettingsView: View {
     @State private var toastVisible = false
     @State private var showWhyStory = false
     @State private var showHowStory = false
-    @State private var appeared = false
     @State private var showSavingsIntro = false
     @State private var showSavings = false
     @State private var showLimitEditor = false
     @State private var showLockEditor = false
     @State private var showDonate = false
+    @AppStorage("timepay.settings.shortcutsExpanded") private var shortcutsExpanded = false
+    @State private var helpText = ""
+    @State private var helpVisible = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -36,59 +38,185 @@ struct SettingsView: View {
                     Text("Konto")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Sparkonto, Limit, Kurzbefehle")
+                    Text("Gedrückt halten = kurze Erklärung")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 10)
 
+                // 1) Wallet / daily use
                 settingsCard {
                     sectionLabel("Wallet")
-                    modernStepper(
-                        title: "Pay-Standard",
-                        value: "\(defaultPay) Min",
-                        onMinus: { defaultPay = [1, 5, 10].filter { $0 < defaultPay }.last ?? 1 },
-                        onPlus: { defaultPay = [1, 5, 10].filter { $0 > defaultPay }.first ?? 10 }
-                    )
-                    Text("Pay-Tab startet mit diesem Betrag.")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                    softDivider
-                    if PaymentService.shared.isSavingsOpen(in: modelContext) {
-                        Button { showSavings = true } label: {
-                            settingsNavRow(
-                                icon: "lock.rectangle.stack.fill",
-                                title: "Sparkonto",
-                                subtitle: "\(PaymentService.shared.savingsBalance(in: modelContext)) Min gespart"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    } else {
-                        Button { showSavingsIntro = true } label: {
-                            settingsNavRow(
-                                icon: "lock.rectangle.stack.fill",
-                                title: "Sparkonto eröffnen",
-                                subtitle: "Geschützter Tresor für Minuten"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    softDivider
-                    Button { showDonate = true } label: {
-                        settingsNavRow(
-                            icon: "heart.fill",
-                            title: "Spenden",
-                            subtitle: "Bildschirmzeit bewusst verschenken"
+                    helpable("Pay-Standard: Betrag, mit dem der Pay-Tab startet (1, 5 oder 10 Min).") {
+                        modernStepper(
+                            title: "Pay-Standard",
+                            value: "\(defaultPay) Min",
+                            onMinus: { defaultPay = [1, 5, 10].filter { $0 < defaultPay }.last ?? 1 },
+                            onPlus: { defaultPay = [1, 5, 10].filter { $0 > defaultPay }.first ?? 10 }
                         )
                     }
-                    .buttonStyle(.plain)
+                    softDivider
+                    helpable("Sparkonto: Minuten bewusst zurücklegen. Auszahlen nur mit Face ID.") {
+                        Group {
+                            if PaymentService.shared.isSavingsOpen(in: modelContext) {
+                                Button { showSavings = true } label: {
+                                    settingsNavRow(
+                                        icon: "lock.rectangle.stack.fill",
+                                        title: "Sparkonto",
+                                        subtitle: "\(PaymentService.shared.savingsBalance(in: modelContext)) Min gespart"
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button { showSavingsIntro = true } label: {
+                                    settingsNavRow(
+                                        icon: "lock.rectangle.stack.fill",
+                                        title: "Sparkonto eröffnen",
+                                        subtitle: "Geschützter Tresor für Minuten"
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    softDivider
+                    helpable("Spenden: Minuten endgültig vom Hauptkonto abgeben — symbolisch, kein Geld.") {
+                        Button { showDonate = true } label: {
+                            settingsNavRow(
+                                icon: "heart.fill",
+                                title: "Spenden",
+                                subtitle: "Bildschirmzeit bewusst verschenken"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    softDivider
+                    helpable("Wohin TIMEPAY nach einer erfolgreichen Zahlung wechselt.") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Nach dem Bezahlen")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Picker("Ziel", selection: $postPayDestination) {
+                                ForEach(PostPayDestination.allCases) { dest in
+                                    Text(dest.title).tag(dest)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            .tint(TimepayTheme.accentCyan)
+                        }
+                    }
                 }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(TimepayMotion.soft.delay(0.03), value: appeared)
 
+                // 2) Minuten
+                settingsCard {
+                    sectionLabel("Minuten")
+                    helpable("Gehalt: Automatische Gutschrift täglich, wöchentlich oder monatlich.") {
+                        Toggle(isOn: $salaryEnabled) {
+                            Text("Gehalt automatisch gutschreiben")
+                                .foregroundStyle(.white)
+                        }
+                        .tint(TimepayTheme.accentCyan)
+                    }
+                    if salaryEnabled {
+                        modernStepper(
+                            title: "Betrag",
+                            value: "\(salaryAmount) Min",
+                            onMinus: { salaryAmount = max(5, salaryAmount - 5) },
+                            onPlus: { salaryAmount = min(1000, salaryAmount + 5) }
+                        )
+                        Picker("Rhythmus", selection: $salaryFrequency) {
+                            ForEach(SalaryFrequency.allCases) { f in
+                                Text(f.title).tag(f)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                    softDivider
+                    helpable("Tageslimit: Max. Minuten, die du pro Kalendertag ausgeben darfst. Änderungsschutz verhindert spontane Erhöhungen.") {
+                        dailyLimitBlock
+                    }
+                }
+
+                // 3) Sicherheit
+                settingsCard {
+                    sectionLabel("Sicherheit")
+                    helpable("Doppel-Scan-Schutz: Kurze Sperre nach einer Zahlung gegen versehentliche Doppelabbuchung.") {
+                        modernStepper(
+                            title: "Doppel-Scan-Schutz",
+                            value: "\(debounce) s",
+                            onMinus: { debounce = max(1, debounce - 1) },
+                            onPlus: { debounce = min(30, debounce + 1) }
+                        )
+                    }
+                    softDivider
+                    helpable("Volume-Fenster: Max. Zeit zwischen den zwei Lauter-/Leiser-Klicks beim Bezahlen.") {
+                        modernStepper(
+                            title: "Volume-Fenster",
+                            value: String(format: "%.1fs", volumeWindow),
+                            onMinus: { volumeWindow = max(0.5, (volumeWindow * 10 - 1).rounded() / 10) },
+                            onPlus: { volumeWindow = min(1.4, (volumeWindow * 10 + 1).rounded() / 10) }
+                        )
+                    }
+                    softDivider
+                    helpable("Sounds: Erfolgs-, Ablehn- und Spenden-Töne.") {
+                        Toggle(isOn: $soundEnabled) {
+                            Text("Sounds")
+                                .foregroundStyle(.white)
+                        }
+                        .tint(TimepayTheme.accentCyan)
+                    }
+                }
+
+                // 4) Kurzbefehle — collapsed by default, at the bottom of daily use
+                settingsCard {
+                    helpable("Jomo-/Shortcuts-Namen für Unlock und Storno. Meist nur einmal einrichten.") {
+                        Button {
+                            withAnimation(TimepayMotion.snappy) { shortcutsExpanded.toggle() }
+                        } label: {
+                            HStack {
+                                sectionLabel("Kurzbefehle")
+                                Spacer()
+                                Image(systemName: shortcutsExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(TimepayTheme.textSecondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    if shortcutsExpanded {
+                        shortcutField(title: "1 Minute", text: $unlock1, hint: "Jomo Unlock 1 Min")
+                        softDivider
+                        shortcutField(title: "5 Minuten", text: $unlock5, hint: "Jomo Unlock 5 Min")
+                        softDivider
+                        shortcutField(title: "10 Minuten", text: $unlock10, hint: "Jomo Unlock 10 Min")
+                        softDivider
+                        shortcutField(title: "Sperren (Storno)", text: $lockShortcut, hint: "Jomo Lock / Blockieren")
+                        softDivider
+                        Toggle(isOn: $opensUnlockShortcut) {
+                            Text("Unlock aus TIMEPAY")
+                                .foregroundStyle(.white)
+                        }
+                        .tint(TimepayTheme.accentCyan)
+                        Button {
+                            PaymentService.shared.openShortcutsApp()
+                        } label: {
+                            Text("Kurzbefehle öffnen")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(GlassPrimaryButtonStyle())
+                    } else {
+                        Text("Eingeklappt — nur für die Ersteinrichtung nötig.")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+
+                // 5) Über TIMEPAY — very bottom
                 settingsCard {
                     sectionLabel("Über TIMEPAY")
                     storyRow(
@@ -107,162 +235,40 @@ struct SettingsView: View {
                         showHowStory = true
                     }
                     softDivider
-                    Toggle(isOn: $showHowOnLaunch) {
-                        VStack(alignment: .leading, spacing: 2) {
+                    helpable("Zeigt beim App-Start die kurze How-to-Story.") {
+                        Toggle(isOn: $showHowOnLaunch) {
                             Text("Tutorial beim Start")
                                 .foregroundStyle(.white)
-                            Text("Kurzes How-to bei jedem App-Start.")
-                                .font(.system(size: 12, weight: .regular, design: .rounded))
-                                .foregroundStyle(TimepayTheme.textSecondary)
                         }
+                        .tint(TimepayTheme.accentCyan)
                     }
-                    .tint(TimepayTheme.accentCyan)
-
-                    DisclosureGroup {
-                        VStack(alignment: .leading, spacing: 10) {
-                            tipRow(icon: "1.circle.fill", text: "NFC-Automation: TIMEPAY-Intent + Unlock im selben Kurzbefehl.")
-                            tipRow(icon: "2.circle.fill", text: "Unlock 1/5/10 und Sperr-Kurzbefehl für Storno eintragen.")
-                            tipRow(icon: "3.circle.fill", text: "„Unlock aus TIMEPAY“ aus = kein zweites Shortcuts-Fenster.")
-                        }
-                        .padding(.top, 8)
-                    } label: {
-                        Text("Einrichtungstipps")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(TimepayTheme.accentCyan)
-                    }
-                    .tint(TimepayTheme.accentCyan)
-                    .padding(.top, 2)
                 }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(TimepayMotion.soft.delay(0.04), value: appeared)
-
-                settingsCard {
-                    sectionLabel("Kurzbefehle")
-                    shortcutField(title: "1 Minute", text: $unlock1, hint: "Jomo Unlock 1 Min")
-                    softDivider
-                    shortcutField(title: "5 Minuten", text: $unlock5, hint: "Jomo Unlock 5 Min")
-                    softDivider
-                    shortcutField(title: "10 Minuten", text: $unlock10, hint: "Jomo Unlock 10 Min")
-                    softDivider
-                    shortcutField(title: "Sperren (Storno)", text: $lockShortcut, hint: "Jomo Lock / Blockieren")
-                    Text("Sperre läuft bei Storno und springt per x-callback zurück.")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                    softDivider
-                    Toggle(isOn: $opensUnlockShortcut) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Unlock aus TIMEPAY")
-                                .foregroundStyle(.white)
-                            Text("Aus = Unlock nur in deiner Automation.")
-                                .font(.system(size: 12, weight: .regular, design: .rounded))
-                                .foregroundStyle(TimepayTheme.textSecondary)
-                        }
-                    }
-                    .tint(TimepayTheme.accentCyan)
-
-                    softDivider
-                    Text("Nach dem Bezahlen")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
-                    Picker("Ziel", selection: $postPayDestination) {
-                        ForEach(PostPayDestination.allCases) { dest in
-                            Text(dest.title).tag(dest)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .tint(TimepayTheme.accentCyan)
-                    Text(postPayDestination.subtitle)
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-
-                    Button {
-                        PaymentService.shared.openShortcutsApp()
-                    } label: {
-                        Text("Kurzbefehle öffnen")
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
-                            .background(Color.white.opacity(0.08), in: Capsule())
-                    }
-                    .buttonStyle(GlassPrimaryButtonStyle())
-                    .padding(.top, 2)
-                }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(TimepayMotion.soft.delay(0.08), value: appeared)
-
-                settingsCard {
-                    sectionLabel("Minuten")
-                    Toggle(isOn: $salaryEnabled) {
-                        Text("Gehalt automatisch gutschreiben")
-                            .foregroundStyle(.white)
-                    }
-                    .tint(TimepayTheme.accentCyan)
-                    if salaryEnabled {
-                        modernStepper(
-                            title: "Betrag",
-                            value: "\(salaryAmount) Min",
-                            onMinus: { salaryAmount = max(5, salaryAmount - 5) },
-                            onPlus: { salaryAmount = min(1000, salaryAmount + 5) }
-                        )
-                        Picker("Rhythmus", selection: $salaryFrequency) {
-                            ForEach(SalaryFrequency.allCases) { f in
-                                Text(f.title).tag(f)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    softDivider
-                    dailyLimitBlock
-                }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(TimepayMotion.soft.delay(0.12), value: appeared)
-
-                settingsCard {
-                    sectionLabel("Sicherheit")
-                    modernStepper(
-                        title: "Doppel-Scan-Schutz",
-                        value: "\(debounce) s",
-                        onMinus: { debounce = max(1, debounce - 1) },
-                        onPlus: { debounce = min(30, debounce + 1) }
-                    )
-                    softDivider
-                    modernStepper(
-                        title: "Volume-Fenster",
-                        value: String(format: "%.1fs", volumeWindow),
-                        onMinus: { volumeWindow = max(0.5, (volumeWindow * 10 - 1).rounded() / 10) },
-                        onPlus: { volumeWindow = min(1.4, (volumeWindow * 10 + 1).rounded() / 10) }
-                    )
-                    softDivider
-                    Toggle(isOn: $soundEnabled) {
-                        Text("Sounds")
-                            .foregroundStyle(.white)
-                    }
-                    .tint(TimepayTheme.accentCyan)
-                }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(TimepayMotion.soft.delay(0.16), value: appeared)
 
                 if toastVisible {
                     Text(toast)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.success)
                         .frame(maxWidth: .infinity)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 88)
         }
-        .onAppear {
-            load()
-            appeared = false
-            withAnimation(TimepayMotion.soft) { appeared = true }
+        .overlay(alignment: .top) {
+            if helpVisible {
+                Text(helpText)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
+        .onAppear { load() }
         .onChange(of: soundEnabled) { _, _ in autosave() }
         .onChange(of: debounce) { _, _ in autosave() }
         .onChange(of: volumeWindow) { _, _ in autosave() }
@@ -548,6 +554,22 @@ struct SettingsView: View {
                 .foregroundStyle(TimepayTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    @ViewBuilder
+    private func helpable<Content: View>(_ text: String, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    PaymentHaptics.soft()
+                    helpText = text
+                    withAnimation(TimepayMotion.snappy) { helpVisible = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+                        withAnimation(TimepayMotion.soft) { helpVisible = false }
+                    }
+                }
+            )
     }
 
     private func load() {

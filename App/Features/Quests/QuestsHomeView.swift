@@ -211,8 +211,11 @@ struct QuestsHomeView: View {
 
     private func goalRow(_ goal: DailyGoal, done: Bool) -> some View {
         Button {
-            guard !done else { return }
-            complete(goal)
+            if done {
+                uncomplete(goal)
+            } else {
+                complete(goal)
+            }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: done ? "checkmark.circle.fill" : goal.iconSF)
@@ -228,6 +231,10 @@ struct QuestsHomeView: View {
                         Text(goal.detail)
                             .font(.system(size: 12, weight: .regular, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
+                    } else if done {
+                        Text("Tippen zum Zurücknehmen")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
                     }
                 }
                 Spacer()
@@ -236,7 +243,7 @@ struct QuestsHomeView: View {
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(done ? TimepayTheme.success.opacity(0.7) : TimepayTheme.accentCyan)
                 } else {
-                    Text(done ? "OK" : "Offen")
+                    Text(done ? "Fertig" : "Offen")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.textSecondary)
                 }
@@ -249,7 +256,6 @@ struct QuestsHomeView: View {
             }
         }
         .buttonStyle(GlassPrimaryButtonStyle())
-        .disabled(done)
     }
 
     private func groupMode(for goal: DailyGoal) -> GoalRewardMode {
@@ -258,16 +264,40 @@ struct QuestsHomeView: View {
 
     private func complete(_ goal: DailyGoal) {
         PaymentHaptics.medium()
-        let result = QuestRewardEngine.shared.completeGoal(goal, in: modelContext)
-        if result.success {
-            PaymentHaptics.success()
-            flash(result.message)
-            if result.groupJustCompleted {
-                withAnimation(TimepayMotion.soft) { celebrateGroup = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                    withAnimation { celebrateGroup = false }
+        Task {
+            let ok = await BiometricAuth.authorizeSensitive(
+                reason: "Quest „\(goal.title)“ als erledigt bestätigen"
+            )
+            await MainActor.run {
+                guard ok else {
+                    PaymentHaptics.error()
+                    flash("\(BiometricAuth.biometryLabel) abgebrochen")
+                    return
+                }
+                let result = QuestRewardEngine.shared.completeGoal(goal, in: modelContext)
+                if result.success {
+                    PaymentHaptics.success()
+                    flash(result.message)
+                    if result.groupJustCompleted {
+                        withAnimation(TimepayMotion.soft) { celebrateGroup = true }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                            withAnimation { celebrateGroup = false }
+                        }
+                    }
+                } else {
+                    PaymentHaptics.error()
+                    flash(result.message)
                 }
             }
+        }
+    }
+
+    private func uncomplete(_ goal: DailyGoal) {
+        PaymentHaptics.warning()
+        let result = QuestRewardEngine.shared.uncompleteGoal(goal, in: modelContext)
+        if result.success {
+            PaymentHaptics.soft()
+            flash(result.message)
         } else {
             PaymentHaptics.error()
             flash(result.message)

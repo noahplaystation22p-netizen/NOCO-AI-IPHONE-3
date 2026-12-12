@@ -246,6 +246,32 @@ final class PaymentService {
         return PaymentResult(success: true, message: "Ausgezahlt", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
     }
 
+    /// Remove minutes from spendable wallet (quest undo / corrections). Not a screen-time unlock.
+    @discardableResult
+    func clawback(amountMinutes: Int, note: String, in context: ModelContext) -> PaymentResult {
+        let amount = amountMinutes
+        guard amount > 0, let wallet = fetchWallet(in: context) else {
+            return PaymentResult(success: false, message: "Rückbuchung fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
+        }
+        let take = min(amount, wallet.balanceMinutes)
+        guard take > 0 else {
+            return PaymentResult(success: true, message: "Kein Guthaben zum Rückbuchen", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: 0)
+        }
+        let tx = LedgerTransaction(
+            kind: .debit,
+            amountMinutes: take,
+            status: .posted,
+            source: .manual,
+            note: note
+        )
+        context.insert(tx)
+        wallet.balanceMinutes -= take
+        wallet.updatedAt = .now
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return PaymentResult(success: true, message: "−\(take) Min", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: take)
+    }
+
     /// Permanent symbolic donation — minutes leave the wallet forever.
     @discardableResult
     func donateMinutes(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {

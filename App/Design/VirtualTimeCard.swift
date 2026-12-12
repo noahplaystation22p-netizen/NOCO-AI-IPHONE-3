@@ -40,20 +40,27 @@ struct VirtualTimeCard: View {
             let width = geo.size.width
             let height = width / cardAspect
 
-            ZStack {
-                face(isFront: true, content: frontContent)
-                    .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-                    .opacity(isFacingCamera(degrees) ? 1 : 0)
-                    .allowsHitTesting(isFacingCamera(degrees))
+            // One shared clock so front/back shine stays perfectly in sync (L↔R↔L).
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                let phase = Self.pingPongSweep(at: t, period: 3.6)
+                let glow = 0.45 + 0.45 * sin(t * 1.25)
+                ZStack {
+                    cardChrome(sweep: phase, glow: glow, holographic: true) { frontContent }
+                        .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                        .opacity(isFacingCamera(degrees) ? 1 : 0)
+                        .allowsHitTesting(isFacingCamera(degrees))
 
-                face(isFront: false, content: backContent)
-                    .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-                    .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
-                    .allowsHitTesting(isFacingCamera(degrees + 180))
+                    cardChrome(sweep: phase, glow: glow, holographic: false) { backContent }
+                        .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                        .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
+                        .allowsHitTesting(isFacingCamera(degrees + 180))
+                }
             }
             .frame(width: width, height: height)
-            .rotation3DEffect(.degrees(enablesMotion ? motion.roll * 22 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.7)
-            .rotation3DEffect(.degrees(enablesMotion ? -motion.pitch * 20 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
+            .rotation3DEffect(.degrees(enablesMotion ? motion.roll * 11 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.7)
+            // Pitch barely moves — phone is usually already tipped forward.
+            .rotation3DEffect(.degrees(enablesMotion ? -motion.pitch * 1.15 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
             .shadow(color: skin.accent.opacity(0.28), radius: 22, y: 12)
             .shadow(color: Color.black.opacity(0.3), radius: 16, y: 10)
             .modifier(CardInteractionModifier(enabled: allowsFlip || onTap != nil, gesture: cardGesture(cardWidth: width)))
@@ -136,17 +143,6 @@ struct VirtualTimeCard: View {
         var n = deg.truncatingRemainder(dividingBy: 360)
         if n < 0 { n += 360 }
         return n <= 90 || n >= 270
-    }
-
-    private func face<Content: View>(isFront: Bool, content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            let phase = Self.pingPongSweep(at: t, period: 3.6)
-            let glow = 0.45 + 0.45 * sin(t * 1.25)
-            cardChrome(sweep: phase, glow: glow, holographic: isFront) {
-                content
-            }
-        }
     }
 
     private static func pingPongSweep(at t: TimeInterval, period: Double) -> Double {

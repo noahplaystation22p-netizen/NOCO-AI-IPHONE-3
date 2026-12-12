@@ -7,17 +7,19 @@ final class CardMotion: ObservableObject {
     @Published var roll: Double = 0
 
     private let manager = CMMotionManager()
+    /// Typical phone tilt while holding — pitch is measured relative to this so the card stays mostly flat.
+    private let restingPitch = 0.62
 
     func start() {
         guard manager.isDeviceMotionAvailable else { return }
         manager.deviceMotionUpdateInterval = 1.0 / 60.0
         manager.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
             guard let self, let attitude = data?.attitude else { return }
-            // Direct follow — stronger pitch (fore/aft) and roll (side).
-            let targetPitch = attitude.pitch.clamped(to: -1.0...1.0)
-            let targetRoll = attitude.roll.clamped(to: -1.0...1.0)
-            self.pitch = self.pitch * 0.35 + targetPitch * 0.65
-            self.roll = self.roll * 0.35 + targetRoll * 0.65
+            // Side tilt (roll): moderate. Fore/aft (pitch): tiny delta from resting hold.
+            let rollTarget = attitude.roll.clamped(to: -0.7...0.7)
+            let pitchDelta = (attitude.pitch - self.restingPitch).clamped(to: -0.2...0.2)
+            self.roll = self.roll * 0.45 + rollTarget * 0.55
+            self.pitch = self.pitch * 0.7 + pitchDelta * 0.3
         }
     }
 

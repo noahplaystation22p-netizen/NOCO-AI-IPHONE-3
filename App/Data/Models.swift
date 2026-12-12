@@ -281,17 +281,17 @@ enum GoalRewardMode: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .perTask: return "Einzelbelohnung"
-        case .allRequired: return "Alle Pflichtziele"
-        case .minimumCount: return "Mindestanzahl"
+        case .perTask: return "Pro Quest"
+        case .allRequired: return "Alle fertig"
+        case .minimumCount: return "Ab X Stück"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .perTask: return "Jede Aufgabe einzeln gutschreiben"
-        case .allRequired: return "Belohnung erst wenn alle Pflichtziele erledigt sind"
-        case .minimumCount: return "Belohnung ab einer festen Anzahl erledigter Ziele"
+        case .perTask: return "Sofort Minuten für jede erledigte Quest"
+        case .allRequired: return "Minuten erst, wenn alle Pflicht-Quests fertig sind"
+        case .minimumCount: return "Minuten ab einer Mindestanzahl erledigter Quests"
         }
     }
 }

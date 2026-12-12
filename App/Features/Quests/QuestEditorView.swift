@@ -20,6 +20,10 @@ struct QuestEditorView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     potentialBanner
 
+                    Text("Tippe eine Gruppe oder Quest zum Bearbeiten.")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+
                     ForEach(groups, id: \.id) { group in
                         groupSection(group)
                     }
@@ -27,7 +31,7 @@ struct QuestEditorView: View {
                     Button {
                         addGroup()
                     } label: {
-                        Label("Neue Gruppe", systemImage: "plus.circle.fill")
+                        Label("Gruppe hinzufügen", systemImage: "plus.circle.fill")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
                             .frame(maxWidth: .infinity)
@@ -39,7 +43,7 @@ struct QuestEditorView: View {
                     Button {
                         showTemplates = true
                     } label: {
-                        Label("Vorlage hinzufügen", systemImage: "square.stack.3d.up.fill")
+                        Label("Fertige Vorlage", systemImage: "square.stack.3d.up.fill")
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.85))
                             .frame(maxWidth: .infinity)
@@ -50,7 +54,7 @@ struct QuestEditorView: View {
                 .padding(20)
             }
             .background(TimepayTheme.backgroundTop.ignoresSafeArea())
-            .navigationTitle("Quests verwalten")
+            .navigationTitle("Quests bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -90,7 +94,7 @@ struct QuestEditorView: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(.dark)
             }
-            .confirmationDialog("Vorlage", isPresented: $showTemplates, titleVisibility: .visible) {
+            .confirmationDialog("Vorlage wählen", isPresented: $showTemplates, titleVisibility: .visible) {
                 Button("Abendroutine") { insertTemplateEvening() }
                 Button("Fokus-Tag") { insertTemplateFocus() }
                 Button("Abbrechen", role: .cancel) {}
@@ -127,7 +131,7 @@ struct QuestEditorView: View {
                         Text(group.title)
                             .font(.system(size: 17, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
-                        Text("\(group.rewardModeValue.title) · \(goals.count) Ziele")
+                        Text("\(group.rewardModeValue.title) · \(goals.count) Quests")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
                     }
@@ -171,7 +175,7 @@ struct QuestEditorView: View {
                 Button {
                     addGoal(to: group)
                 } label: {
-                    Label("Ziel hinzufügen", systemImage: "plus")
+                    Label("Quest hinzufügen", systemImage: "plus")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.accentCyan)
                 }
@@ -182,10 +186,14 @@ struct QuestEditorView: View {
     }
 
     private func requestProtectedChange(summary: [String], apply: @escaping () -> Void) {
-        // New entities without prior payouts still go through the gate for consistency.
         pendingSummary = summary
         pendingApply = apply
-        showGate = true
+        // Dismiss edit sheets first so the confirmation isn't buried behind them.
+        draftGroup = nil
+        draftGoal = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38) {
+            showGate = true
+        }
     }
 
     private func addGroup() {
@@ -196,7 +204,7 @@ struct QuestEditorView: View {
     }
 
     private func addGoal(to group: GoalGroup) {
-        let goal = DailyGoal(groupId: group.id, title: "Neues Ziel", sortOrder: allGoals.filter { $0.groupId == group.id }.count)
+        let goal = DailyGoal(groupId: group.id, title: "Neue Quest", sortOrder: allGoals.filter { $0.groupId == group.id }.count)
         modelContext.insert(goal)
         try? modelContext.save()
         draftGoal = goal
@@ -209,15 +217,13 @@ struct QuestEditorView: View {
             }
             modelContext.delete(group)
             try? modelContext.save()
-            draftGroup = nil
         }
     }
 
     private func deleteGoal(_ goal: DailyGoal) {
-        requestProtectedChange(summary: ["Ziel „\(goal.title)“ löschen"]) {
+        requestProtectedChange(summary: ["Quest „\(goal.title)“ löschen"]) {
             modelContext.delete(goal)
             try? modelContext.save()
-            draftGoal = nil
         }
     }
 
@@ -264,27 +270,35 @@ private struct GroupEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Gruppe") {
+                Section {
                     TextField("Name", text: $title)
                     Toggle("Aktiv", isOn: $enabled)
-                    Picker("Belohnung", selection: $mode) {
+                } header: {
+                    Text("Gruppe")
+                } footer: {
+                    Text(mode.subtitle)
+                }
+
+                Section("Belohnung") {
+                    Picker("Art", selection: $mode) {
                         ForEach(GoalRewardMode.allCases) { m in
                             Text(m.title).tag(m)
                         }
                     }
+                    .pickerStyle(.segmented)
                     if mode != .perTask {
-                        Stepper("Gruppenbelohnung: \(groupReward) Min", value: $groupReward, in: 1...180)
+                        Stepper("\(groupReward) Min für die Gruppe", value: $groupReward, in: 1...180)
                     }
                     if mode == .minimumCount {
-                        Stepper("Mindestanzahl: \(requiredCount)", value: $requiredCount, in: 1...20)
+                        Stepper("Ab \(requiredCount) Quests", value: $requiredCount, in: 1...20)
                     }
                 }
-                Section("Wochentage") {
+                Section("An welchen Tagen?") {
                     weekdayToggles
                 }
                 Section {
                     Button("Speichern", action: save)
-                    Button("Löschen", role: .destructive, action: onDelete)
+                    Button("Gruppe löschen", role: .destructive, action: onDelete)
                 }
             }
             .navigationTitle("Gruppe")
@@ -366,17 +380,17 @@ private struct GoalEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Ziel") {
-                    TextField("Titel", text: $title)
-                    TextField("Beschreibung", text: $detail)
+                Section("Quest") {
+                    TextField("Name", text: $title)
+                    TextField("Kurznotiz (optional)", text: $detail)
                     Toggle("Optional", isOn: $isOptional)
                     Toggle("Aktiv", isOn: $enabled)
                     VStack(alignment: .leading) {
-                        Text("Belohnung: \(Int(minutes)) Min")
+                        Text("+\(Int(minutes)) Min")
                         Slider(value: $minutes, in: 1...60, step: 1)
                     }
                 }
-                Section("Icon") {
+                Section("Symbol") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
                         ForEach(icons, id: \.self) { name in
                             Image(systemName: name)
@@ -389,10 +403,10 @@ private struct GoalEditSheet: View {
                 }
                 Section {
                     Button("Speichern", action: save)
-                    Button("Löschen", role: .destructive, action: onDelete)
+                    Button("Quest löschen", role: .destructive, action: onDelete)
                 }
             }
-            .navigationTitle("Ziel")
+            .navigationTitle("Quest")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

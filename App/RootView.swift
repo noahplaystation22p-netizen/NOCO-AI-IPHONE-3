@@ -50,9 +50,9 @@ struct RootView: View {
         .environment(\.winterAtmosphere, winterOn)
         .preferredColorScheme(.dark)
         .overlay {
-            // One global snow layer for the whole app (tabs + chrome).
+            // One global snow layer for the whole app — paused while card shop is open.
             if winterOn {
-                WinterSnowOverlay(intensity: 56)
+                WinterSnowOverlay(intensity: 40)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .zIndex(40)

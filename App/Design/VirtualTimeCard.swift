@@ -43,21 +43,18 @@ struct VirtualTimeCard: View {
             let width = geo.size.width
             let height = width / cardAspect
 
-            // One shared clock so front/back shine stays perfectly in sync (L↔R↔L).
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !animatesShine)) { context in
-                let t = animatesShine ? context.date.timeIntervalSinceReferenceDate : 0
-                let phase = animatesShine ? Self.pingPongSweep(at: t, period: 3.6) : 0.15
-                let glow = animatesShine ? (0.45 + 0.45 * sin(t * 1.25)) : 0.55
-                ZStack {
-                    cardChrome(sweep: phase, glow: glow, holographic: true) { frontContent }
-                        .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-                        .opacity(isFacingCamera(degrees) ? 1 : 0)
-                        .allowsHitTesting(isFacingCamera(degrees))
-
-                    cardChrome(sweep: phase, glow: glow, holographic: false) { backContent }
-                        .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
-                        .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
-                        .allowsHitTesting(isFacingCamera(degrees + 180))
+            // Animated shine only when requested — shop lists use a static frame (no TimelineView).
+            Group {
+                if animatesShine {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                        let t = context.date.timeIntervalSinceReferenceDate
+                        cardFaces(
+                            phase: Self.pingPongSweep(at: t, period: 3.6),
+                            glow: 0.45 + 0.45 * sin(t * 1.25)
+                        )
+                    }
+                } else {
+                    cardFaces(phase: 0.15, glow: 0.55)
                 }
             }
             .frame(width: width, height: height)
@@ -77,11 +74,21 @@ struct VirtualTimeCard: View {
             baseDegrees = 0
             dragDegrees = 0
             if enablesMotion { motion.start() }
-            displayed = 0
-            animateCount(to: balance)
+            if animatesShine {
+                displayed = 0
+                animateCount(to: balance)
+            } else {
+                displayed = balance
+            }
         }
         .onDisappear { motion.stop() }
-        .onChange(of: balance) { _, newValue in animateCount(to: newValue) }
+        .onChange(of: balance) { _, newValue in
+            if animatesShine {
+                animateCount(to: newValue)
+            } else {
+                displayed = newValue
+            }
+        }
         .onChange(of: skinId) { _, _ in
             withAnimation(TimepayMotion.soft) {}
         }
@@ -147,6 +154,21 @@ struct VirtualTimeCard: View {
         var n = deg.truncatingRemainder(dividingBy: 360)
         if n < 0 { n += 360 }
         return n <= 90 || n >= 270
+    }
+
+    @ViewBuilder
+    private func cardFaces(phase: Double, glow: Double) -> some View {
+        ZStack {
+            cardChrome(sweep: phase, glow: glow, holographic: true) { frontContent }
+                .rotation3DEffect(.degrees(degrees), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                .opacity(isFacingCamera(degrees) ? 1 : 0)
+                .allowsHitTesting(isFacingCamera(degrees))
+
+            cardChrome(sweep: phase, glow: glow, holographic: false) { backContent }
+                .rotation3DEffect(.degrees(degrees + 180), axis: (x: 0, y: 1, z: 0), perspective: 0.72)
+                .opacity(isFacingCamera(degrees + 180) ? 1 : 0)
+                .allowsHitTesting(isFacingCamera(degrees + 180))
+        }
     }
 
     private static func pingPongSweep(at t: TimeInterval, period: Double) -> Double {

@@ -40,20 +40,23 @@ extension PaymentService {
     }
 }
 
-/// Single full-screen falling snow. Use **one** instance app-wide — never per card.
+/// Single full-screen falling snow. Use **one** instance app-wide — never per card / sheet.
 struct WinterSnowOverlay: View {
     var intensity: Int = 52
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var snowGate = WinterSnowController.shared
     @State private var flakes: [Snowflake] = []
 
+    private var isPaused: Bool { reduceMotion || snowGate.paused }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 30.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 20.0, paused: isPaused)) { timeline in
             Canvas { context, size in
                 guard size.width > 1, size.height > 1 else { return }
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 let travel = size.height + 80
                 for flake in flakes {
-                    if reduceMotion {
+                    if reduceMotion || snowGate.paused {
                         let x = flake.x * size.width
                         let y = flake.y * size.height
                         drawFlake(context: &context, at: CGPoint(x: x, y: y), flake: flake, spin: flake.phase)
@@ -71,12 +74,14 @@ struct WinterSnowOverlay: View {
         }
         .allowsHitTesting(false)
         .onAppear {
-            if flakes.count != intensity {
-                flakes = (0..<intensity).map { Snowflake.random(seed: $0) }
+            let count = min(intensity, 48)
+            if flakes.count != count {
+                flakes = (0..<count).map { Snowflake.random(seed: $0) }
             }
         }
         .onChange(of: intensity) { _, new in
-            flakes = (0..<new).map { Snowflake.random(seed: $0) }
+            let count = min(new, 48)
+            flakes = (0..<count).map { Snowflake.random(seed: $0) }
         }
     }
 

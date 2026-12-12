@@ -6,14 +6,17 @@ final class CardMotion: ObservableObject {
     @Published var pitch: Double = 0
     @Published var roll: Double = 0
 
-    private let manager = CMMotionManager()
+    /// Lazily created — shop previews must never allocate CoreMotion.
+    private var manager: CMMotionManager?
     /// Typical phone tilt while holding — pitch is measured relative to this so the card stays mostly flat.
     private let restingPitch = 0.62
 
     func start() {
-        guard manager.isDeviceMotionAvailable else { return }
-        manager.deviceMotionUpdateInterval = 1.0 / 60.0
-        manager.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
+        let mgr = manager ?? CMMotionManager()
+        manager = mgr
+        guard mgr.isDeviceMotionAvailable else { return }
+        mgr.deviceMotionUpdateInterval = 1.0 / 60.0
+        mgr.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
             guard let self, let attitude = data?.attitude else { return }
             // Side tilt (roll): moderate. Fore/aft (pitch): tiny delta from resting hold.
             let rollTarget = attitude.roll.clamped(to: -0.7...0.7)
@@ -24,7 +27,7 @@ final class CardMotion: ObservableObject {
     }
 
     func stop() {
-        manager.stopDeviceMotionUpdates()
+        manager?.stopDeviceMotionUpdates()
     }
 }
 

@@ -10,6 +10,10 @@ struct CardShopSheet: View {
     @State private var celebrateSkin: CardSkin?
     @State private var celebratePulse = false
     @State private var celebrateWinter = false
+    @State private var winterOn = false
+    @State private var winterOwned = false
+    @State private var cardNumber = ""
+    @State private var contentReady = false
 
     private var wallet: WalletState? { wallets.first }
 
@@ -22,27 +26,11 @@ struct CardShopSheet: View {
         return raw == "winter" ? "classic" : raw
     }
 
-    private var winterOwned: Bool {
-        PaymentService.shared.settings(in: modelContext).winterThemeOwned
-            || PaymentService.shared.fetchWalletOwnsWinter(in: modelContext)
-    }
-
-    private var winterOn: Bool {
-        WinterThemeStore.isAtmosphereOn(in: modelContext)
-    }
-
     private var shopSkins: [CardSkin] { CardCatalog.all }
 
     var body: some View {
         ZStack {
             LiquidGlassBackground(winterEnabled: winterOn)
-
-            // Sheets sit above RootView — one light snow layer here only.
-            if winterOn {
-                WinterSnowOverlay(intensity: 40)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
 
             VStack(spacing: 0) {
                 Capsule()
@@ -74,17 +62,23 @@ struct CardShopSheet: View {
                 .padding(.horizontal, 22)
                 .padding(.bottom, 8)
 
-                ScrollView(.vertical, showsIndicators: true) {
-                    LazyVStack(spacing: 16) {
-                        winterEditionPanel
+                if contentReady {
+                    ScrollView(.vertical, showsIndicators: true) {
+                        LazyVStack(spacing: 16, pinnedViews: []) {
+                            winterEditionPanel
 
-                        ForEach(shopSkins) { skin in
-                            shopCard(skin)
+                            ForEach(shopSkins) { skin in
+                                shopCard(skin)
+                            }
                         }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .padding(.bottom, 36)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                    .padding(.bottom, 36)
+                } else {
+                    ProgressView()
+                        .tint(TimepayTheme.accentCyan)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
                 if !message.isEmpty {
@@ -99,10 +93,18 @@ struct CardShopSheet: View {
         .preferredColorScheme(.dark)
         .environment(\.winterAtmosphere, winterOn)
         .onAppear {
+            WinterSnowController.shared.pause()
+            refreshShopFlags()
             if wallet?.selectedCardId == "winter" {
                 _ = PaymentService.shared.selectCard(id: "classic", in: modelContext)
             }
-            WinterThemeStore.syncOwnership(from: wallet, settings: PaymentService.shared.settings(in: modelContext))
+            // Defer heavy list until after the sheet presentation animation.
+            DispatchQueue.main.async {
+                contentReady = true
+            }
+        }
+        .onDisappear {
+            WinterSnowController.shared.resume()
         }
         .overlay {
             if let skin = celebrateSkin {
@@ -111,6 +113,14 @@ struct CardShopSheet: View {
                 winterCelebration
             }
         }
+    }
+
+    private func refreshShopFlags() {
+        let settings = PaymentService.shared.settings(in: modelContext)
+        WinterThemeStore.syncOwnership(from: wallet, settings: settings)
+        winterOwned = settings.winterThemeOwned || (wallet?.ownsCard("winter") == true)
+        winterOn = winterOwned && settings.winterThemeEnabled
+        cardNumber = wallet?.cardNumber ?? PaymentService.shared.cardNumber(in: modelContext)
     }
 
     // MARK: - Winter panel (top)
@@ -135,15 +145,18 @@ struct CardShopSheet: View {
                 .foregroundStyle(TimepayTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            // Preview: current selection with frost
+            // Preview: current selection with frost (static — no TimelineView).
             shopCardPreview(skinId: selectedId, frosted: true)
                 .frame(height: 132)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
             if winterOwned {
                 Toggle(isOn: Binding(
-                    get: { PaymentService.shared.settings(in: modelContext).winterThemeEnabled },
-                    set: { WinterThemeStore.setEnabled($0, in: modelContext) }
+                    get: { winterOn },
+                    set: { on in
+                        WinterThemeStore.setEnabled(on, in: modelContext)
+                        winterOn = on
+                    }
                 )) {
                     Text("Winter Theme aktiv")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -268,19 +281,14 @@ struct CardShopSheet: View {
     }
 
     private func shopCardPreview(skinId: String, frosted: Bool) -> some View {
-        VirtualTimeCard(
+        ShopCardPreview(
             balance: balance,
-            cardNumber: PaymentService.shared.cardNumber(in: modelContext),
+            cardNumber: cardNumber,
             skinId: skinId,
-            allowsFlip: false,
-            enablesMotion: false,
-            animatesShine: false,
-            onTap: nil
+            frosted: frosted
         )
         .frame(maxWidth: 320)
         .frame(maxHeight: 140)
-        // Frost via card chrome only (no per-card snow TimelineView).
-        .environment(\.winterAtmosphere, frosted)
     }
 
     private func buttonTitle(owned: Bool, selected: Bool, price: Int, canAfford: Bool) -> String {
@@ -309,11 +317,11 @@ struct CardShopSheet: View {
     private var winterCelebration: some View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
-            WinterSnowOverlay(intensity: 36).allowsHitTesting(false)
             VStack(spacing: 14) {
                 Image(systemName: "snowflake")
                     .font(.system(size: 40, weight: .semibold))
                     .foregroundStyle(TimepayTheme.accentCyan)
+                    .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: true)
                 Text("Winter Edition")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
@@ -338,17 +346,14 @@ struct CardShopSheet: View {
         ZStack {
             Color.black.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 18) {
-                VirtualTimeCard(
+                ShopCardPreview(
                     balance: balance,
-                    cardNumber: PaymentService.shared.cardNumber(in: modelContext),
+                    cardNumber: cardNumber,
                     skinId: skin.id,
-                    allowsFlip: false,
-                    enablesMotion: false,
-                    animatesShine: true
+                    frosted: winterOn
                 )
                 .frame(maxHeight: 150)
                 .scaleEffect(celebratePulse ? 1.06 : 0.86)
-                .environment(\.winterAtmosphere, winterOn)
 
                 Text("\(skin.name) freigeschaltet")
                     .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -395,6 +400,7 @@ struct CardShopSheet: View {
         let result = PaymentService.shared.purchaseWinterTheme(in: modelContext)
         message = result.message
         if result.success {
+            refreshShopFlags()
             PaymentHaptics.success()
             withAnimation(TimepayMotion.snappy) { celebrateWinter = true }
         } else {

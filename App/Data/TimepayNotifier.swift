@@ -108,6 +108,7 @@ enum TimepayNotifier {
     }
 
     /// Schedule a reminder for the next configured salary pay moment.
+    @MainActor
     static func scheduleNextSalaryReminder(frequency: SalaryFrequency, amount: Int, settings: AppSettings) {
         requestPermissionIfNeeded()
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [salaryId])

@@ -155,7 +155,7 @@ struct AccountFreezeGateSheet: View {
             Text("Du frierst dein Konto jetzt für \(durationLabel) ein.")
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
-            Text("In der Zeit bleibt TIMEPAY geöffnet — aber Pay ist tot. Gesperrte Apps bleiben gesperrt.")
+            Text("Nur in TIMEPAY gesperrt: keine Zahlung, kein Unlock. Es wird kein Sperr-Kurzbefehl ausgelöst — der System-Zustand der Apps bleibt unverändert.")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
         }

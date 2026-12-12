@@ -40,7 +40,7 @@ struct SalaryEditSheet: View {
                 Text(isOn ? "\(value) Min · \(freq.title)" : "Gehalt aus")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Nach dem Speichern startet der Gehalt-Änderungsschutz (falls aktiv).")
+                Text("Speichern ändert nur das Gehalt. Der Änderungsschutz sperrt sofort, sobald du ihn aktivierst.")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
             }

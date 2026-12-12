@@ -39,6 +39,7 @@ struct CoolingPeriodSettingsView: View {
                                     Button(role: .destructive) {
                                         modelContext.delete(rule)
                                         try? modelContext.save()
+                                        PaymentService.shared.reconcileCoolingReservations(in: modelContext)
                                     } label: {
                                         Image(systemName: "trash")
                                             .foregroundStyle(TimepayTheme.danger)
@@ -47,6 +48,22 @@ struct CoolingPeriodSettingsView: View {
                                 }
                             }
                         }
+                    }
+
+                    if PaymentAuthorization.hasActiveReservation(in: modelContext) {
+                        Button {
+                            let n = PaymentService.shared.cancelAllCoolingReservations(in: modelContext)
+                            toast = n > 0 ? "Offene Cooling-Reservierung abgebrochen" : ""
+                            PaymentHaptics.soft()
+                        } label: {
+                            Text("Offene Cooling-Zahlung abbrechen")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(TimepayTheme.danger)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.06), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     if !locked {
@@ -74,6 +91,9 @@ struct CoolingPeriodSettingsView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .onAppear {
+            PaymentService.shared.reconcileCoolingReservations(in: modelContext)
+        }
     }
 
     @State private var newAmount = 10

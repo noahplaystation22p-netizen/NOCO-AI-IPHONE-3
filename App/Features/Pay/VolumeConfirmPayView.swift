@@ -29,13 +29,20 @@ struct VolumeConfirmPayView: View {
     init(minutes: Int, onFinished: @escaping () -> Void) {
         self.initialMinutes = minutes
         self.onFinished = onFinished
-        let clamped: Int
-        switch minutes {
-        case 10: clamped = 10
-        case 5: clamped = 5
-        default: clamped = 1
+        // Keep 1 / 5 / 10 for Unlock-Kurzbefehle; never silently collapse other values to 1.
+        _minutes = State(initialValue: Self.snapPayMinutes(minutes))
+    }
+
+    private static func snapPayMinutes(_ value: Int) -> Int {
+        switch value {
+        case 10: return 10
+        case 5: return 5
+        case 1: return 1
+        default:
+            if value >= 8 { return 10 }
+            if value >= 3 { return 5 }
+            return 1
         }
-        _minutes = State(initialValue: clamped)
     }
 
     enum Phase: Equatable {
@@ -278,7 +285,16 @@ struct VolumeConfirmPayView: View {
                 ring = true
             }
             PaymentHaptics.soft()
-            Task { await runPreparing() }
+            PaymentService.shared.reconcileCoolingReservations(in: modelContext)
+            if let active = PaymentAuthorization.activeReservation(in: modelContext) {
+                minutes = Self.snapPayMinutes(active.amountMinutes)
+                coolingPending = active
+                withAnimation(TimepayMotion.soft) {
+                    phase = active.isReady ? .coolingReady : .cooling
+                }
+            } else {
+                Task { await runPreparing() }
+            }
         }
         .onDisappear {
             dismissTask?.cancel()
@@ -498,6 +514,17 @@ struct VolumeConfirmPayView: View {
         volume.stop()
         let payMinutes = minutes
 
+        // Resume an existing reservation for this amount (e.g. after crash / reopen).
+        if let existing = PaymentAuthorization.activeReservation(in: modelContext),
+           existing.amountMinutes == payMinutes {
+            coolingPending = existing
+            withAnimation(TimepayMotion.soft) {
+                phase = existing.isReady ? .coolingReady : .cooling
+            }
+            PaymentHaptics.soft()
+            return
+        }
+
         let gate = PaymentAuthorization.evaluatePayout(amountMinutes: payMinutes, in: modelContext)
         if let block = gate.block {
             switch block {
@@ -519,11 +546,44 @@ struct VolumeConfirmPayView: View {
                 }
                 PaymentHaptics.soft()
                 return
+            case .reservationActive:
+                if let existing = PaymentAuthorization.activeReservation(in: modelContext) {
+                    minutes = Self.snapPayMinutes(existing.amountMinutes)
+                    coolingPending = existing
+                    withAnimation(TimepayMotion.soft) {
+                        phase = existing.isReady ? .coolingReady : .cooling
+                    }
+                    PaymentHaptics.soft()
+                    return
+                }
+                phase = .failed(gate.message)
+                PaymentHaptics.error()
+                return
             default:
                 phase = .failed(gate.message)
                 PaymentHaptics.error()
                 return
             }
+        }
+
+        if gate.coolingWaitSeconds > 0 {
+            let started = PaymentService.shared.startCoolingReservation(
+                amountMinutes: payMinutes,
+                waitSeconds: gate.coolingWaitSeconds,
+                source: .appIntent,
+                in: modelContext
+            )
+            guard started.ok, let pending = started.pending else {
+                phase = .failed(started.message)
+                PaymentHaptics.error()
+                return
+            }
+            coolingPending = pending
+            withAnimation(TimepayMotion.soft) {
+                phase = gate.coolingWaitSeconds <= 0 ? .coolingReady : .cooling
+            }
+            PaymentHaptics.soft()
+            return
         }
 
         await authorizeAndSettle(payMinutes: payMinutes, cooled: false)

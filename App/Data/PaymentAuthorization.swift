@@ -64,9 +64,21 @@ enum PaymentAuthorization {
         }
 
         if !ignoreCooling {
-            if hasActiveReservation(in: context) {
-                return .blocked(.reservationActive, message: "Cooling Period läuft bereits")
+            PaymentService.shared.reconcileCoolingReservations(in: context)
+
+            if let active = activeReservation(in: context) {
+                if active.amountMinutes == amount {
+                    let remaining = max(0, Int(ceil(active.readyAt - Date().timeIntervalSince1970)))
+                    if remaining > 0 {
+                        return .ok(coolingWait: remaining)
+                    }
+                    // Ready — UI should finish this reservation; block starting a duplicate.
+                    return .blocked(.reservationActive, message: "Cooling bereit — jetzt bestätigen")
+                }
+                // Different amount: drop the orphaned reservation so a new pay can start.
+                _ = PaymentService.shared.cancelCoolingReservation(active, in: context)
             }
+
             let wait = coolingWait(for: amount, in: context)
             if wait > 0 {
                 return .ok(coolingWait: wait)

@@ -27,7 +27,7 @@ struct DailyLimitEditSheet: View {
                 Text("\(current) Min → \(value) Min")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Nach dem Speichern startet der Änderungsschutz (falls aktiv).")
+                Text("Speichern ändert nur das Limit. Der Änderungsschutz sperrt sofort, sobald du ihn aktivierst — nicht erst nach der nächsten Limit-Änderung.")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
             }
@@ -118,14 +118,16 @@ struct LimitLockEditSheet: View {
                     Stepper("Eigene Dauer: \(customHours) Std", value: $customHours, in: 1...720)
                         .foregroundStyle(.white)
                 }
-                Text("Verkürzungen gelten erst nach Ablauf einer laufenden Sperre.")
+                Text("Sobald aktiv: das aktuelle Tageslimit ist sofort gesperrt. Verkürzungen gelten erst nach Ablauf.")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
             } else {
                 Text("Neu: \(PaymentService.lockLabel(selectedSeconds))")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Aktuell: \(PaymentService.lockLabel(currentSeconds))")
+                Text(selectedSeconds > 0
+                     ? "Das aktuelle Tageslimit wird sofort gesperrt — ohne weitere Änderung."
+                     : "Änderungsschutz wird ausgeschaltet.")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
             }

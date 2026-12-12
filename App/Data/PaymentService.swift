@@ -58,6 +58,7 @@ final class PaymentService {
             context.insert(AppSettings())
         }
         seedDefaultQuestsIfNeeded(in: context)
+        reconcileCoolingReservations(in: context)
         try? context.save()
         syncSharedBalance(in: context)
     }
@@ -382,7 +383,7 @@ final class PaymentService {
         return (true, "Tageslimit \(clamped) Min")
     }
 
-    /// Update lock duration. Shortening/deactivating is deferred until current lock ends.
+    /// Update lock duration. Activating locks the current limit immediately.
     @discardableResult
     func updateLimitLockSeconds(_ seconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
         let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
@@ -394,9 +395,15 @@ final class PaymentService {
         if next >= current || !s.isDailyLimitLocked {
             s.limitChangeLockSeconds = next
             s.pendingLimitLockSeconds = -1
+            // Lock current setting right away — no extra change allowed after activation.
+            if next > 0 {
+                s.limitNextChangeAt = Date().timeIntervalSince1970 + Double(next)
+            } else {
+                s.limitNextChangeAt = 0
+            }
             context.insert(LimitChangeLog(summary: "Änderungsschutz → \(Self.lockLabel(next))"))
             try? context.save()
-            return (true, "Änderungsschutz: \(Self.lockLabel(next))")
+            return (true, next > 0 ? "Tageslimit jetzt gesperrt (\(Self.lockLabel(next)))" : "Änderungsschutz aus")
         }
         // Shortening while locked — defer.
         s.pendingLimitLockSeconds = next
@@ -459,9 +466,14 @@ final class PaymentService {
         if next >= current || !s.isSalaryLocked {
             s.salaryChangeLockSeconds = next
             s.pendingSalaryLockSeconds = -1
+            if next > 0 {
+                s.salaryNextChangeAt = Date().timeIntervalSince1970 + Double(next)
+            } else {
+                s.salaryNextChangeAt = 0
+            }
             context.insert(LimitChangeLog(summary: "Gehalt-Änderungsschutz → \(Self.lockLabel(next))"))
             try? context.save()
-            return (true, "Gehalt-Schutz: \(Self.lockLabel(next))")
+            return (true, next > 0 ? "Gehalt jetzt gesperrt (\(Self.lockLabel(next)))" : "Gehalt-Schutz aus")
         }
         s.pendingSalaryLockSeconds = next
         try? context.save()
@@ -495,8 +507,8 @@ final class PaymentService {
         context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds))"))
         try? context.save()
 
-        // Re-lock screen-time apps; stay in TIMEPAY after storno-style lock.
-        _ = openLockShortcut(in: context)
+        // App-internal freeze only — never fire Lock/Unlock shortcuts.
+        // Screen Time stays as-is; TIMEPAY simply blocks pay/unlock until freeze ends.
 
         if seconds <= 4 * 3600 {
             FreezeLiveActivityController.shared.start(
@@ -716,6 +728,62 @@ final class PaymentService {
             TimepayNotifier.cancelCoolingReady()
         }
         return result
+    }
+
+    /// Clears orphaned cooling state (crash / rules removed / reservedMinutes drift).
+    func reconcileCoolingReservations(in context: ModelContext) {
+        let pending = (try? context.fetch(FetchDescriptor<PendingCoolingPayment>())) ?? []
+        let active = pending.filter(\.isActive)
+        let rules = (try? context.fetch(FetchDescriptor<CoolingRule>())) ?? []
+        let s = settings(in: context)
+
+        if rules.isEmpty {
+            for p in active { p.status = "cancelled" }
+            if s.reservedMinutes != 0 || !active.isEmpty {
+                s.reservedMinutes = 0
+                TimepayNotifier.cancelCoolingReady()
+                try? context.save()
+            }
+            return
+        }
+
+        // Drop reservations that no longer match any rule amount (legacy / corrupted).
+        var changed = false
+        for p in active {
+            let wait = PaymentAuthorization.coolingWait(for: p.amountMinutes, in: context)
+            if wait <= 0 {
+                p.status = "cancelled"
+                changed = true
+            }
+        }
+        let still = pending.filter(\.isActive)
+        let sum = still.reduce(0) { $0 + $1.amountMinutes }
+        if s.reservedMinutes != sum {
+            s.reservedMinutes = sum
+            changed = true
+        }
+        if still.isEmpty {
+            TimepayNotifier.cancelCoolingReady()
+        }
+        if changed { try? context.save() }
+    }
+
+    @discardableResult
+    func cancelAllCoolingReservations(in context: ModelContext) -> Int {
+        let pending = (try? context.fetch(FetchDescriptor<PendingCoolingPayment>())) ?? []
+        let active = pending.filter(\.isActive)
+        guard !active.isEmpty else {
+            let s = settings(in: context)
+            if s.reservedMinutes != 0 {
+                s.reservedMinutes = 0
+                try? context.save()
+            }
+            return 0
+        }
+        for p in active {
+            _ = cancelCoolingReservation(p, in: context)
+        }
+        return active.count
     }
 
     @discardableResult

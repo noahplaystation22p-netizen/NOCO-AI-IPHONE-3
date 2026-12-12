@@ -42,6 +42,14 @@ enum TimepayTheme {
     }
 }
 
+/// Soft Apple-like springs shared across screens.
+enum TimepayMotion {
+    static let snappy = Animation.spring(response: 0.32, dampingFraction: 0.86)
+    static let soft = Animation.spring(response: 0.48, dampingFraction: 0.88)
+    static let settle = Animation.spring(response: 0.42, dampingFraction: 0.9)
+    static let press = Animation.spring(response: 0.26, dampingFraction: 0.78)
+}
+
 struct LiquidGlassBackground: View {
     @State private var drift = false
 
@@ -112,51 +120,68 @@ struct GlassCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .background {
-                            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [
-                                            Color.white.opacity(0.14),
-                                            Color.white.opacity(0.03),
-                                            TimepayTheme.accentBlue.opacity(0.08)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
+            .modifier(LiquidGlassPanel(corner: corner))
+    }
+}
+
+/// iOS 26 Liquid Glass when available; material stack otherwise.
+struct LiquidGlassPanel: ViewModifier {
+    var corner: CGFloat
+    var interactive: Bool = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(
+                    interactive
+                        ? .regular.tint(TimepayTheme.accentBlue.opacity(0.35)).interactive()
+                        : .regular.tint(TimepayTheme.accentBlue.opacity(0.22)),
+                    in: .rect(cornerRadius: corner)
+                )
+                .shadow(color: Color.black.opacity(0.22), radius: 18, y: 10)
+        } else {
+            content
+                .background {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.14),
+                                        Color.white.opacity(0.03),
+                                        TimepayTheme.accentBlue.opacity(0.08)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
                                 )
-                                .blur(radius: 0.5)
-                        }
-
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
-
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.18), .clear],
-                                startPoint: .top,
-                                endPoint: .center
                             )
-                        )
-                        .blendMode(.plusLighter)
-                        .opacity(0.55)
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+                        RoundedRectangle(cornerRadius: corner, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.16), .clear],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                            .blendMode(.plusLighter)
+                            .opacity(0.5)
+                    }
+                    .shadow(color: Color.black.opacity(0.32), radius: 20, y: 12)
+                    .shadow(color: TimepayTheme.accentBlue.opacity(0.18), radius: 22, y: 8)
                 }
-                .shadow(color: Color.black.opacity(0.35), radius: 24, y: 14)
-                .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 28, y: 10)
-            }
+        }
     }
 }
 
 struct GlassPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.92 : 1)
-            .animation(.spring(response: 0.28, dampingFraction: 0.8), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(TimepayMotion.press, value: configuration.isPressed)
     }
 }

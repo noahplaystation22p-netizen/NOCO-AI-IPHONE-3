@@ -61,11 +61,11 @@ struct DashboardView: View {
 
                 VirtualTimeCard(balance: balance, cardNumber: cardNumber)
                     .opacity(appeared ? 1 : 0)
-                    .offset(y: appeared ? 0 : 16)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.05), value: appeared)
+                    .offset(y: appeared ? 0 : 14)
+                    .animation(TimepayMotion.soft.delay(0.04), value: appeared)
 
                 ActiveSessionBanner()
-                    .animation(.spring(response: 0.45, dampingFraction: 0.82), value: ActiveSessionStore.shared.session?.endDate)
+                    .animation(TimepayMotion.settle, value: ActiveSessionStore.shared.session?.endDate)
 
                 GlassCard(padding: 14, corner: 20) {
                     HStack {
@@ -87,8 +87,8 @@ struct DashboardView: View {
                     }
                 }
                 .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.12), value: appeared)
+                .offset(y: appeared ? 0 : 10)
+                .animation(TimepayMotion.soft.delay(0.1), value: appeared)
 
                 Text("Bezahlen")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -100,8 +100,8 @@ struct DashboardView: View {
                     payChip(10)
                 }
                 .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 14)
-                .animation(.spring(response: 0.5, dampingFraction: 0.84).delay(0.18), value: appeared)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.16), value: appeared)
 
                 if !transactions.isEmpty {
                     Button {
@@ -138,7 +138,7 @@ struct DashboardView: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 18)
             .padding(.top, 12)
             .padding(.bottom, 88)
         }
@@ -146,7 +146,7 @@ struct DashboardView: View {
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentService.shared.syncSharedBalance(in: modelContext)
             appeared = false
-            withAnimation(.spring(response: 0.48, dampingFraction: 0.86)) {
+            withAnimation(TimepayMotion.soft) {
                 appeared = true
             }
         }
@@ -168,29 +168,17 @@ struct DashboardView: View {
             PaymentHaptics.medium()
             PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
         } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 Text("\(minutes)")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                 Text("Min")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .opacity(0.8)
+                    .opacity(0.75)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
-            .background {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(TimepayTheme.accentGradient.opacity(0.5))
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
-                    }
-            }
-            .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 12, y: 6)
+            .modifier(LiquidGlassPanel(corner: 22, interactive: true))
         }
         .buttonStyle(GlassPrimaryButtonStyle())
     }

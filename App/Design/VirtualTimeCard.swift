@@ -5,8 +5,8 @@ struct VirtualTimeCard: View {
     let balance: Int
     let cardNumber: String
 
-    /// ISO ID-1 credit-card aspect (85.60 × 53.98 mm).
-    private let cardAspect: CGFloat = 1.586
+    /// Slightly wider than ISO ID-1 for phone layout (same height budget).
+    private let cardAspect: CGFloat = 1.72
 
     @StateObject private var motion = CardMotion()
     @State private var displayed = 0
@@ -50,12 +50,14 @@ struct VirtualTimeCard: View {
                 axis: (x: 1, y: 0, z: 0),
                 perspective: 0.75
             )
-            .shadow(color: TimepayTheme.accentBlue.opacity(0.26), radius: 20, y: 10)
+            .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 22, y: 12)
+            .shadow(color: Color.black.opacity(0.28), radius: 16, y: 10)
             .gesture(flipGesture(cardWidth: width))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .aspectRatio(cardAspect, contentMode: .fit)
         .frame(maxHeight: 176)
+        .frame(maxWidth: .infinity)
         .onAppear {
             // Always show front when returning to Home.
             baseDegrees = 0
@@ -89,7 +91,7 @@ struct VirtualTimeCard: View {
                 let target = (projected / 180.0).rounded() * 180.0
                 let willFlip = abs(target - baseDegrees) >= 90
 
-                withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                withAnimation(TimepayMotion.settle) {
                     baseDegrees = target
                     dragDegrees = 0
                 }

@@ -23,19 +23,22 @@ struct SettingsView: View {
     @State private var showHowStory = false
     @State private var showDisableTopUp = false
     @State private var showFactoryReset = false
+    @State private var appeared = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text("Konto")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Unlock-Kurzbefehle, Limits & Sicherheit")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
+                    Text("Kurzbefehle, Minuten & Sicherheit")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 10)
 
                 settingsCard {
                     sectionLabel("Über TIMEPAY")
@@ -46,7 +49,7 @@ struct SettingsView: View {
                     ) {
                         showWhyStory = true
                     }
-                    Divider().overlay(Color.white.opacity(0.08))
+                    softDivider
                     storyRow(
                         icon: "wave.3.right",
                         title: "Wie funktioniert TIMEPAY?",
@@ -54,52 +57,55 @@ struct SettingsView: View {
                     ) {
                         showHowStory = true
                     }
-                    Divider().overlay(Color.white.opacity(0.08))
+                    softDivider
                     Toggle(isOn: $showHowOnLaunch) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Tutorial beim App-Start")
+                            Text("Tutorial beim Start")
                                 .foregroundStyle(.white)
-                            Text("„Wie funktioniert’s?“ bei jedem Start zeigen.")
+                            Text("Kurzes How-to bei jedem App-Start.")
                                 .font(.system(size: 12, weight: .regular, design: .rounded))
                                 .foregroundStyle(TimepayTheme.textSecondary)
                         }
                     }
                     .tint(TimepayTheme.accentCyan)
+
+                    DisclosureGroup {
+                        VStack(alignment: .leading, spacing: 10) {
+                            tipRow(icon: "1.circle.fill", text: "NFC-Automation: TIMEPAY-Intent + Unlock im selben Kurzbefehl.")
+                            tipRow(icon: "2.circle.fill", text: "Unlock 1/5/10 und Sperr-Kurzbefehl für Storno eintragen.")
+                            tipRow(icon: "3.circle.fill", text: "„Unlock aus TIMEPAY“ aus = kein zweites Shortcuts-Fenster.")
+                        }
+                        .padding(.top, 8)
+                    } label: {
+                        Text("Einrichtungstipps")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                    }
+                    .tint(TimepayTheme.accentCyan)
+                    .padding(.top, 2)
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.04), value: appeared)
 
                 settingsCard {
-                    sectionLabel("So verknüpfst du alles")
-                    tipRow(icon: "1.circle.fill", text: "NFC-Automation: TIMEPAY-Intent + optional denselben Unlock im selben Kurzbefehl (schneller).")
-                    tipRow(icon: "2.circle.fill", text: "Unlock 1/5/10 und einen Sperr-Kurzbefehl für Storno eintragen.")
-                    tipRow(icon: "3.circle.fill", text: "„Unlock aus TIMEPAY“ aus = Shortcuts öffnet sich nicht nochmal nach dem Bezahlen.")
-                    tipRow(icon: "4.circle.fill", text: "Tageslimit setzt sich um Mitternacht zurück. Aufstocken nur mit Face ID.")
-                }
-
-                settingsCard {
-                    sectionLabel("Unlock-Kurzbefehle")
-                    shortcutField(
-                        title: "1 Minute",
-                        text: $unlock1,
-                        hint: "Jomo Unlock 1 Min"
-                    )
-                    Divider().overlay(Color.white.opacity(0.08))
-                    shortcutField(
-                        title: "5 Minuten",
-                        text: $unlock5,
-                        hint: "Jomo Unlock 5 Min"
-                    )
-                    Divider().overlay(Color.white.opacity(0.08))
-                    shortcutField(
-                        title: "10 Minuten",
-                        text: $unlock10,
-                        hint: "Jomo Unlock 10 Min"
-                    )
-                    Divider().overlay(Color.white.opacity(0.08))
+                    sectionLabel("Kurzbefehle")
+                    shortcutField(title: "1 Minute", text: $unlock1, hint: "Jomo Unlock 1 Min")
+                    softDivider
+                    shortcutField(title: "5 Minuten", text: $unlock5, hint: "Jomo Unlock 5 Min")
+                    softDivider
+                    shortcutField(title: "10 Minuten", text: $unlock10, hint: "Jomo Unlock 10 Min")
+                    softDivider
+                    shortcutField(title: "Sperren (Storno)", text: $lockShortcut, hint: "Jomo Lock / Blockieren")
+                    Text("Sperre läuft bei Storno und springt per x-callback zurück.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    softDivider
                     Toggle(isOn: $opensUnlockShortcut) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Unlock aus TIMEPAY starten")
+                            Text("Unlock aus TIMEPAY")
                                 .foregroundStyle(.white)
-                            Text("Aus = Unlock nur in deiner Automation (kein zweites Shortcuts-Fenster).")
+                            Text("Aus = Unlock nur in deiner Automation.")
                                 .font(.system(size: 12, weight: .regular, design: .rounded))
                                 .foregroundStyle(TimepayTheme.textSecondary)
                         }
@@ -116,26 +122,17 @@ struct SettingsView: View {
                             .padding(.vertical, 12)
                             .background(Color.white.opacity(0.08), in: Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .padding(.top, 4)
+                    .buttonStyle(GlassPrimaryButtonStyle())
+                    .padding(.top, 2)
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.08), value: appeared)
 
                 settingsCard {
-                    sectionLabel("Sperren (Storno)")
-                    shortcutField(
-                        title: "Sperr-Kurzbefehl",
-                        text: $lockShortcut,
-                        hint: "Jomo Lock / Blockieren"
-                    )
-                    Text("Läuft bei Storno — blockiert die Apps wieder. x-callback springt danach zurück.")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                }
-
-                settingsCard {
-                    sectionLabel("Gehalt (Minuten)")
+                    sectionLabel("Minuten")
                     Toggle(isOn: $salaryEnabled) {
-                        Text("Automatisch gutschreiben")
+                        Text("Gehalt automatisch gutschreiben")
                             .foregroundStyle(.white)
                     }
                     .tint(TimepayTheme.accentCyan)
@@ -152,14 +149,21 @@ struct SettingsView: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        Text("Wie ein Konto: täglich, wöchentlich oder monatlich Minuten.")
-                            .font(.system(size: 12, weight: .regular, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
                     }
+                    softDivider
+                    modernStepper(
+                        title: "Tageslimit",
+                        value: "\(dailyLimit) Min",
+                        onMinus: { dailyLimit = max(10, dailyLimit - 10) },
+                        onPlus: { dailyLimit = min(600, dailyLimit + 10) }
+                    )
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.12), value: appeared)
 
                 settingsCard {
-                    sectionLabel("Aufstocken-Sperre")
+                    sectionLabel("Aufstocken")
                     let locked = PaymentService.shared.isTopUpLocked(in: modelContext)
                     let s = PaymentService.shared.settings(in: modelContext)
                     if locked {
@@ -174,16 +178,16 @@ struct SettingsView: View {
                         Button {
                             showFactoryReset = true
                         } label: {
-                            Text("App zurücksetzen (Sperre lösen)")
+                            Text("App zurücksetzen")
                                 .font(.system(size: 14, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
                                 .background(TimepayTheme.danger.opacity(0.85), in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(GlassPrimaryButtonStyle())
                     } else {
-                        Text("Optional: keine Extra-Minuten mehr — nur Gehalt.")
+                        Text("Nur Gehalt — keine Extra-Minuten mehr.")
                             .font(.system(size: 13, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
                         Button {
@@ -196,7 +200,7 @@ struct SettingsView: View {
                                 .padding(.vertical, 12)
                                 .background(Color.white.opacity(0.1), in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(GlassPrimaryButtonStyle())
 
                         if s.topUpDisabled,
                            s.topUpLockedUntil > 0,
@@ -206,7 +210,7 @@ struct SettingsView: View {
                                     flash("Aufstocken wieder aktiv")
                                 }
                             } label: {
-                                Text("Aufstocken wieder aktivieren")
+                                Text("Wieder aktivieren")
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                                     .foregroundStyle(TimepayTheme.accentCyan)
                             }
@@ -214,60 +218,52 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.16), value: appeared)
 
                 settingsCard {
-                    sectionLabel("Limits")
-                    modernStepper(
-                        title: "Tageslimit",
-                        value: "\(dailyLimit) Min",
-                        onMinus: { dailyLimit = max(10, dailyLimit - 10) },
-                        onPlus: { dailyLimit = min(600, dailyLimit + 10) }
-                    )
-                    Text("In 10‑Minuten-Schritten.")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                }
-
-                settingsCard {
-                    sectionLabel("Sicherheit & Tasten")
+                    sectionLabel("Sicherheit")
                     modernStepper(
                         title: "Doppel-Scan-Schutz",
                         value: "\(debounce) s",
                         onMinus: { debounce = max(1, debounce - 1) },
                         onPlus: { debounce = min(30, debounce + 1) }
                     )
-                    Text("Debounce = kurze Sperre gegen Doppelabbuchung beim gleichen Scan.")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                    Divider().overlay(Color.white.opacity(0.08))
+                    softDivider
                     modernStepper(
-                        title: "Lauter/Leiser-Fenster",
+                        title: "Volume-Fenster",
                         value: String(format: "%.1fs", volumeWindow),
                         onMinus: { volumeWindow = max(0.5, (volumeWindow * 10 - 1).rounded() / 10) },
                         onPlus: { volumeWindow = min(1.4, (volumeWindow * 10 + 1).rounded() / 10) }
                     )
-                    Text("Zeit zwischen den zwei Volume-Klicks. Höher = entspannter (nicht so schnell).")
-                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                    Divider().overlay(Color.white.opacity(0.08))
+                    softDivider
                     Toggle(isOn: $soundEnabled) {
-                        Text("Zahlungs- / Ablehn-Sound")
+                        Text("Sounds")
                             .foregroundStyle(.white)
                     }
                     .tint(TimepayTheme.accentCyan)
                 }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.2), value: appeared)
 
                 if toastVisible {
                     Text(toast)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.success)
                         .frame(maxWidth: .infinity)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
-            .padding(.horizontal, 22)
+            .padding(.horizontal, 20)
             .padding(.bottom, 88)
         }
-        .onAppear(perform: load)
+        .onAppear {
+            load()
+            appeared = false
+            withAnimation(TimepayMotion.soft) { appeared = true }
+        }
         .onChange(of: soundEnabled) { _, _ in autosave() }
         .onChange(of: dailyLimit) { _, _ in autosave() }
         .onChange(of: debounce) { _, _ in autosave() }
@@ -369,35 +365,22 @@ struct SettingsView: View {
         }
     }
 
+    private var softDivider: some View {
+        Divider().overlay(Color.white.opacity(0.08))
+    }
+
     private func settingsCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            content()
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.14), Color.white.opacity(0.03), TimepayTheme.accentBlue.opacity(0.08)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.1)
+        GlassCard(padding: 16, corner: 24) {
+            VStack(alignment: .leading, spacing: 12) {
+                content()
             }
-            .shadow(color: .black.opacity(0.28), radius: 18, y: 10)
         }
     }
 
     private func sectionLabel(_ title: String) -> some View {
         Text(title.uppercased())
             .font(.system(size: 11, weight: .bold, design: .rounded))
-            .tracking(1.2)
+            .tracking(1.1)
             .foregroundStyle(TimepayTheme.textSecondary)
     }
 

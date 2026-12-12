@@ -99,7 +99,7 @@ struct VolumeConfirmPayView: View {
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
                             .contentTransition(.numericText())
-                            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: minutes)
+                            .animation(TimepayMotion.snappy, value: minutes)
 
                         instructionPill(icon: "speaker.plus.fill", text: "Zweimal Lauter → bezahlen")
                         instructionPill(icon: "speaker.minus.fill", text: "Zweimal Leiser → abbrechen")
@@ -190,7 +190,7 @@ struct VolumeConfirmPayView: View {
                     PaymentHaptics.warning()
                     forceClose()
                 } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                    withAnimation(TimepayMotion.settle) {
                         dragOffset = 0
                     }
                 }
@@ -412,14 +412,14 @@ struct VolumeConfirmPayView: View {
     @MainActor
     private func playSuccessSequence() async {
         PaymentHaptics.medium()
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
+        withAnimation(TimepayMotion.soft) {
             phase = .success
             successBurst = true
             ringExpand = 1.15
             ringOpacity = 0.9
         }
         try? await Task.sleep(nanoseconds: 120_000_000)
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.62)) {
+        withAnimation(TimepayMotion.snappy) {
             checkScale = 1.0
             checkOpacity = 1
             sparkle = true

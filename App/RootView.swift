@@ -271,7 +271,7 @@ struct TopUpPayView: View {
                     .foregroundStyle(.white)
                     .contentTransition(.numericText())
                     .scaleEffect(amount > 0 ? 1.02 : 1)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.8), value: amount)
+                    .animation(TimepayMotion.snappy, value: amount)
 
                 Text("Minuten")
                     .font(.system(size: 16, weight: .medium, design: .rounded))

@@ -6,60 +6,23 @@ struct AmountHoldSwitcher: View {
     var enabled: Bool = true
 
     private let steps = [1, 5, 10]
+    @Namespace private var selectionNS
     @State private var holding = false
-    @State private var glow = false
     @State private var lastStepIndex: Int = 0
 
     var body: some View {
-        ZStack {
-            Capsule()
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    TimepayTheme.accentCyan.opacity(holding ? 0.35 : 0.12),
-                                    TimepayTheme.accentBlue.opacity(holding ? 0.28 : 0.08)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                }
-                .overlay {
-                    Capsule()
-                        .strokeBorder(
-                            holding
-                                ? TimepayTheme.accentCyan.opacity(0.85)
-                                : Color.white.opacity(0.22),
-                            lineWidth: holding ? 1.6 : 1
-                        )
-                }
-                .shadow(color: TimepayTheme.accentCyan.opacity(holding || glow ? 0.55 : 0.15), radius: holding ? 16 : 8)
-
-            VStack(spacing: 2) {
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white.opacity(holding ? 0.9 : 0.35))
-                Text("\(minutes)")
-                    .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
-                    .scaleEffect(holding ? 1.12 : 1.0)
-                Text("Min")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.7))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white.opacity(holding ? 0.9 : 0.35))
+        VStack(spacing: 2) {
+            ForEach(Array(steps.reversed().enumerated()), id: \.element) { _, step in
+                stepRow(step)
             }
         }
-        .frame(width: 64, height: 88)
-        .scaleEffect(holding ? 1.06 : 1.0)
-        .opacity(enabled ? 1 : 0.35)
-        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: holding)
-        .animation(.spring(response: 0.28, dampingFraction: 0.72), value: minutes)
+        .padding(5)
+        .frame(width: 72)
+        .modifier(HoldSwitcherChrome(holding: holding))
+        .scaleEffect(holding ? 1.04 : 1.0)
+        .opacity(enabled ? 1 : 0.4)
+        .animation(TimepayMotion.snappy, value: holding)
+        .animation(TimepayMotion.settle, value: minutes)
         .highPriorityGesture(holdSwipeGesture, including: enabled ? .all : .none)
         .accessibilityLabel("Betrag \(minutes) Minuten")
         .accessibilityHint("Gedrückt halten und nach oben oder unten wischen")
@@ -67,6 +30,28 @@ struct AmountHoldSwitcher: View {
             lastStepIndex = nearestIndex(minutes)
             minutes = steps[lastStepIndex]
         }
+        .sensoryFeedback(.selection, trigger: minutes)
+    }
+
+    private func stepRow(_ step: Int) -> some View {
+        let selected = minutes == step
+        return Text("\(step)")
+            .font(.system(size: selected ? 20 : 15, weight: selected ? .bold : .semibold, design: .rounded).monospacedDigit())
+            .foregroundStyle(.white.opacity(selected ? 1 : (holding ? 0.55 : 0.35)))
+            .frame(maxWidth: .infinity)
+            .frame(height: selected || holding ? 34 : 28)
+            .background {
+                if selected {
+                    Capsule(style: .continuous)
+                        .fill(Color.white.opacity(holding ? 0.22 : 0.14))
+                        .overlay {
+                            Capsule(style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                        }
+                        .matchedGeometryEffect(id: "amountSelection", in: selectionNS)
+                }
+            }
+            .contentTransition(.numericText())
     }
 
     private var holdSwipeGesture: some Gesture {
@@ -75,23 +60,24 @@ struct AmountHoldSwitcher: View {
                 guard enabled else { return }
                 if !holding {
                     holding = true
-                    glow = true
                     PaymentHaptics.holdStart()
                     lastStepIndex = nearestIndex(minutes)
                 }
                 let delta = -value.translation.height
-                let stepsMoved = Int((delta / 28.0).rounded(.towardZero))
+                let stepsMoved = Int((delta / 26.0).rounded(.towardZero))
                 let newIndex = min(steps.count - 1, max(0, lastStepIndex + stepsMoved))
                 let newMinutes = steps[newIndex]
                 if newMinutes != minutes {
-                    minutes = newMinutes
+                    withAnimation(TimepayMotion.snappy) {
+                        minutes = newMinutes
+                    }
                     PaymentHaptics.stepChange()
-                    glow.toggle()
                 }
             }
             .onEnded { _ in
-                holding = false
-                glow = false
+                withAnimation(TimepayMotion.settle) {
+                    holding = false
+                }
                 lastStepIndex = nearestIndex(minutes)
                 if enabled { PaymentHaptics.soft() }
             }
@@ -100,5 +86,44 @@ struct AmountHoldSwitcher: View {
     private func nearestIndex(_ value: Int) -> Int {
         if let exact = steps.firstIndex(of: value) { return exact }
         return steps.enumerated().min(by: { abs($0.element - value) < abs($1.element - value) })?.offset ?? 0
+    }
+}
+
+private struct HoldSwitcherChrome: ViewModifier {
+    var holding: Bool
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .glassEffect(
+                    .regular.tint(TimepayTheme.accentCyan.opacity(holding ? 0.32 : 0.16)).interactive(),
+                    in: .rect(cornerRadius: 22)
+                )
+                .shadow(color: Color.black.opacity(0.25), radius: holding ? 16 : 10, y: 8)
+        } else {
+            content
+                .background {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(holding ? 0.16 : 0.1),
+                                            TimepayTheme.accentBlue.opacity(holding ? 0.14 : 0.06)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                .strokeBorder(Color.white.opacity(holding ? 0.38 : 0.18), lineWidth: 1)
+                        }
+                        .shadow(color: Color.black.opacity(0.28), radius: holding ? 18 : 12, y: 8)
+                }
+        }
     }
 }

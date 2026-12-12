@@ -73,6 +73,20 @@ struct DashboardView: View {
                 ActiveSessionBanner()
                     .animation(TimepayMotion.settle, value: ActiveSessionStore.shared.session?.endDate)
 
+                if let redeemable = ((try? modelContext.fetch(FetchDescriptor<PreBooking>())) ?? [])
+                    .first(where: { $0.status == .redeemable }) {
+                    GlassCard(padding: 14, corner: 18) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("PRE-BOOKING einlösbar")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(TimepayTheme.accentCyan)
+                            Text("\(redeemable.minutesBooked) Min · unter Konto einlösen")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                    }
+                }
+
                 GlassCard(padding: 14, corner: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {

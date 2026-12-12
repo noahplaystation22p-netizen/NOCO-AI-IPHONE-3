@@ -24,7 +24,8 @@ enum SharedModelContainer {
             LimitChangeLog.self,
             FreezeSchedule.self,
             CoolingRule.self,
-            PendingCoolingPayment.self
+            PendingCoolingPayment.self,
+            PreBooking.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         return try ModelContainer(for: schema, configurations: [configuration])

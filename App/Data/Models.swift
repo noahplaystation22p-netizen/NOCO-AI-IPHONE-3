@@ -206,6 +206,10 @@ final class AppSettings {
     var globalGuardStartedAt: Double = 0
     var globalGuardDurationSeconds: Int = 0
 
+    /// Seasonal winter atmosphere (owned via shop card `winter`; toggle independent of selected skin).
+    var winterThemeOwned: Bool = false
+    var winterThemeEnabled: Bool = false
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,

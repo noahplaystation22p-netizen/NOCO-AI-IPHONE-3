@@ -64,6 +64,7 @@ struct RootView: View {
             _ = PaymentService.shared.todaySpent(in: modelContext)
             PaymentService.shared.syncSharedBalance(in: modelContext)
             PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
+            PreBookingService.refreshStatuses(in: modelContext)
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
@@ -185,13 +186,14 @@ struct RootView: View {
         let host = url.host?.lowercased() ?? ""
         let path = url.path.lowercased()
 
-        if host == "session" || host == "wallet" || host == "open" || host == "freeze"
-            || path.contains("session") || path.contains("wallet") || path.contains("freeze") {
+        if host == "session" || host == "wallet" || host == "open" || host == "freeze" || host == "prebook"
+            || path.contains("session") || path.contains("wallet") || path.contains("freeze") || path.contains("prebook") {
             flow.dismissVolumeConfirm()
             flow.dismiss()
-            tab = .home
+            tab = host == "prebook" || path.contains("prebook") ? .account : .home
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
+            PreBookingService.refreshStatuses(in: modelContext)
             PaymentHaptics.soft()
             return
         }
@@ -267,13 +269,19 @@ private struct LiquidGlassTabChrome: ViewModifier {
 }
 
 private struct TimepayScreen<Content: View>: View {
+    @Environment(\.modelContext) private var modelContext
     @ViewBuilder var content: Content
+
+    private var winterOn: Bool {
+        WinterThemeStore.isAtmosphereOn(in: modelContext)
+    }
 
     var body: some View {
         ZStack {
-            LiquidGlassBackground()
+            LiquidGlassBackground(winterEnabled: winterOn)
             content
         }
+        .environment(\.winterAtmosphere, winterOn)
     }
 }
 

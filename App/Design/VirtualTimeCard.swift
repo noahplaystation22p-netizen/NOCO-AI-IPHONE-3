@@ -23,6 +23,7 @@ struct VirtualTimeCard: View {
 
     private var degrees: Double { baseDegrees + dragDegrees }
     private var skin: CardSkin { CardCatalog.skin(id: skinId) }
+    @Environment(\.winterAtmosphere) private var winterAtmosphere
 
     private var last4: String {
         let digits = cardNumber.filter(\.isNumber)
@@ -65,6 +66,19 @@ struct VirtualTimeCard: View {
             .rotation3DEffect(.degrees(enablesMotion ? -motion.pitch * 1.15 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
             .shadow(color: skin.accent.opacity(0.28), radius: 22, y: 12)
             .shadow(color: Color.black.opacity(0.3), radius: 16, y: 10)
+            .winterFrost(enabled: winterAtmosphere, corner: 22)
+            .overlay(alignment: .top) {
+                if winterAtmosphere {
+                    // Soft snow cap on the card edge
+                    Capsule()
+                        .fill(Color.white.opacity(0.22))
+                        .frame(height: 5)
+                        .blur(radius: 1.5)
+                        .padding(.horizontal, 28)
+                        .offset(y: 6)
+                        .allowsHitTesting(false)
+                }
+            }
             .modifier(CardInteractionModifier(enabled: allowsFlip || onTap != nil, gesture: cardGesture(cardWidth: width)))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }

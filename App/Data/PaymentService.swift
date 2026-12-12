@@ -139,6 +139,11 @@ final class PaymentService {
             wallet.updatedAt = .now
             wallet.addOwnedCard(id)
             wallet.selectedCardId = id
+            if id == "winter" {
+                let s = settings(in: context)
+                s.winterThemeOwned = true
+                s.winterThemeEnabled = true
+            }
             try? context.save()
             syncSharedBalance(wallet.balanceMinutes)
             return PaymentResult(
@@ -151,8 +156,13 @@ final class PaymentService {
         } else {
             wallet.addOwnedCard(id)
             wallet.selectedCardId = id
+            if id == "winter" {
+                let s = settings(in: context)
+                s.winterThemeOwned = true
+                s.winterThemeEnabled = true
+            }
             try? context.save()
-            return PaymentResult(success: true, message: "Standard aktiv", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: 0)
+            return PaymentResult(success: true, message: "\(skin.name) aktiv", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: 0)
         }
     }
 

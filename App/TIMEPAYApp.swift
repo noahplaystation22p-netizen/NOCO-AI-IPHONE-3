@@ -21,6 +21,7 @@ struct TIMEPAYApp: App {
                         Task { await FreezeLiveActivityController.shared.endIfExpired() }
                     }
                 }
+                // PreBooking status refresh happens in RootView.onAppear / Konto hub.
         }
         .modelContainer(SharedModelContainer.shared)
     }

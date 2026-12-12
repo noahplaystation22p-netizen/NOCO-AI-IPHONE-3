@@ -27,7 +27,6 @@ struct SettingsView: View {
     @State private var showLimitEditor = false
     @State private var showLockEditor = false
     @State private var showDonate = false
-    @AppStorage("timepay.settings.shortcutsExpanded") private var shortcutsExpanded = false
     @State private var helpText = ""
     @State private var helpVisible = false
     @State private var showSalaryEditor = false
@@ -38,23 +37,27 @@ struct SettingsView: View {
     @State private var showCooling = false
     @State private var showCooldown = false
     @State private var showGlobalGuard = false
+    @State private var showPreBooking = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Konto")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Gedrückt halten = kurze Erklärung")
+                    Text("Bereiche antippen zum Auf-/Zuklappen · lang drücken = Hilfe")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
 
-                // Global change protection — top of security-relevant settings
-                settingsCard {
-                    sectionLabel("Sicherheit")
+                CollapsibleSettingsSection(
+                    title: "SICHERHEIT & SCHUTZ",
+                    subtitle: "Globaler Änderungsschutz",
+                    storageKey: "timepay.konto.sec",
+                    defaultExpanded: true
+                ) {
                     helpable("Schützt Gehalt, Limit, Zeitpläne, Cooling und Cooldown vor impulsiven Änderungen.") {
                         Button { showGlobalGuard = true } label: {
                             settingsNavRow(
@@ -70,63 +73,12 @@ struct SettingsView: View {
                     }
                 }
 
-                // Fokus: manual freeze + schedules
-                settingsCard {
-                    sectionLabel("Fokus")
-                    helpable("Konto einfrieren: für Minuten, Stunden oder Tage keine Zahlung und kein Unlock. Nicht abbrechbar.") {
-                        Button { showFreezeGate = true } label: {
-                            settingsNavRow(
-                                icon: "snowflake",
-                                title: "Konto einfrieren",
-                                subtitle: PaymentService.shared.isAccountFrozen(in: modelContext)
-                                    ? "Aktiv — Countdown läuft"
-                                    : "Pay & Unlock bewusst sperren"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(PaymentService.shared.isAccountFrozen(in: modelContext))
-                    }
-                    softDivider
-                    helpable("Zeitplan: wiederkehrende Sperrzeiten (z. B. Schule, Lernen). Keine Auszahlung in diesen Fenstern.") {
-                        Button { showSchedule = true } label: {
-                            settingsNavRow(
-                                icon: "calendar.badge.clock",
-                                title: "Zeitplan",
-                                subtitle: FreezeScheduleEngine.activeSchedule(in: modelContext).map { "Jetzt: \($0.title)" }
-                                    ?? "Automatische Sperrzeiten"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    softDivider
-                    helpable("Cooling Period: Bedenkzeit vor der Auszahlung mit Betragsreservierung.") {
-                        Button { showCooling = true } label: {
-                            settingsNavRow(
-                                icon: "hourglass",
-                                title: "Cooling Period",
-                                subtitle: "Wartezeit vor dem Bezahlen"
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    softDivider
-                    helpable("Payment Cooldown: Pause zwischen zwei erfolgreichen Auszahlungen.") {
-                        Button { showCooldown = true } label: {
-                            settingsNavRow(
-                                icon: "timer",
-                                title: "Payment Cooldown",
-                                subtitle: PaymentService.lockLabel(
-                                    PaymentService.shared.settings(in: modelContext).paymentCooldownSeconds
-                                )
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-
-                // 1) Wallet / daily use
-                settingsCard {
-                    sectionLabel("Wallet")
+                CollapsibleSettingsSection(
+                    title: "MEIN WALLET",
+                    subtitle: "Pay-Standard, Sparkonto, Spenden",
+                    storageKey: "timepay.konto.wallet",
+                    defaultExpanded: true
+                ) {
                     helpable("Pay-Standard: Betrag, mit dem der Pay-Tab startet (1, 5 oder 10 Min).") {
                         modernStepper(
                             title: "Pay-Standard",
@@ -134,6 +86,17 @@ struct SettingsView: View {
                             onMinus: { defaultPay = [1, 5, 10].filter { $0 < defaultPay }.last ?? 1 },
                             onPlus: { defaultPay = [1, 5, 10].filter { $0 > defaultPay }.first ?? 10 }
                         )
+                    }
+                    softDivider
+                    helpable("PRE-BOOKING: Zeit im Voraus buchen und Minuten sparen.") {
+                        Button { showPreBooking = true } label: {
+                            settingsNavRow(
+                                icon: "calendar.badge.plus",
+                                title: "TIMEPAY PRE-BOOKING",
+                                subtitle: "Vorausplanen · \(PreBookingPricing.discountPercent) % Rabatt"
+                            )
+                        }
+                        .buttonStyle(.plain)
                     }
                     softDivider
                     helpable("Sparkonto: Minuten bewusst zurücklegen. Auszahlen nur mit Face ID.") {
@@ -185,24 +148,96 @@ struct SettingsView: View {
                             .tint(TimepayTheme.accentCyan)
                         }
                     }
+                    if PaymentService.shared.settings(in: modelContext).winterThemeOwned
+                        || PaymentService.shared.fetchWalletOwnsWinter(in: modelContext) {
+                        softDivider
+                        Toggle(isOn: Binding(
+                            get: { PaymentService.shared.settings(in: modelContext).winterThemeEnabled },
+                            set: { WinterThemeStore.setEnabled($0, in: modelContext) }
+                        )) {
+                            Text("Winter Theme")
+                                .foregroundStyle(.white)
+                        }
+                        .tint(TimepayTheme.accentCyan)
+                    }
                 }
 
-                // 2) Minuten
-                settingsCard {
-                    sectionLabel("Minuten")
+                CollapsibleSettingsSection(
+                    title: "EINNAHMEN & LIMIT",
+                    subtitle: "Gehalt und Tageslimit",
+                    storageKey: "timepay.konto.income"
+                ) {
                     helpable("Gehalt: Automatische Gutschrift. Änderungsschutz wie beim Tageslimit.") {
                         salaryBlock
                     }
                     softDivider
-                    helpable("Tageslimit: Max. Minuten, die du pro Kalendertag ausgeben darfst. Änderungsschutz verhindert spontane Erhöhungen.") {
+                    helpable("Tageslimit: Max. Minuten, die du pro Kalendertag ausgeben darfst.") {
                         dailyLimitBlock
                     }
                 }
 
-                // 3) Zahlungstechnik
-                settingsCard {
-                    sectionLabel("Zahlung")
-                    helpable("Doppel-Scan-Schutz: Kurze Sperre nach einer Zahlung gegen versehentliche Doppelabbuchung.") {
+                CollapsibleSettingsSection(
+                    title: "AUSZAHLUNGSSPERREN",
+                    subtitle: "Freeze, Zeitplan, Cooling, Cooldown",
+                    storageKey: "timepay.konto.payout"
+                ) {
+                    helpable("Konto einfrieren: nicht abbrechbar.") {
+                        Button { showFreezeGate = true } label: {
+                            settingsNavRow(
+                                icon: "snowflake",
+                                title: "Konto einfrieren",
+                                subtitle: PaymentService.shared.isAccountFrozen(in: modelContext)
+                                    ? "Aktiv — Countdown läuft"
+                                    : "Pay & Unlock bewusst sperren"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(PaymentService.shared.isAccountFrozen(in: modelContext))
+                    }
+                    softDivider
+                    helpable("Zeitplan: wiederkehrende Sperrzeiten.") {
+                        Button { showSchedule = true } label: {
+                            settingsNavRow(
+                                icon: "calendar.badge.clock",
+                                title: "Zeitplan",
+                                subtitle: FreezeScheduleEngine.activeSchedule(in: modelContext).map { "Jetzt: \($0.title)" }
+                                    ?? "Automatische Sperrzeiten"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    softDivider
+                    helpable("Cooling Period: Bedenkzeit vor der Auszahlung.") {
+                        Button { showCooling = true } label: {
+                            settingsNavRow(
+                                icon: "hourglass",
+                                title: "Cooling Period",
+                                subtitle: "Wartezeit vor dem Bezahlen"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    softDivider
+                    helpable("Payment Cooldown: Pause nach erfolgreicher Zahlung.") {
+                        Button { showCooldown = true } label: {
+                            settingsNavRow(
+                                icon: "timer",
+                                title: "Payment Cooldown",
+                                subtitle: PaymentService.lockLabel(
+                                    PaymentService.shared.settings(in: modelContext).paymentCooldownSeconds
+                                )
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                CollapsibleSettingsSection(
+                    title: "ZAHLUNGSTECHNIK",
+                    subtitle: "Debounce, Volume, Sounds",
+                    storageKey: "timepay.konto.paytech"
+                ) {
+                    helpable("Doppel-Scan-Schutz.") {
                         modernStepper(
                             title: "Doppel-Scan-Schutz",
                             value: "\(debounce) s",
@@ -211,7 +246,7 @@ struct SettingsView: View {
                         )
                     }
                     softDivider
-                    helpable("Volume-Fenster: Max. Zeit zwischen den zwei Lauter-/Leiser-Klicks beim Bezahlen.") {
+                    helpable("Volume-Fenster.") {
                         modernStepper(
                             title: "Volume-Fenster",
                             value: String(format: "%.1fs", volumeWindow),
@@ -220,67 +255,50 @@ struct SettingsView: View {
                         )
                     }
                     softDivider
-                    helpable("Sounds: Erfolgs-, Ablehn- und Spenden-Töne.") {
+                    helpable("Sounds.") {
                         Toggle(isOn: $soundEnabled) {
-                            Text("Sounds")
-                                .foregroundStyle(.white)
+                            Text("Sounds").foregroundStyle(.white)
                         }
                         .tint(TimepayTheme.accentCyan)
                     }
                 }
 
-                // 4) Kurzbefehle — collapsed by default, at the bottom of daily use
-                settingsCard {
-                    helpable("Jomo-/Shortcuts-Namen für Unlock und Storno. Meist nur einmal einrichten.") {
-                        Button {
-                            withAnimation(TimepayMotion.snappy) { shortcutsExpanded.toggle() }
-                        } label: {
-                            HStack {
-                                sectionLabel("Kurzbefehle")
-                                Spacer()
-                                Image(systemName: shortcutsExpanded ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundStyle(TimepayTheme.textSecondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
+                CollapsibleSettingsSection(
+                    title: "KURZBEFEHLE",
+                    subtitle: "Nur für die Ersteinrichtung",
+                    storageKey: "timepay.settings.shortcutsExpanded",
+                    defaultExpanded: false
+                ) {
+                    shortcutField(title: "1 Minute", text: $unlock1, hint: "Jomo Unlock 1 Min")
+                    softDivider
+                    shortcutField(title: "5 Minuten", text: $unlock5, hint: "Jomo Unlock 5 Min")
+                    softDivider
+                    shortcutField(title: "10 Minuten", text: $unlock10, hint: "Jomo Unlock 10 Min")
+                    softDivider
+                    shortcutField(title: "Sperren (Storno)", text: $lockShortcut, hint: "Jomo Lock / Blockieren")
+                    softDivider
+                    Toggle(isOn: $opensUnlockShortcut) {
+                        Text("Unlock aus TIMEPAY").foregroundStyle(.white)
                     }
-
-                    if shortcutsExpanded {
-                        shortcutField(title: "1 Minute", text: $unlock1, hint: "Jomo Unlock 1 Min")
-                        softDivider
-                        shortcutField(title: "5 Minuten", text: $unlock5, hint: "Jomo Unlock 5 Min")
-                        softDivider
-                        shortcutField(title: "10 Minuten", text: $unlock10, hint: "Jomo Unlock 10 Min")
-                        softDivider
-                        shortcutField(title: "Sperren (Storno)", text: $lockShortcut, hint: "Jomo Lock / Blockieren")
-                        softDivider
-                        Toggle(isOn: $opensUnlockShortcut) {
-                            Text("Unlock aus TIMEPAY")
-                                .foregroundStyle(.white)
-                        }
-                        .tint(TimepayTheme.accentCyan)
-                        Button {
-                            PaymentService.shared.openShortcutsApp()
-                        } label: {
-                            Text("Kurzbefehle öffnen")
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.08), in: Capsule())
-                        }
-                        .buttonStyle(GlassPrimaryButtonStyle())
-                    } else {
-                        Text("Eingeklappt — nur für die Ersteinrichtung nötig.")
-                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
+                    .tint(TimepayTheme.accentCyan)
+                    Button {
+                        PaymentService.shared.openShortcutsApp()
+                    } label: {
+                        Text("Kurzbefehle öffnen")
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.white.opacity(0.08), in: Capsule())
                     }
+                    .buttonStyle(GlassPrimaryButtonStyle())
                 }
 
-                // 5) Über TIMEPAY — very bottom
-                settingsCard {
-                    sectionLabel("Über TIMEPAY")
+                CollapsibleSettingsSection(
+                    title: "ÜBER TIMEPAY",
+                    subtitle: "Stories & Tutorial",
+                    storageKey: "timepay.konto.about"
+                ) {
                     storyRow(
                         icon: "sparkles",
                         title: "Warum gibt es TIMEPAY?",
@@ -471,6 +489,10 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showGlobalGuard) {
             GlobalGuardSettingsView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showPreBooking) {
+            PreBookingHubView()
                 .presentationDetents([.large])
         }
     }

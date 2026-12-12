@@ -52,6 +52,7 @@ enum TimepayMotion {
 
 struct LiquidGlassBackground: View {
     @State private var drift = false
+    var winterEnabled: Bool = false
 
     var body: some View {
         ZStack {
@@ -101,6 +102,10 @@ struct LiquidGlassBackground: View {
                 endPoint: .bottomTrailing
             )
             .blendMode(.screen)
+
+            if winterEnabled {
+                WinterSnowOverlay(intensity: 26)
+            }
         }
         .ignoresSafeArea()
         .onAppear {
@@ -111,9 +116,21 @@ struct LiquidGlassBackground: View {
     }
 }
 
+private struct WinterAtmosphereKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var winterAtmosphere: Bool {
+        get { self[WinterAtmosphereKey.self] }
+        set { self[WinterAtmosphereKey.self] = newValue }
+    }
+}
+
 struct GlassCard<Content: View>: View {
     var padding: CGFloat = 18
     var corner: CGFloat = 28
+    @Environment(\.winterAtmosphere) private var winter
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -121,6 +138,7 @@ struct GlassCard<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(LiquidGlassPanel(corner: corner))
+            .winterFrost(enabled: winter, corner: corner)
     }
 }
 

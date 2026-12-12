@@ -126,11 +126,28 @@ struct CardShopSheet: View {
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
                     .multilineTextAlignment(.center)
+                if skin.id == "winter" {
+                    Text("Einmalig 5 Min · Theme danach gratis umschalten")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan.opacity(0.9))
+                }
                 if isTopTier, !owned {
                     Text("\(skin.priceMinutes) Min · höchster Preis im Shop")
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                         .foregroundStyle(TimepayTheme.accentCyan.opacity(0.9))
                 }
+            }
+
+            if skin.id == "winter", owned {
+                Toggle(isOn: Binding(
+                    get: { PaymentService.shared.settings(in: modelContext).winterThemeEnabled },
+                    set: { WinterThemeStore.setEnabled($0, in: modelContext) }
+                )) {
+                    Text("Winter Theme aktivieren")
+                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                .tint(TimepayTheme.accentCyan)
             }
 
             Button {

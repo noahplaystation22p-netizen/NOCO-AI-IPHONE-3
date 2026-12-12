@@ -64,6 +64,33 @@ enum TimepayNotifier {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: guardEndId, content: content, trigger: trigger))
     }
 
+    static func schedulePreBookingAvailable(at date: Date, minutes: Int, bookingId: UUID) {
+        requestPermissionIfNeeded()
+        let id = "timepay.prebook.\(bookingId.uuidString)"
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+        let interval = date.timeIntervalSinceNow
+        guard interval > 5 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Vorbestellte Zeit verfügbar"
+        content.body = "Deine vorbestellte Zeit (\(minutes) Min) ist jetzt verfügbar."
+        content.sound = .default
+        content.userInfo = ["timepay": "prebook", "id": bookingId.uuidString]
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    static func notifyPreBookingExpired(minutes: Int) {
+        requestPermissionIfNeeded()
+        let content = UNMutableNotificationContent()
+        content.title = "PRE-BOOKING verfallen"
+        content.body = "\(minutes) Min wurden nicht eingelöst — keine Erstattung."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: "timepay.prebook.expired.\(UUID().uuidString)", content: content, trigger: trigger)
+        )
+    }
+
     /// Immediate local notice when salary was just credited.
     static func notifySalaryReceived(amount: Int, frequencyTitle: String) {
         requestPermissionIfNeeded()

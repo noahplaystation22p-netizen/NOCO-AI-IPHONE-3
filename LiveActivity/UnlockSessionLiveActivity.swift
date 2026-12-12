@@ -10,28 +10,35 @@ struct UnlockSessionLiveActivity: Widget {
             HStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(Color.green.opacity(0.2))
+                        .fill((isFinished(context) ? Color.orange : Color.green).opacity(0.2))
                         .frame(width: 40, height: 40)
-                    Image(systemName: "checkmark")
+                    Image(systemName: isFinished(context) ? "checkmark.circle.fill" : "checkmark")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.green)
+                        .foregroundStyle(isFinished(context) ? Color.orange : Color.green)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("TIMEPAY")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary)
-                    Text(context.state.label)
+                    Text(isFinished(context) ? "Zeit beendet" : context.state.label)
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                 }
 
                 Spacer()
 
-                Text(timerInterval: Date()...context.state.endDate, countsDown: true)
-                    .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.trailing)
-                    .frame(minWidth: 64)
+                if isFinished(context) {
+                    Text("0:00")
+                        .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.55))
+                        .frame(minWidth: 64, alignment: .trailing)
+                } else {
+                    Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                        .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.trailing)
+                        .frame(minWidth: 64)
+                }
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
@@ -47,20 +54,25 @@ struct UnlockSessionLiveActivity: Widget {
                         .foregroundStyle(.cyan)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: Date()...context.state.endDate, countsDown: true)
-                        .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
-                        .frame(width: 70)
-                        .multilineTextAlignment(.trailing)
+                    if isFinished(context) {
+                        Text("Ende")
+                            .font(.system(size: 16, weight: .bold, design: .rounded))
+                    } else {
+                        Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                            .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                            .frame(width: 70)
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.label)
+                    Text(isFinished(context) ? "Zeit beendet" : context.state.label)
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     Link(destination: openURL) {
                         HStack {
                             Image(systemName: "arrow.uturn.backward.circle.fill")
-                            Text("In TIMEPAY öffnen · Stornieren")
+                            Text(isFinished(context) ? "In TIMEPAY öffnen" : "In TIMEPAY öffnen · Stornieren")
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                         }
                         .foregroundStyle(.white)
@@ -70,17 +82,27 @@ struct UnlockSessionLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                Image(systemName: isFinished(context) ? "checkmark.circle.fill" : "checkmark.circle.fill")
+                    .foregroundStyle(isFinished(context) ? .orange : .green)
             } compactTrailing: {
-                Text(timerInterval: Date()...context.state.endDate, countsDown: true)
-                    .monospacedDigit()
-                    .frame(width: 48)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                if isFinished(context) {
+                    Text("Ende")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(.orange)
+                } else {
+                    Text(timerInterval: Date()...context.state.endDate, countsDown: true)
+                        .monospacedDigit()
+                        .frame(width: 48)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                }
             } minimal: {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(isFinished(context) ? .orange : .green)
             }
         }
+    }
+
+    private func isFinished(_ context: ActivityViewContext<UnlockSessionAttributes>) -> Bool {
+        context.isStale || context.state.endDate <= Date() || context.state.label == "Zeit beendet"
     }
 }

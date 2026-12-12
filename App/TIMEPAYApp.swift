@@ -1,15 +1,25 @@
 import SwiftUI
 import SwiftData
+import UserNotifications
 
 @main
 struct TIMEPAYApp: App {
+    @Environment(\.scenePhase) private var scenePhase
+
     init() {
+        UnlockLiveActivityController.registerBackgroundTask()
+        UNUserNotificationCenter.current().delegate = TimepayNotificationDelegate.shared
         UnlockSessionNotifier.requestPermissionIfNeeded()
     }
 
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active {
+                        ActiveSessionStore.shared.cleanupExpiredSessions()
+                    }
+                }
         }
         .modelContainer(SharedModelContainer.shared)
     }

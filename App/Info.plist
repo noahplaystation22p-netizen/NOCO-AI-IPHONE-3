@@ -21,5 +21,21 @@
 	<true/>
 	<key>NSMotionUsageDescription</key>
 	<string>TIMEPAY nutzt die Bewegungssensoren für die Karten-Neigung.</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.timepay.app.endSession</string>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>tiktok</string>
+		<string>snssdk1233</string>
+		<string>instagram</string>
+		<string>youtube</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
 </dict>
 </plist>

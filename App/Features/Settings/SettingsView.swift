@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var unlock10 = ""
     @State private var lockShortcut = ""
     @State private var opensUnlockShortcut = true
+    @State private var postPayDestination: PostPayDestination = .home
     @State private var showHowOnLaunch = true
     @State private var salaryEnabled = false
     @State private var salaryAmount = 60
@@ -160,6 +161,21 @@ struct SettingsView: View {
                     }
                     .tint(TimepayTheme.accentCyan)
 
+                    softDivider
+                    Text("Nach dem Bezahlen")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Picker("Ziel", selection: $postPayDestination) {
+                        ForEach(PostPayDestination.allCases) { dest in
+                            Text(dest.title).tag(dest)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .tint(TimepayTheme.accentCyan)
+                    Text(postPayDestination.subtitle)
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+
                     Button {
                         PaymentService.shared.openShortcutsApp()
                     } label: {
@@ -255,6 +271,7 @@ struct SettingsView: View {
         .onChange(of: unlock10) { _, _ in autosave() }
         .onChange(of: lockShortcut) { _, _ in autosave() }
         .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
+        .onChange(of: postPayDestination) { _, _ in autosave() }
         .onChange(of: showHowOnLaunch) { _, _ in autosave() }
         .onChange(of: salaryEnabled) { _, _ in
             autosave()
@@ -543,6 +560,7 @@ struct SettingsView: View {
         unlock10 = s.unlockShortcut10Min
         lockShortcut = s.lockShortcutName
         opensUnlockShortcut = s.opensUnlockShortcut
+        postPayDestination = PostPayDestination(rawValue: s.postPayDestination) ?? .home
         showHowOnLaunch = s.showHowStoryOnLaunch
         salaryEnabled = s.salaryEnabled
         salaryAmount = max(5, s.salaryAmountMinutes)
@@ -561,6 +579,7 @@ struct SettingsView: View {
         s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
         s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
         s.opensUnlockShortcut = opensUnlockShortcut
+        s.postPayDestination = postPayDestination.rawValue
         s.showHowStoryOnLaunch = showHowOnLaunch
         s.salaryEnabled = salaryEnabled
         s.salaryAmountMinutes = salaryAmount

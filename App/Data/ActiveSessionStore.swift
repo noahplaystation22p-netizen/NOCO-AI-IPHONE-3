@@ -66,6 +66,18 @@ final class ActiveSessionStore: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
+    /// Call on launch / foreground to clear stuck 0:00 Live Activities.
+    func cleanupExpiredSessions() {
+        let endT = UserDefaults.standard.double(forKey: endKey)
+        if endT > 0, Date(timeIntervalSince1970: endT) <= Date() {
+            clearLocal()
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        Task {
+            await UnlockLiveActivityController.shared.endIfExpired(showFinished: true)
+        }
+    }
+
     enum StornoOutcome: Equatable {
         case credited(Int)
         case tooLittleRemaining

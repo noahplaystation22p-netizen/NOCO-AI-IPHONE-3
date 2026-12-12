@@ -196,10 +196,14 @@ struct VolumeConfirmPayView: View {
                         Spacer()
                     }
 
-                    AmountHoldSwitcher(minutes: $minutes, enabled: canInteractAmount)
+                    if phase == .awaitVolume {
+                        AmountHoldSwitcher(minutes: $minutes, enabled: true)
+                            .transition(.scale.combined(with: .opacity))
+                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, 36)
+                .animation(TimepayMotion.snappy, value: phase)
             }
             .offset(y: dragOffset)
         }
@@ -567,7 +571,8 @@ struct VolumeConfirmPayView: View {
             guard !Task.isCancelled else { return }
             volume.stop()
             onFinished()
-            AppHomeExit.leaveToHomeScreen()
+            let dest = PaymentService.shared.settings(in: modelContext).postPayDestination
+            AppHomeExit.leaveAfterPay(destination: dest)
         }
     }
 }

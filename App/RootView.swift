@@ -50,6 +50,7 @@ struct RootView: View {
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
             TimepayNotifier.requestPermissionIfNeeded()
+            ActiveSessionStore.shared.cleanupExpiredSessions()
             let paid = SalaryService.applyIfNeeded(in: modelContext)
             if paid > 0 {
                 withAnimation { salaryToast = "Gehalt +\(paid) Min" }
@@ -175,6 +176,12 @@ struct RootView: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
                 AppHomeExit.leaveToHomeScreen()
             }
+            return
+        }
+
+        if host == "session-end" || path.contains("session-end") {
+            Task { await UnlockLiveActivityController.shared.endIfExpired(showFinished: true) }
+            tab = .home
             return
         }
 

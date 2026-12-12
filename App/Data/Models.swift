@@ -150,6 +150,8 @@ final class AppSettings {
     var lockShortcutName: String = ""
     /// If false, TIMEPAY only debits; put Unlock in the same Shortcuts-Automation (faster, no second Shortcuts hop).
     var opensUnlockShortcut: Bool = true
+    /// After pay: `home` | `tiktok` | `instagram` | `youtube`
+    var postPayDestination: String = "home"
     /// Show „Wie funktioniert TIMEPAY?“ each time the app launches.
     var showHowStoryOnLaunch: Bool = true
     var debounceSeconds: Int
@@ -189,6 +191,7 @@ final class AppSettings {
         unlockShortcut10Min: String = "",
         lockShortcutName: String = "",
         opensUnlockShortcut: Bool = true,
+        postPayDestination: String = "home",
         showHowStoryOnLaunch: Bool = true,
         debounceSeconds: Int = 3,
         dailySpentMinutes: Int = 0,
@@ -212,6 +215,7 @@ final class AppSettings {
         self.unlockShortcut10Min = unlockShortcut10Min
         self.lockShortcutName = lockShortcutName
         self.opensUnlockShortcut = opensUnlockShortcut
+        self.postPayDestination = postPayDestination
         self.showHowStoryOnLaunch = showHowStoryOnLaunch
         self.debounceSeconds = debounceSeconds
         self.dailySpentMinutes = dailySpentMinutes

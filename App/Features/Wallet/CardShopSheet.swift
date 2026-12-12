@@ -4,7 +4,6 @@ import SwiftData
 struct CardShopSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
-    @State private var page = 0
     @State private var message = ""
     @State private var busy = false
 
@@ -19,18 +18,19 @@ struct CardShopSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 0) {
             Capsule()
                 .fill(Color.white.opacity(0.28))
                 .frame(width: 40, height: 5)
                 .padding(.top, 10)
+                .padding(.bottom, 12)
 
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Karten-Shop")
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("\(balance) Min Guthaben")
+                    Text("\(balance) Min Guthaben · vertikal scrollen")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                         .contentTransition(.numericText())
@@ -48,55 +48,69 @@ struct CardShopSheet: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 22)
+            .padding(.bottom, 8)
 
-            TabView(selection: $page) {
-                ForEach(Array(CardCatalog.all.enumerated()), id: \.element.id) { index, skin in
-                    shopPage(skin)
-                        .tag(index)
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 22) {
+                    ForEach(CardCatalog.all) { skin in
+                        shopCard(skin)
+                            .id(skin.id)
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .padding(.bottom, 28)
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .safeAreaInset(edge: .bottom) {
+                if !message.isEmpty {
+                    Text(message)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: .infinity)
+                        .background(TimepayTheme.backgroundTop.opacity(0.92))
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .always))
-            .frame(height: 360)
-
-            if !message.isEmpty {
-                Text(message)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(TimepayTheme.accentCyan)
-            }
-
-            Spacer(minLength: 0)
         }
         .background(TimepayTheme.backgroundTop.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear {
-            if let id = wallet?.selectedCardId,
-               let idx = CardCatalog.all.firstIndex(where: { $0.id == id }) {
-                page = idx
-            }
-        }
     }
 
-    private func shopPage(_ skin: CardSkin) -> some View {
+    private func shopCard(_ skin: CardSkin) -> some View {
         let owned = wallet?.ownsCard(skin.id) ?? (skin.id == "classic")
         let selected = wallet?.selectedCardId == skin.id
+        let featured = skin.featured
 
-        return VStack(spacing: 16) {
+        return VStack(spacing: 14) {
+            if featured {
+                Text("SIGNATURE")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .tracking(2)
+                    .foregroundStyle(skin.accent)
+            }
+
             VirtualTimeCard(
                 balance: balance,
                 cardNumber: PaymentService.shared.cardNumber(in: modelContext),
                 skinId: skin.id,
                 allowsFlip: false,
+                enablesMotion: false,
                 onTap: nil
             )
-            .padding(.horizontal, 28)
+            .scaleEffect(featured ? 1.04 : 1)
+            .shadow(color: featured ? skin.accent.opacity(0.45) : .clear, radius: featured ? 28 : 0, y: 8)
+            .allowsHitTesting(false)
 
             VStack(spacing: 4) {
                 Text(skin.name)
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
+                    .font(.system(size: featured ? 26 : 22, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                 Text(skin.tagline)
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
+                    .multilineTextAlignment(.center)
             }
 
             Button {
@@ -104,17 +118,37 @@ struct CardShopSheet: View {
             } label: {
                 Text(buttonTitle(owned: owned, selected: selected, price: skin.priceMinutes))
                     .font(.system(size: 16, weight: .bold, design: .rounded))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(featured && !owned ? .white : .black)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(
-                        (owned || balance >= skin.priceMinutes) ? TimepayTheme.accentCyan : Color.white.opacity(0.25),
-                        in: Capsule()
-                    )
+                    .background {
+                        if featured && !owned {
+                            Capsule().fill(TimepayTheme.accentGradient)
+                        } else {
+                            Capsule().fill(
+                                (owned || balance >= skin.priceMinutes)
+                                    ? TimepayTheme.accentCyan
+                                    : Color.white.opacity(0.25)
+                            )
+                        }
+                    }
             }
             .buttonStyle(GlassPrimaryButtonStyle())
             .disabled(busy || (!owned && balance < skin.priceMinutes))
-            .padding(.horizontal, 28)
+        }
+        .padding(16)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Color.white.opacity(featured ? 0.08 : 0.04))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(
+                            featured
+                                ? AnyShapeStyle(TimepayTheme.accentGradient)
+                                : AnyShapeStyle(Color.white.opacity(0.1)),
+                            lineWidth: featured ? 1.4 : 1
+                        )
+                }
         }
     }
 

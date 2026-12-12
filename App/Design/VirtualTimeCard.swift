@@ -6,6 +6,7 @@ struct VirtualTimeCard: View {
     let cardNumber: String
     var skinId: String = "classic"
     var allowsFlip: Bool = true
+    var enablesMotion: Bool = true
     var onTap: (() -> Void)? = nil
 
     /// Slightly wider than ISO ID-1 for phone layout (same height budget).
@@ -51,11 +52,11 @@ struct VirtualTimeCard: View {
                     .allowsHitTesting(isFacingCamera(degrees + 180))
             }
             .frame(width: width, height: height)
-            .rotation3DEffect(.degrees(motion.roll * 10), axis: (x: 0, y: 1, z: 0), perspective: 0.75)
-            .rotation3DEffect(.degrees(-motion.pitch * 8), axis: (x: 1, y: 0, z: 0), perspective: 0.75)
+            .rotation3DEffect(.degrees(enablesMotion ? motion.roll * 22 : 0), axis: (x: 0, y: 1, z: 0), perspective: 0.7)
+            .rotation3DEffect(.degrees(enablesMotion ? -motion.pitch * 20 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
             .shadow(color: skin.accent.opacity(0.28), radius: 22, y: 12)
             .shadow(color: Color.black.opacity(0.3), radius: 16, y: 10)
-            .gesture(cardGesture(cardWidth: width))
+            .modifier(CardInteractionModifier(enabled: allowsFlip || onTap != nil, gesture: cardGesture(cardWidth: width)))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .aspectRatio(cardAspect, contentMode: .fit)
@@ -64,7 +65,7 @@ struct VirtualTimeCard: View {
         .onAppear {
             baseDegrees = 0
             dragDegrees = 0
-            motion.start()
+            if enablesMotion { motion.start() }
             displayed = 0
             animateCount(to: balance)
         }
@@ -398,6 +399,19 @@ struct VirtualTimeCard: View {
                     displayed = start + (delta * i) / steps
                 }
             }
+        }
+    }
+}
+
+private struct CardInteractionModifier<G: Gesture>: ViewModifier {
+    var enabled: Bool
+    var gesture: G
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content.gesture(gesture)
+        } else {
+            content
         }
     }
 }

@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var showSavings = false
     @State private var showLimitEditor = false
     @State private var showLockEditor = false
+    @State private var showDonate = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -43,42 +44,45 @@ struct SettingsView: View {
                 .offset(y: appeared ? 0 : 10)
 
                 settingsCard {
-                    sectionLabel("Sparkonto")
+                    sectionLabel("Wallet")
+                    modernStepper(
+                        title: "Pay-Standard",
+                        value: "\(defaultPay) Min",
+                        onMinus: { defaultPay = [1, 5, 10].filter { $0 < defaultPay }.last ?? 1 },
+                        onPlus: { defaultPay = [1, 5, 10].filter { $0 > defaultPay }.first ?? 10 }
+                    )
+                    Text("Pay-Tab startet mit diesem Betrag.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    softDivider
                     if PaymentService.shared.isSavingsOpen(in: modelContext) {
-                        Button {
-                            showSavings = true
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Sparkonto öffnen")
-                                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(.white)
-                                    Text("\(PaymentService.shared.savingsBalance(in: modelContext)) Min gespart")
-                                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                                        .foregroundStyle(TimepayTheme.textSecondary)
-                                }
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .foregroundStyle(.white.opacity(0.35))
-                            }
+                        Button { showSavings = true } label: {
+                            settingsNavRow(
+                                icon: "lock.rectangle.stack.fill",
+                                title: "Sparkonto",
+                                subtitle: "\(PaymentService.shared.savingsBalance(in: modelContext)) Min gespart"
+                            )
                         }
                         .buttonStyle(.plain)
                     } else {
-                        Text("Geschützter Tresor für Minuten — getrennt vom Hauptkonto.")
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
-                        Button {
-                            showSavingsIntro = true
-                        } label: {
-                            Text("Sparkonto eröffnen")
-                                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 12)
-                                .background(Color.white.opacity(0.1), in: Capsule())
+                        Button { showSavingsIntro = true } label: {
+                            settingsNavRow(
+                                icon: "lock.rectangle.stack.fill",
+                                title: "Sparkonto eröffnen",
+                                subtitle: "Geschützter Tresor für Minuten"
+                            )
                         }
-                        .buttonStyle(GlassPrimaryButtonStyle())
+                        .buttonStyle(.plain)
                     }
+                    softDivider
+                    Button { showDonate = true } label: {
+                        settingsNavRow(
+                            icon: "heart.fill",
+                            title: "Spenden",
+                            subtitle: "Bildschirmzeit bewusst verschenken"
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 12)
@@ -285,6 +289,20 @@ struct SettingsView: View {
             SavingsAccountView()
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $showDonate) {
+            NavigationStack {
+                DonateView()
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("Fertig") { showDonate = false }
+                                .foregroundStyle(TimepayTheme.accentCyan)
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+            .preferredColorScheme(.dark)
+        }
+        .onChange(of: defaultPay) { _, _ in autosave() }
         .sheet(isPresented: $showLimitEditor) {
             DailyLimitEditSheet(current: dailyLimit) { newValue in
                 showLimitEditor = false
@@ -364,6 +382,29 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         }
+    }
+
+    private func settingsNavRow(icon: String, title: String, subtitle: String) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(TimepayTheme.accentCyan)
+                .frame(width: 34, height: 34)
+                .background(Color.white.opacity(0.08), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(.white.opacity(0.35))
+        }
+        .contentShape(Rectangle())
     }
 
     private func storyRow(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
@@ -513,7 +554,7 @@ struct SettingsView: View {
     private func save() {
         let s = PaymentService.shared.settings(in: modelContext)
         // dailyLimit only via protected updateDailyLimit
-        s.defaultPayMinutes = defaultPay
+        s.defaultPayMinutes = [1, 5, 10].contains(defaultPay) ? defaultPay : 1
         s.soundEnabled = soundEnabled
         s.unlockShortcutName = PaymentService.resolveShortcutName(from: unlock1)
         s.unlockShortcut5Min = PaymentService.resolveShortcutName(from: unlock5)

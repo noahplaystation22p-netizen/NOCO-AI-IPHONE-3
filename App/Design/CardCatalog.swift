@@ -8,6 +8,7 @@ struct CardSkin: Identifiable, Equatable {
     let gradient: [Color]
     let accent: Color
     let metallic: Bool
+    var featured: Bool = false
 }
 
 enum CardCatalog {
@@ -141,6 +142,21 @@ enum CardCatalog {
             ],
             accent: TimepayTheme.accentCyan,
             metallic: true
+        ),
+        CardSkin(
+            id: "chronos",
+            name: "Chronos",
+            tagline: "Die Karte, die Zeit sichtbar macht — Signature Edition",
+            priceMinutes: 550,
+            gradient: [
+                Color(red: 0.02, green: 0.04, blue: 0.10),
+                Color(red: 0.08, green: 0.42, blue: 0.72),
+                Color(red: 0.55, green: 0.88, blue: 1.0),
+                Color(red: 0.04, green: 0.12, blue: 0.28)
+            ],
+            accent: Color(red: 0.55, green: 0.95, blue: 1.0),
+            metallic: true,
+            featured: true
         )
     ]
 

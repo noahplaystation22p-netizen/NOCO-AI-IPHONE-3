@@ -14,11 +14,14 @@ struct WhyTimepayStoryView: View {
     @State private var cardTilt = false
     @State private var floatY: CGFloat = 0
 
+    /// Years of continuous clock-time spent on phone across an 80-year life.
+    /// (hours/day × 80 years) ÷ 24 h/day — not ×365 (that would count days as years).
     private var lifetimeYears: Double {
-        hoursPerDay * 365.0 * 80.0 / 24.0
+        hoursPerDay * 80.0 / 24.0
     }
 
-    private var lifetimeDays: Int {
+    /// Hours per calendar year at this daily habit.
+    private var hoursPerYear: Int {
         Int((hoursPerDay * 365.0).rounded())
     }
 
@@ -171,7 +174,7 @@ struct WhyTimepayStoryView: View {
                         .tint(TimepayTheme.accentCyan)
                         .padding(.horizontal, 20)
 
-                    Text("≈ \(lifetimeDays) Tage / Jahr nur Handy")
+                    Text("≈ \(hoursPerYear) Std / Jahr nur Handy")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.accentCyan)
                         .contentTransition(.numericText())
@@ -299,7 +302,7 @@ struct WhyTimepayStoryView: View {
                                     comparePick = h
                                     hoursPerDay = Double(h)
                                 }
-                                animateYears(to: Double(h) * 365.0 * 80.0 / 24.0)
+                                animateYears(to: Double(h) * 80.0 / 24.0)
                             }
                         }
                     }
@@ -475,7 +478,7 @@ private struct WhyCompareChip: View {
     let action: () -> Void
 
     private var yearsLabel: String {
-        String(format: "%.0f J.", Double(hours) * 365.0 * 80.0 / 24.0)
+        String(format: "%.1f J.", Double(hours) * 80.0 / 24.0)
     }
 
     var body: some View {

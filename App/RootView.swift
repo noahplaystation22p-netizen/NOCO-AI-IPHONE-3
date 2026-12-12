@@ -4,9 +4,8 @@ import SwiftData
 private enum AppTab: Hashable {
     case home
     case quests
-    case donate
-    case nfc
     case account
+    case pay
 }
 
 struct RootView: View {
@@ -84,6 +83,13 @@ struct RootView: View {
             Text(shortcutErrorMessage ?? "Kurzbefehl nicht gefunden. Name unter Konto prüfen.")
         }
         .onOpenURL(perform: handleURL)
+        .onChange(of: tab) { old, new in
+            guard new == .pay else { return }
+            PaymentHaptics.medium()
+            let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
+            tab = old == .pay ? .home : old
+            PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
+        }
     }
 
     private func maybePresentHowStory() {
@@ -104,14 +110,15 @@ struct RootView: View {
             Tab("Quests", systemImage: "checklist", value: .quests) {
                 TimepayScreen { QuestsHomeView() }
             }
-            Tab("Spenden", systemImage: "heart.fill", value: .donate) {
-                TimepayScreen { DonateView() }
-            }
-            Tab("NFC", systemImage: "wave.3.right", value: .nfc) {
-                TimepayScreen { NFCSetupView() }
-            }
             Tab("Konto", systemImage: "person.fill", value: .account) {
                 TimepayScreen { SettingsView() }
+            }
+            // Trailing, separated like PayPal — opens pay flow via onChange.
+            Tab("Pay", systemImage: "wave.3.right", value: .pay, role: .search) {
+                TimepayScreen {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
         .modifier(LiquidGlassTabChrome())
@@ -125,15 +132,12 @@ struct RootView: View {
             TimepayScreen { QuestsHomeView() }
                 .tabItem { Label("Quests", systemImage: "checklist") }
                 .tag(AppTab.quests)
-            TimepayScreen { DonateView() }
-                .tabItem { Label("Spenden", systemImage: "heart.fill") }
-                .tag(AppTab.donate)
-            TimepayScreen { NFCSetupView() }
-                .tabItem { Label("NFC", systemImage: "wave.3.right") }
-                .tag(AppTab.nfc)
             TimepayScreen { SettingsView() }
                 .tabItem { Label("Konto", systemImage: "person.fill") }
                 .tag(AppTab.account)
+            TimepayScreen { Color.clear }
+                .tabItem { Label("Pay", systemImage: "wave.3.right") }
+                .tag(AppTab.pay)
         }
         .modifier(LiquidGlassTabChrome())
     }

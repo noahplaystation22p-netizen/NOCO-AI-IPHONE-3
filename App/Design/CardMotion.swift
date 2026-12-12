@@ -10,12 +10,14 @@ final class CardMotion: ObservableObject {
 
     func start() {
         guard manager.isDeviceMotionAvailable else { return }
-        manager.deviceMotionUpdateInterval = 1 / 30
+        manager.deviceMotionUpdateInterval = 1.0 / 60.0
         manager.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
             guard let self, let attitude = data?.attitude else { return }
-            // Soft follow
-            self.pitch = attitude.pitch.clamped(to: -0.6...0.6)
-            self.roll = attitude.roll.clamped(to: -0.6...0.6)
+            // Direct follow — stronger pitch (fore/aft) and roll (side).
+            let targetPitch = attitude.pitch.clamped(to: -1.0...1.0)
+            let targetRoll = attitude.roll.clamped(to: -1.0...1.0)
+            self.pitch = self.pitch * 0.35 + targetPitch * 0.65
+            self.roll = self.roll * 0.35 + targetRoll * 0.65
         }
     }
 

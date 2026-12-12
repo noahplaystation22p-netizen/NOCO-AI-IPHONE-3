@@ -10,9 +10,13 @@ final class PaymentSoundPlayer {
 
     func playSuccess() {
         playResource("payment_success") {
-            AudioServicesPlaySystemSound(1110)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                AudioServicesPlaySystemSound(1111)
+            // Soft rising chime — more “paid” than a blunt system ping.
+            AudioServicesPlaySystemSound(1109)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                AudioServicesPlaySystemSound(1113)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                AudioServicesPlaySystemSound(1114)
             }
         }
     }

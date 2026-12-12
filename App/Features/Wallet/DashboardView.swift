@@ -121,7 +121,7 @@ struct DashboardView: View {
                                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                                         .foregroundStyle(TimepayTheme.textSecondary)
                                     Spacer()
-                                    Text("Alle")
+                                    Text("Kontoauszug")
                                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                                         .foregroundStyle(TimepayTheme.accentCyan)
                                     Image(systemName: "chevron.right")
@@ -132,16 +132,19 @@ struct DashboardView: View {
                                     HStack {
                                         Text(previewTitle(tx))
                                             .foregroundStyle(TimepayTheme.textPrimary)
-                                        Spacer()
+                                            .lineLimit(1)
+                                        Spacer(minLength: 8)
                                         Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
                                             .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
                                     }
                                     .font(.system(size: 15, weight: .medium, design: .rounded))
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .buttonStyle(.plain)
+                    .contentShape(Rectangle())
                 }
             }
             .padding(.horizontal, 18)

@@ -255,39 +255,13 @@ struct WhyTimepayStoryView: View {
                     }
                     .padding(.horizontal, 4)
 
-                    // 8 decades of an 80-year life; cyan = screen years stacked from age 0.
                     HStack(spacing: 6) {
                         ForEach(0..<8, id: \.self) { decade in
-                            let decadeStart = Double(decade * 10)
-                            let screen = Double(lifeFill) * lifetimeYears
-                            let overlap = max(0, min(screen, decadeStart + 10) - decadeStart)
-                            let filled = CGFloat(overlap / 10.0)
-                            VStack(spacing: 6) {
-                                ZStack(alignment: .bottom) {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(Color.white.opacity(0.08))
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(
-                                            LinearGradient(
-                                                colors: [TimepayTheme.accentCyan, TimepayTheme.accentBlue],
-                                                startPoint: .bottom,
-                                                endPoint: .top
-                                            )
-                                        )
-                                        .frame(height: 140 * filled)
-                                }
-                                .frame(height: 140)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                                }
-                                .rotation3DEffect(.degrees(filled > 0.05 ? -6 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
-
-                                Text("\(decade * 10)")
-                                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                                    .foregroundStyle(TimepayTheme.textSecondary)
-                            }
-                            .frame(maxWidth: .infinity)
+                            WhyDecadeBar(
+                                decade: decade,
+                                fillProgress: lifeFill,
+                                screenYears: lifetimeYears
+                            )
                         }
                     }
 
@@ -319,42 +293,14 @@ struct WhyTimepayStoryView: View {
 
                     HStack(spacing: 10) {
                         ForEach([1, 2, 3, 4], id: \.self) { h in
-                            Button {
+                            WhyCompareChip(hours: h, selected: comparePick == h) {
                                 PaymentHaptics.medium()
                                 withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
                                     comparePick = h
                                     hoursPerDay = Double(h)
                                 }
                                 animateYears(to: Double(h) * 365.0 * 80.0 / 24.0)
-                            } label: {
-                                VStack(spacing: 6) {
-                                    Text("\(h)h")
-                                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                                    Text(String(format: "%.0f J.", Double(h) * 365.0 * 80.0 / 24.0))
-                                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                                        .opacity(0.8)
-                                }
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(.ultraThinMaterial)
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .fill(comparePick == h ? TimepayTheme.accentGradient.opacity(0.55) : Color.white.opacity(0.04))
-                                        }
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .strokeBorder(
-                                                    comparePick == h ? TimepayTheme.accentCyan.opacity(0.8) : Color.white.opacity(0.12),
-                                                    lineWidth: comparePick == h ? 1.4 : 1
-                                                )
-                                        }
-                                }
-                                .scaleEffect(comparePick == h ? 1.05 : 1)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.horizontal, 8)
@@ -478,5 +424,91 @@ struct WhyTimepayStoryView: View {
                 }
             }
         }
+    }
+}
+
+private struct WhyDecadeBar: View {
+    let decade: Int
+    let fillProgress: CGFloat
+    let screenYears: Double
+
+    private var filled: CGFloat {
+        let decadeStart = Double(decade * 10)
+        let screen = Double(fillProgress) * screenYears
+        let overlap = max(0, min(screen, decadeStart + 10) - decadeStart)
+        return CGFloat(overlap / 10.0)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(0.08))
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [TimepayTheme.accentCyan, TimepayTheme.accentBlue],
+                            startPoint: .bottom,
+                            endPoint: .top
+                        )
+                    )
+                    .frame(height: 140 * filled)
+            }
+            .frame(height: 140)
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+            }
+            .rotation3DEffect(.degrees(filled > 0.05 ? -6 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
+
+            Text("\(decade * 10)")
+                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct WhyCompareChip: View {
+    let hours: Int
+    let selected: Bool
+    let action: () -> Void
+
+    private var yearsLabel: String {
+        String(format: "%.0f J.", Double(hours) * 365.0 * 80.0 / 24.0)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Text("\(hours)h")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                Text(yearsLabel)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
+                    .opacity(0.8)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 14)
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(selected ? TimepayTheme.accentGradient.opacity(0.55) : Color.white.opacity(0.04))
+                    }
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(TimepayTheme.accentCyan.opacity(0.8), lineWidth: 1.4)
+                        } else {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                        }
+                    }
+            }
+            .scaleEffect(selected ? 1.05 : 1)
+        }
+        .buttonStyle(.plain)
     }
 }

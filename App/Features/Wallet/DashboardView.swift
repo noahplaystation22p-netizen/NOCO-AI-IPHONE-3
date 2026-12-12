@@ -6,6 +6,7 @@ struct DashboardView: View {
     @EnvironmentObject private var flow: PaymentFlowModel
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
     @State private var showLedger = false
+    @State private var showWhyStory = false
 
     private var balance: Int {
         PaymentService.shared.balance(in: modelContext)
@@ -35,6 +36,20 @@ struct DashboardView: View {
                         .font(.system(size: 28, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                     Spacer()
+                    Button {
+                        PaymentHaptics.light()
+                        showWhyStory = true
+                    } label: {
+                        Image(systemName: "questionmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                            .frame(width: 36, height: 36)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Warum TIMEPAY?")
+
                     Image(systemName: "faceid")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(TimepayTheme.accentCyan)
@@ -120,6 +135,9 @@ struct DashboardView: View {
         }
         .fullScreenCover(isPresented: $showLedger) {
             LedgerListView()
+        }
+        .fullScreenCover(isPresented: $showWhyStory) {
+            WhyTimepayStoryView()
         }
     }
 

@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var volumeWindow = 0.9
     @State private var toast = ""
     @State private var toastVisible = false
+    @State private var showWhyStory = false
+    @State private var showHowStory = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -26,6 +28,25 @@ struct SettingsView: View {
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
+
+                settingsCard {
+                    sectionLabel("Über TIMEPAY")
+                    storyRow(
+                        icon: "sparkles",
+                        title: "Warum gibt es TIMEPAY?",
+                        subtitle: "Lebenszeit sichtbar machen"
+                    ) {
+                        showWhyStory = true
+                    }
+                    Divider().overlay(Color.white.opacity(0.08))
+                    storyRow(
+                        icon: "wave.3.right",
+                        title: "Wie funktioniert TIMEPAY?",
+                        subtitle: "NFC → Pay → Unlock"
+                    ) {
+                        showHowStory = true
+                    }
+                }
 
                 settingsCard {
                     sectionLabel("So verknüpfst du alles")
@@ -129,6 +150,41 @@ struct SettingsView: View {
         .onChange(of: unlock1) { _, _ in autosave() }
         .onChange(of: unlock5) { _, _ in autosave() }
         .onChange(of: unlock10) { _, _ in autosave() }
+        .fullScreenCover(isPresented: $showWhyStory) {
+            WhyTimepayStoryView()
+        }
+        .fullScreenCover(isPresented: $showHowStory) {
+            HowTimepayWorksStoryView()
+        }
+    }
+
+    private func storyRow(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button {
+            PaymentHaptics.light()
+            action()
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .frame(width: 36, height: 36)
+                    .background(Color.white.opacity(0.08), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.35))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func shortcutField(title: String, text: Binding<String>, hint: String) -> some View {

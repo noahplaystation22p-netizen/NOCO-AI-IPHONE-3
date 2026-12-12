@@ -7,6 +7,7 @@ struct DashboardView: View {
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
     @State private var showLedger = false
     @State private var showWhyStory = false
+    @State private var showCardShop = false
     @State private var appeared = false
 
     private var balance: Int {
@@ -59,7 +60,12 @@ struct DashboardView: View {
                         .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
                 }
 
-                VirtualTimeCard(balance: balance, cardNumber: cardNumber)
+                VirtualTimeCard(
+                    balance: balance,
+                    cardNumber: cardNumber,
+                    skinId: PaymentService.shared.selectedCardId(in: modelContext),
+                    onTap: { showCardShop = true }
+                )
                     .opacity(appeared ? 1 : 0)
                     .offset(y: appeared ? 0 : 14)
                     .animation(TimepayMotion.soft.delay(0.04), value: appeared)
@@ -155,6 +161,10 @@ struct DashboardView: View {
         }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
+        }
+        .sheet(isPresented: $showCardShop) {
+            CardShopSheet()
+                .presentationDetents([.large])
         }
     }
 

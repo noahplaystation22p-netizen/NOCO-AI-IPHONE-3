@@ -19,6 +19,15 @@ enum BiometricAuth {
 
     /// Authenticates before a TIMEPAY NFC / payment action.
     static func authorizePayment() async -> Bool {
+        await authorize(reason: "TIMEPAY Zahlung mit \(biometryLabel) freigeben")
+    }
+
+    /// Protects quest rule edits / card purchases.
+    static func authorizeSensitive(reason: String) async -> Bool {
+        await authorize(reason: reason)
+    }
+
+    private static func authorize(reason: String) async -> Bool {
         let context = LAContext()
         context.localizedCancelTitle = "Abbrechen"
         var error: NSError?
@@ -33,10 +42,7 @@ enum BiometricAuth {
         }
 
         do {
-            return try await context.evaluatePolicy(
-                policy,
-                localizedReason: "TIMEPAY Zahlung mit \(biometryLabel) freigeben"
-            )
+            return try await context.evaluatePolicy(policy, localizedReason: reason)
         } catch {
             return false
         }

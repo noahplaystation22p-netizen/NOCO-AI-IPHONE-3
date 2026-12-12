@@ -45,7 +45,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.
+        INFOPLIST_KEY_NSFaceIDUsageDescription: TIMEPAY nutzt Face ID für Zahlungen, Quest-Regeln und Kartenkäufe.
         INFOPLIST_KEY_NSMotionUsageDescription: TIMEPAY nutzt die Bewegungssensoren für die Karten-Neigung.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -62,7 +62,7 @@ targets:
             CFBundleURLSchemes:
               - timepay
         NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.
-        NSFaceIDUsageDescription: TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.
+        NSFaceIDUsageDescription: TIMEPAY nutzt Face ID für Zahlungen, Quest-Regeln und Kartenkäufe.
         NSSupportsLiveActivities: true
 
   TIMEPAYLiveActivity:

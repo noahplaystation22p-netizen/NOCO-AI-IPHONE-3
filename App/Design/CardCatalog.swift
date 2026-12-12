@@ -1,0 +1,150 @@
+import SwiftUI
+
+struct CardSkin: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let tagline: String
+    let priceMinutes: Int
+    let gradient: [Color]
+    let accent: Color
+    let metallic: Bool
+}
+
+enum CardCatalog {
+    static let all: [CardSkin] = [
+        CardSkin(
+            id: "classic",
+            name: "Standard",
+            tagline: "Deine erste TIMEPAY-Karte",
+            priceMinutes: 0,
+            gradient: [
+                Color(red: 0.12, green: 0.22, blue: 0.42),
+                Color(red: 0.04, green: 0.07, blue: 0.14),
+                Color(red: 0.09, green: 0.14, blue: 0.26)
+            ],
+            accent: TimepayTheme.accentCyan,
+            metallic: false
+        ),
+        CardSkin(
+            id: "silver",
+            name: "Silber",
+            tagline: "Kühler Metallglanz",
+            priceMinutes: 30,
+            gradient: [
+                Color(red: 0.72, green: 0.74, blue: 0.78),
+                Color(red: 0.42, green: 0.45, blue: 0.50),
+                Color(red: 0.22, green: 0.24, blue: 0.28)
+            ],
+            accent: Color.white,
+            metallic: true
+        ),
+        CardSkin(
+            id: "azure",
+            name: "Azure",
+            tagline: "Tiefes Ozeanblau",
+            priceMinutes: 60,
+            gradient: [
+                Color(red: 0.10, green: 0.35, blue: 0.72),
+                Color(red: 0.05, green: 0.14, blue: 0.38),
+                Color(red: 0.02, green: 0.06, blue: 0.18)
+            ],
+            accent: TimepayTheme.accentBlueSoft,
+            metallic: false
+        ),
+        CardSkin(
+            id: "graphite",
+            name: "Graphit",
+            tagline: "Mattes Anthrazit",
+            priceMinutes: 90,
+            gradient: [
+                Color(red: 0.28, green: 0.30, blue: 0.34),
+                Color(red: 0.12, green: 0.13, blue: 0.15),
+                Color(red: 0.06, green: 0.06, blue: 0.08)
+            ],
+            accent: Color(red: 0.75, green: 0.78, blue: 0.82),
+            metallic: true
+        ),
+        CardSkin(
+            id: "sapphire",
+            name: "Saphir",
+            tagline: "Nachtblau mit Cyan",
+            priceMinutes: 120,
+            gradient: [
+                Color(red: 0.08, green: 0.18, blue: 0.55),
+                Color(red: 0.04, green: 0.08, blue: 0.28),
+                Color(red: 0.02, green: 0.20, blue: 0.40)
+            ],
+            accent: TimepayTheme.accentCyan,
+            metallic: false
+        ),
+        CardSkin(
+            id: "aurora",
+            name: "Aurora",
+            tagline: "Nordlicht-Reflex",
+            priceMinutes: 160,
+            gradient: [
+                Color(red: 0.08, green: 0.32, blue: 0.42),
+                Color(red: 0.10, green: 0.18, blue: 0.36),
+                Color(red: 0.18, green: 0.42, blue: 0.38)
+            ],
+            accent: TimepayTheme.success,
+            metallic: false
+        ),
+        CardSkin(
+            id: "obsidian",
+            name: "Obsidian",
+            tagline: "Tiefschwarz Premium",
+            priceMinutes: 200,
+            gradient: [
+                Color(red: 0.14, green: 0.14, blue: 0.16),
+                Color(red: 0.04, green: 0.04, blue: 0.05),
+                Color(red: 0.10, green: 0.12, blue: 0.18)
+            ],
+            accent: TimepayTheme.accentBlueSoft,
+            metallic: true
+        ),
+        CardSkin(
+            id: "platinum",
+            name: "Platinum",
+            tagline: "Helles Edelmetall",
+            priceMinutes: 250,
+            gradient: [
+                Color(red: 0.88, green: 0.90, blue: 0.94),
+                Color(red: 0.58, green: 0.62, blue: 0.70),
+                Color(red: 0.32, green: 0.36, blue: 0.44)
+            ],
+            accent: Color(red: 0.15, green: 0.18, blue: 0.28),
+            metallic: true
+        ),
+        CardSkin(
+            id: "imperial",
+            name: "Imperial",
+            tagline: "Königsblau & Gold",
+            priceMinutes: 320,
+            gradient: [
+                Color(red: 0.18, green: 0.14, blue: 0.42),
+                Color(red: 0.08, green: 0.06, blue: 0.22),
+                Color(red: 0.28, green: 0.20, blue: 0.10)
+            ],
+            accent: Color(red: 0.92, green: 0.78, blue: 0.35),
+            metallic: true
+        ),
+        CardSkin(
+            id: "legend",
+            name: "Legend",
+            tagline: "Ultimative TIMEPAY-Karte",
+            priceMinutes: 400,
+            gradient: [
+                Color(red: 0.05, green: 0.08, blue: 0.16),
+                Color(red: 0.12, green: 0.28, blue: 0.55),
+                Color(red: 0.05, green: 0.45, blue: 0.55)
+            ],
+            accent: TimepayTheme.accentCyan,
+            metallic: true
+        )
+    ]
+
+    static func skin(id: String) -> CardSkin {
+        all.first(where: { $0.id == id }) ?? all[0]
+    }
+}

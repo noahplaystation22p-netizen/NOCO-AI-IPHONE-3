@@ -1,26 +1,37 @@
 import SwiftUI
 
-/// Interactive TIMEPAY card: gyro tilt, drag-to-flip (follows finger, both directions).
+/// Interactive TIMEPAY card: gyro tilt, drag-to-flip, tap opens shop.
 struct VirtualTimeCard: View {
     let balance: Int
     let cardNumber: String
+    var skinId: String = "classic"
+    var allowsFlip: Bool = true
+    var onTap: (() -> Void)? = nil
 
     /// Slightly wider than ISO ID-1 for phone layout (same height budget).
     private let cardAspect: CGFloat = 1.72
 
     @StateObject private var motion = CardMotion()
     @State private var displayed = 0
-    /// Settled rotation in degrees (multiples of 180).
     @State private var baseDegrees: Double = 0
-    /// Live drag delta while finger is down.
     @State private var dragDegrees: Double = 0
     @State private var crossedMid = false
+    @State private var dragMoved = false
 
     private var degrees: Double { baseDegrees + dragDegrees }
+    private var skin: CardSkin { CardCatalog.skin(id: skinId) }
 
     private var last4: String {
         let digits = cardNumber.filter(\.isNumber)
         return String(digits.suffix(4))
+    }
+
+    private var primaryText: Color {
+        skin.metallic && skin.id == "platinum" ? Color(red: 0.12, green: 0.14, blue: 0.2) : .white
+    }
+
+    private var secondaryText: Color {
+        primaryText.opacity(0.55)
     }
 
     var body: some View {
@@ -40,42 +51,37 @@ struct VirtualTimeCard: View {
                     .allowsHitTesting(isFacingCamera(degrees + 180))
             }
             .frame(width: width, height: height)
-            .rotation3DEffect(
-                .degrees(motion.roll * 10),
-                axis: (x: 0, y: 1, z: 0),
-                perspective: 0.75
-            )
-            .rotation3DEffect(
-                .degrees(-motion.pitch * 8),
-                axis: (x: 1, y: 0, z: 0),
-                perspective: 0.75
-            )
-            .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 22, y: 12)
-            .shadow(color: Color.black.opacity(0.28), radius: 16, y: 10)
-            .gesture(flipGesture(cardWidth: width))
+            .rotation3DEffect(.degrees(motion.roll * 10), axis: (x: 0, y: 1, z: 0), perspective: 0.75)
+            .rotation3DEffect(.degrees(-motion.pitch * 8), axis: (x: 1, y: 0, z: 0), perspective: 0.75)
+            .shadow(color: skin.accent.opacity(0.28), radius: 22, y: 12)
+            .shadow(color: Color.black.opacity(0.3), radius: 16, y: 10)
+            .gesture(cardGesture(cardWidth: width))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .aspectRatio(cardAspect, contentMode: .fit)
         .frame(maxHeight: 176)
         .frame(maxWidth: .infinity)
         .onAppear {
-            // Always show front when returning to Home.
             baseDegrees = 0
             dragDegrees = 0
             motion.start()
             displayed = 0
             animateCount(to: balance)
-            PaymentHaptics.soft()
         }
         .onDisappear { motion.stop() }
         .onChange(of: balance) { _, newValue in animateCount(to: newValue) }
+        .onChange(of: skinId) { _, _ in
+            withAnimation(TimepayMotion.soft) {}
+        }
     }
 
-    private func flipGesture(cardWidth: CGFloat) -> some Gesture {
+    private func cardGesture(cardWidth: CGFloat) -> some Gesture {
         let sensitivity = 180.0 / max(120.0, Double(cardWidth) * 0.72)
-        return DragGesture(minimumDistance: 8)
+        return DragGesture(minimumDistance: 0)
             .onChanged { value in
-                // Finger right → positive degrees (same visual direction).
+                let dist = hypot(value.translation.width, value.translation.height)
+                if dist > 8 { dragMoved = true }
+                guard allowsFlip, dragMoved else { return }
                 dragDegrees = Double(value.translation.width) * sensitivity
                 let mid = abs(dragDegrees)
                 if mid >= 90, !crossedMid {
@@ -86,6 +92,19 @@ struct VirtualTimeCard: View {
                 }
             }
             .onEnded { value in
+                let wasDrag = dragMoved
+                dragMoved = false
+                if !wasDrag {
+                    if let onTap {
+                        PaymentHaptics.light()
+                        onTap()
+                    }
+                    return
+                }
+                guard allowsFlip else {
+                    dragDegrees = 0
+                    return
+                }
                 let velocity = Double(value.predictedEndTranslation.width - value.translation.width)
                 let projected = baseDegrees + Double(value.translation.width) * sensitivity + velocity * sensitivity * 0.35
                 let target = (projected / 180.0).rounded() * 180.0
@@ -99,18 +118,14 @@ struct VirtualTimeCard: View {
 
                 if willFlip {
                     PaymentHaptics.medium()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-                        PaymentHaptics.rigid()
-                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { PaymentHaptics.rigid() }
                 } else {
                     PaymentHaptics.soft()
                 }
 
-                // Keep angle from growing forever.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     baseDegrees = baseDegrees.truncatingRemainder(dividingBy: 360)
                     if baseDegrees < 0 { baseDegrees += 360 }
-                    // Normalize so front ≈ 0 or back ≈ 180.
                     if abs(baseDegrees - 360) < 0.5 { baseDegrees = 0 }
                 }
             }
@@ -123,7 +138,6 @@ struct VirtualTimeCard: View {
     }
 
     private func face<Content: View>(isFront: Bool, content: Content) -> some View {
-        // Same continuous L↔R↔L shine on both faces (shared clock).
         TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let phase = Self.pingPongSweep(at: t, period: 3.6)
@@ -134,7 +148,6 @@ struct VirtualTimeCard: View {
         }
     }
 
-    /// 0→1→0 triangle so the beam travels left→right then right→left without jumping.
     private static func pingPongSweep(at t: TimeInterval, period: Double) -> Double {
         let u = t.truncatingRemainder(dividingBy: period) / period
         return u < 0.5 ? (u * 2.0) : (2.0 - u * 2.0)
@@ -147,24 +160,24 @@ struct VirtualTimeCard: View {
                     Text("TIMEPAY")
                         .font(.system(size: 12, weight: .bold, design: .rounded))
                         .tracking(2.2)
-                        .foregroundStyle(.white.opacity(0.75))
-                    Text("VIRTUAL TIME")
+                        .foregroundStyle(primaryText.opacity(0.78))
+                    Text(skin.name.uppercased())
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .tracking(1.1)
-                        .foregroundStyle(TimepayTheme.accentCyan.opacity(0.85))
+                        .foregroundStyle(skin.accent.opacity(0.9))
                 }
                 .padding(.leading, 46)
                 Spacer()
                 Image(systemName: "wave.3.right")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .foregroundStyle(skin.accent)
             }
 
             Spacer(minLength: 4)
 
             Text(formattedCardNumber)
                 .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(primaryText.opacity(0.92))
                 .tracking(1.2)
                 .minimumScaleFactor(0.75)
                 .lineLimit(1)
@@ -174,15 +187,15 @@ struct VirtualTimeCard: View {
                     Text("GUTHABEN")
                         .font(.system(size: 9, weight: .bold, design: .rounded))
                         .tracking(1.3)
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(secondaryText)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(displayed)")
                             .font(.system(size: 32, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(primaryText)
                             .contentTransition(.numericText())
                         Text("MIN")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .foregroundStyle(TimepayTheme.accentCyan.opacity(0.9))
+                            .foregroundStyle(skin.accent.opacity(0.95))
                             .padding(.bottom, 4)
                     }
                 }
@@ -190,38 +203,55 @@ struct VirtualTimeCard: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text("VALID")
                         .font(.system(size: 8, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(secondaryText.opacity(0.8))
                     Text("∞")
                         .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(primaryText.opacity(0.75))
                     Text("••\(last4)")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(secondaryText)
                 }
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
-        .overlay(alignment: .topLeading) {
+        .overlay(alignment: .topLeading) { chip }
+    }
+
+    private var chip: some View {
+        ZStack {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [
                             Color(red: 0.92, green: 0.78, blue: 0.35),
-                            Color(red: 0.72, green: 0.55, blue: 0.18)
+                            Color(red: 0.72, green: 0.55, blue: 0.18),
+                            Color(red: 0.85, green: 0.68, blue: 0.28)
                         ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
-                .frame(width: 36, height: 26)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
+            // Contact pads
+            VStack(spacing: 2) {
+                ForEach(0..<3, id: \.self) { _ in
+                    HStack(spacing: 2) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            Rectangle()
+                                .fill(Color.black.opacity(0.18))
+                                .frame(width: 7, height: 4)
+                        }
+                    }
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 16)
+            }
         }
+        .frame(width: 36, height: 26)
+        .overlay {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.4), lineWidth: 0.8)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
     }
 
     private var backContent: some View {
@@ -229,24 +259,24 @@ struct VirtualTimeCard: View {
             Text("TIMEPAY")
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .tracking(2)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(primaryText.opacity(0.7))
 
-            Text("Konto-Details")
+            Text(skin.name)
                 .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(primaryText)
 
             VStack(alignment: .leading, spacing: 6) {
                 infoRow("Kartennummer", formattedCardNumber)
                 infoRow("Guthaben", "\(balance) Minuten")
-                infoRow("Typ", "Virtual Time Card")
+                infoRow("Typ", skin.tagline)
                 infoRow("Status", "Aktiv")
             }
 
             Spacer(minLength: 0)
 
-            Text("Wischen zum Umdrehen")
+            Text(allowsFlip ? "Wischen zum Umdrehen · Tippen für Shop" : skin.name)
                 .font(.system(size: 11, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(secondaryText)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
@@ -265,28 +295,30 @@ struct VirtualTimeCard: View {
                 .blur(radius: 12)
 
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.12, green: 0.22, blue: 0.42),
-                            Color(red: 0.04, green: 0.07, blue: 0.14),
-                            Color(red: 0.09, green: 0.14, blue: 0.26)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                .fill(LinearGradient(colors: skin.gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
+
+            if skin.metallic {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.28), .clear, Color.white.opacity(0.1)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
+                    .blendMode(.overlay)
+            }
 
             if holographic {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(
                         AngularGradient(
                             colors: [
-                                TimepayTheme.accentCyan.opacity(0.12),
+                                skin.accent.opacity(0.14),
                                 Color.clear,
-                                TimepayTheme.accentBlue.opacity(0.14),
+                                TimepayTheme.accentBlue.opacity(0.12),
                                 Color.clear,
-                                TimepayTheme.accentCyan.opacity(0.1)
+                                skin.accent.opacity(0.1)
                             ],
                             center: .center
                         )
@@ -296,17 +328,16 @@ struct VirtualTimeCard: View {
             }
 
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(.ultraThinMaterial.opacity(0.42))
+                .fill(.ultraThinMaterial.opacity(skin.metallic ? 0.22 : 0.38))
 
-            // Continuous light beam
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(
                     LinearGradient(
                         stops: [
                             .init(color: .clear, location: max(0, sweep - 0.2)),
                             .init(color: Color.white.opacity(0.08 + 0.06 * glow), location: max(0, sweep - 0.05)),
-                            .init(color: Color.white.opacity(0.34), location: sweep),
-                            .init(color: TimepayTheme.accentCyan.opacity(0.14), location: min(1, sweep + 0.07)),
+                            .init(color: Color.white.opacity(0.36), location: sweep),
+                            .init(color: skin.accent.opacity(0.16), location: min(1, sweep + 0.07)),
                             .init(color: .clear, location: min(1, sweep + 0.24))
                         ],
                         startPoint: .leading,
@@ -318,17 +349,23 @@ struct VirtualTimeCard: View {
             content()
 
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(TimepayTheme.glassStrokeGradient, lineWidth: 1.2)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.12), skin.accent.opacity(0.45)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.2
+                )
         }
     }
 
     private func infoRow(_ title: String, _ value: String) -> some View {
         HStack {
-            Text(title)
-                .foregroundStyle(.white.opacity(0.5))
+            Text(title).foregroundStyle(secondaryText)
             Spacer()
             Text(value)
-                .foregroundStyle(.white)
+                .foregroundStyle(primaryText)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)

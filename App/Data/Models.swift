@@ -25,16 +25,37 @@ final class WalletState {
     var updatedAt: Date
     /// Visual card number (spaces ok), persisted for wallet look.
     var cardNumber: String = ""
+    /// CSV of owned card skin ids (always includes classic).
+    var ownedCardIds: String = "classic"
+    /// Active card skin id from CardCatalog.
+    var selectedCardId: String = "classic"
 
     init(balanceMinutes: Int = 0, cardNumber: String = "") {
         self.balanceMinutes = balanceMinutes
         self.updatedAt = .now
         self.cardNumber = cardNumber.isEmpty ? Self.makeCardNumber() : cardNumber
+        self.ownedCardIds = "classic"
+        self.selectedCardId = "classic"
     }
 
     static func makeCardNumber() -> String {
         let parts = (0..<4).map { _ in String(format: "%04d", Int.random(in: 1000...9999)) }
         return parts.joined(separator: " ")
+    }
+
+    var ownedCardIdSet: Set<String> {
+        Set(ownedCardIds.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    }
+
+    func ownsCard(_ id: String) -> Bool {
+        ownedCardIdSet.contains(id) || id == "classic"
+    }
+
+    func addOwnedCard(_ id: String) {
+        var set = ownedCardIdSet
+        set.insert("classic")
+        set.insert(id)
+        ownedCardIds = set.sorted().joined(separator: ",")
     }
 }
 
@@ -203,5 +224,183 @@ final class AppSettings {
         case 10: return unlockShortcut10Min
         default: return unlockShortcutName
         }
+    }
+}
+
+// MARK: - Daily Quests
+
+enum GoalRewardMode: String, CaseIterable, Identifiable, Codable {
+    case perTask
+    case allRequired
+    case minimumCount
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .perTask: return "Einzelbelohnung"
+        case .allRequired: return "Alle Pflichtziele"
+        case .minimumCount: return "Mindestanzahl"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .perTask: return "Jede Aufgabe einzeln gutschreiben"
+        case .allRequired: return "Belohnung erst wenn alle Pflichtziele erledigt sind"
+        case .minimumCount: return "Belohnung ab einer festen Anzahl erledigter Ziele"
+        }
+    }
+}
+
+enum GoalCompletionKind: String, Codable {
+    case task
+    case group
+}
+
+@Model
+final class GoalGroup {
+    @Attribute(.unique) var id: UUID
+    var title: String
+    var sortOrder: Int
+    var isEnabled: Bool
+    /// `perTask` | `allRequired` | `minimumCount`
+    var rewardMode: String
+    var groupRewardMinutes: Int
+    var requiredCount: Int
+    /// Bitmask Sun=1 … Sat=64; 127 = every day.
+    var weekdayMask: Int
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        title: String,
+        sortOrder: Int = 0,
+        isEnabled: Bool = true,
+        rewardMode: GoalRewardMode = .perTask,
+        groupRewardMinutes: Int = 20,
+        requiredCount: Int = 3,
+        weekdayMask: Int = 127,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.title = title
+        self.sortOrder = sortOrder
+        self.isEnabled = isEnabled
+        self.rewardMode = rewardMode.rawValue
+        self.groupRewardMinutes = groupRewardMinutes
+        self.requiredCount = requiredCount
+        self.weekdayMask = weekdayMask
+        self.createdAt = createdAt
+    }
+
+    var rewardModeValue: GoalRewardMode {
+        GoalRewardMode(rawValue: rewardMode) ?? .perTask
+    }
+
+    func isActive(on date: Date = .now, calendar: Calendar = .current) -> Bool {
+        guard isEnabled else { return false }
+        let weekday = calendar.component(.weekday, from: date) // 1=Sun … 7=Sat
+        let bit = 1 << (weekday - 1)
+        return (weekdayMask & bit) != 0
+    }
+}
+
+@Model
+final class DailyGoal {
+    @Attribute(.unique) var id: UUID
+    var groupId: UUID
+    var title: String
+    var detail: String
+    var iconSF: String
+    var rewardMinutes: Int
+    var isOptional: Bool
+    var isEnabled: Bool
+    var sortOrder: Int
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        groupId: UUID,
+        title: String,
+        detail: String = "",
+        iconSF: String = "checkmark.circle",
+        rewardMinutes: Int = 5,
+        isOptional: Bool = false,
+        isEnabled: Bool = true,
+        sortOrder: Int = 0,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.groupId = groupId
+        self.title = title
+        self.detail = detail
+        self.iconSF = iconSF
+        self.rewardMinutes = min(60, max(1, rewardMinutes))
+        self.isOptional = isOptional
+        self.isEnabled = isEnabled
+        self.sortOrder = sortOrder
+        self.createdAt = createdAt
+    }
+}
+
+@Model
+final class GoalCompletion {
+    @Attribute(.unique) var id: UUID
+    /// Unique payout key: day|group|kind|goal
+    @Attribute(.unique) var payoutKey: String
+    var dayKey: String
+    var groupId: UUID
+    var goalId: UUID?
+    var kind: String
+    var minutesAwarded: Int
+    var ledgerTxId: UUID?
+    var createdAt: Date
+
+    init(
+        id: UUID = UUID(),
+        payoutKey: String,
+        dayKey: String,
+        groupId: UUID,
+        goalId: UUID? = nil,
+        kind: GoalCompletionKind,
+        minutesAwarded: Int,
+        ledgerTxId: UUID? = nil,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.payoutKey = payoutKey
+        self.dayKey = dayKey
+        self.groupId = groupId
+        self.goalId = goalId
+        self.kind = kind.rawValue
+        self.minutesAwarded = minutesAwarded
+        self.ledgerTxId = ledgerTxId
+        self.createdAt = createdAt
+    }
+
+    var kindValue: GoalCompletionKind {
+        GoalCompletionKind(rawValue: kind) ?? .task
+    }
+
+    static func taskKey(day: String, groupId: UUID, goalId: UUID) -> String {
+        "\(day)|\(groupId.uuidString)|task|\(goalId.uuidString)"
+    }
+
+    static func groupKey(day: String, groupId: UUID) -> String {
+        "\(day)|\(groupId.uuidString)|group|"
+    }
+}
+
+@Model
+final class RuleChangeLog {
+    @Attribute(.unique) var id: UUID
+    var summary: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), summary: String, createdAt: Date = .now) {
+        self.id = id
+        self.summary = summary
+        self.createdAt = createdAt
     }
 }

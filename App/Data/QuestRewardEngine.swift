@@ -1,0 +1,239 @@
+import Foundation
+import SwiftData
+
+struct QuestCompleteResult: Equatable {
+    var success: Bool
+    var message: String
+    var minutesAwarded: Int
+    var groupJustCompleted: Bool
+}
+
+@MainActor
+enum QuestDay {
+    static func key(for date: Date = .now, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+}
+
+/// Single source of truth for quest payouts — UI must not credit independently.
+@MainActor
+final class QuestRewardEngine {
+    static let shared = QuestRewardEngine()
+
+    func activeGroups(in context: ModelContext, on date: Date = .now) -> [GoalGroup] {
+        let all = (try? context.fetch(FetchDescriptor<GoalGroup>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+        return all.filter { $0.isActive(on: date) }
+    }
+
+    func goals(for groupId: UUID, in context: ModelContext) -> [DailyGoal] {
+        let all = (try? context.fetch(FetchDescriptor<DailyGoal>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
+        return all.filter { $0.groupId == groupId && $0.isEnabled }
+    }
+
+    func completions(dayKey: String, in context: ModelContext) -> [GoalCompletion] {
+        let all = (try? context.fetch(FetchDescriptor<GoalCompletion>())) ?? []
+        return all.filter { $0.dayKey == dayKey }
+    }
+
+    func isGoalDone(_ goalId: UUID, dayKey: String, in context: ModelContext) -> Bool {
+        completions(dayKey: dayKey, in: context).contains { $0.goalId == goalId && $0.kindValue == .task }
+    }
+
+    func isGroupPaid(_ groupId: UUID, dayKey: String, in context: ModelContext) -> Bool {
+        let key = GoalCompletion.groupKey(day: dayKey, groupId: groupId)
+        return completion(for: key, in: context) != nil
+    }
+
+    func potentialMinutes(for group: GoalGroup, goals: [DailyGoal]) -> Int {
+        switch group.rewardModeValue {
+        case .perTask:
+            return goals.filter(\.isEnabled).reduce(0) { $0 + $1.rewardMinutes }
+        case .allRequired, .minimumCount:
+            let optionals = goals.filter { $0.isOptional && $0.isEnabled }.reduce(0) { $0 + $1.rewardMinutes }
+            return group.groupRewardMinutes + optionals
+        }
+    }
+
+    /// Mark a goal done for today; awards task and/or group rewards as rules allow.
+    @discardableResult
+    func completeGoal(_ goal: DailyGoal, in context: ModelContext) -> QuestCompleteResult {
+        let day = QuestDay.key()
+        guard let group = fetchGroup(goal.groupId, in: context), group.isActive() else {
+            return QuestCompleteResult(success: false, message: "Gruppe heute nicht aktiv", minutesAwarded: 0, groupJustCompleted: false)
+        }
+        guard goal.isEnabled else {
+            return QuestCompleteResult(success: false, message: "Ziel deaktiviert", minutesAwarded: 0, groupJustCompleted: false)
+        }
+
+        let taskKey = GoalCompletion.taskKey(day: day, groupId: group.id, goalId: goal.id)
+        if completion(for: taskKey, in: context) != nil {
+            return QuestCompleteResult(success: false, message: "Heute schon erledigt", minutesAwarded: 0, groupJustCompleted: false)
+        }
+
+        var awarded = 0
+        var messages: [String] = []
+
+        // Always record task completion (even in group modes) so progress/history work.
+        let taskMinutes: Int
+        switch group.rewardModeValue {
+        case .perTask:
+            taskMinutes = goal.rewardMinutes
+        case .allRequired, .minimumCount:
+            // Optionals still pay individually; required tasks only mark progress.
+            taskMinutes = goal.isOptional ? goal.rewardMinutes : 0
+        }
+
+        if taskMinutes > 0 {
+            let credit = PaymentService.shared.credit(
+                amountMinutes: taskMinutes,
+                note: "Quest: \(goal.title)",
+                in: context
+            )
+            guard credit.success else {
+                return QuestCompleteResult(success: false, message: credit.message, minutesAwarded: 0, groupJustCompleted: false)
+            }
+            insertCompletion(
+                key: taskKey,
+                day: day,
+                groupId: group.id,
+                goalId: goal.id,
+                kind: .task,
+                minutes: taskMinutes,
+                ledgerId: credit.transactionId,
+                in: context
+            )
+            awarded += taskMinutes
+            messages.append("+\(taskMinutes) Min · \(goal.title)")
+        } else {
+            insertCompletion(
+                key: taskKey,
+                day: day,
+                groupId: group.id,
+                goalId: goal.id,
+                kind: .task,
+                minutes: 0,
+                ledgerId: nil,
+                in: context
+            )
+            messages.append("\(goal.title) erledigt")
+        }
+
+        var groupJust = false
+        if group.rewardModeValue != .perTask {
+            let groupResult = tryAwardGroup(group, day: day, in: context)
+            if groupResult.minutes > 0 {
+                awarded += groupResult.minutes
+                groupJust = true
+                messages.append("Gruppe +\(groupResult.minutes) Min")
+            }
+        }
+
+        try? context.save()
+        return QuestCompleteResult(
+            success: true,
+            message: messages.joined(separator: " · "),
+            minutesAwarded: awarded,
+            groupJustCompleted: groupJust
+        )
+    }
+
+    private func tryAwardGroup(_ group: GoalGroup, day: String, in context: ModelContext) -> (minutes: Int, message: String) {
+        let groupKey = GoalCompletion.groupKey(day: day, groupId: group.id)
+        if completion(for: groupKey, in: context) != nil {
+            return (0, "")
+        }
+
+        let goals = goals(for: group.id, in: context)
+        let doneIds = Set(completions(dayKey: day, in: context).compactMap { $0.goalId })
+        let required = goals.filter { !$0.isOptional }
+        let doneRequired = required.filter { doneIds.contains($0.id) }
+        let doneAny = goals.filter { doneIds.contains($0.id) }
+
+        let ready: Bool
+        switch group.rewardModeValue {
+        case .perTask:
+            return (0, "")
+        case .allRequired:
+            ready = !required.isEmpty && doneRequired.count == required.count
+        case .minimumCount:
+            let need = max(1, min(group.requiredCount, goals.count))
+            ready = doneAny.count >= need
+        }
+
+        guard ready else { return (0, "") }
+        let minutes = max(0, group.groupRewardMinutes)
+        guard minutes > 0 else {
+            insertCompletion(key: groupKey, day: day, groupId: group.id, goalId: nil, kind: .group, minutes: 0, ledgerId: nil, in: context)
+            return (0, "")
+        }
+
+        let credit = PaymentService.shared.credit(
+            amountMinutes: minutes,
+            note: "Quest-Gruppe: \(group.title)",
+            in: context
+        )
+        guard credit.success else { return (0, credit.message) }
+        insertCompletion(
+            key: groupKey,
+            day: day,
+            groupId: group.id,
+            goalId: nil,
+            kind: .group,
+            minutes: minutes,
+            ledgerId: credit.transactionId,
+            in: context
+        )
+        return (minutes, credit.message)
+    }
+
+    func historyDays(in context: ModelContext, limit: Int = 30) -> [(dayKey: String, tasks: Int, groups: Int, minutes: Int)] {
+        let all = (try? context.fetch(FetchDescriptor<GoalCompletion>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)]))) ?? []
+        var map: [String: (tasks: Int, groups: Int, minutes: Int)] = [:]
+        for c in all {
+            var row = map[c.dayKey] ?? (0, 0, 0)
+            if c.kindValue == .task { row.tasks += 1 } else { row.groups += 1 }
+            row.minutes += c.minutesAwarded
+            map[c.dayKey] = row
+        }
+        return map.keys.sorted(by: >).prefix(limit).map { key in
+            let row = map[key]!
+            return (key, row.tasks, row.groups, row.minutes)
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func completion(for key: String, in context: ModelContext) -> GoalCompletion? {
+        let all = (try? context.fetch(FetchDescriptor<GoalCompletion>())) ?? []
+        return all.first { $0.payoutKey == key }
+    }
+
+    private func insertCompletion(
+        key: String,
+        day: String,
+        groupId: UUID,
+        goalId: UUID?,
+        kind: GoalCompletionKind,
+        minutes: Int,
+        ledgerId: UUID?,
+        in context: ModelContext
+    ) {
+        if completion(for: key, in: context) != nil { return }
+        context.insert(GoalCompletion(
+            payoutKey: key,
+            dayKey: day,
+            groupId: groupId,
+            goalId: goalId,
+            kind: kind,
+            minutesAwarded: minutes,
+            ledgerTxId: ledgerId
+        ))
+    }
+
+    private func fetchGroup(_ id: UUID, in context: ModelContext) -> GoalGroup? {
+        let all = (try? context.fetch(FetchDescriptor<GoalGroup>())) ?? []
+        return all.first { $0.id == id }
+    }
+
+}

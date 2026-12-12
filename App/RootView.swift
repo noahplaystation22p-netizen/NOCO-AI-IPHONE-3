@@ -3,7 +3,7 @@ import SwiftData
 
 private enum AppTab: Hashable {
     case home
-    case topUp
+    case quests
     case pay
     case account
 }
@@ -104,8 +104,8 @@ struct RootView: View {
             Tab("Home", systemImage: "house.fill", value: .home) {
                 TimepayScreen { DashboardView() }
             }
-            Tab("Aufstocken", systemImage: "plus.circle.fill", value: .topUp) {
-                TimepayScreen { TopUpPayView() }
+            Tab("Quests", systemImage: "checklist", value: .quests) {
+                TimepayScreen { QuestsHomeView() }
             }
             Tab("Pay", systemImage: "wave.3.right", value: .pay) {
                 TimepayScreen {
@@ -125,9 +125,9 @@ struct RootView: View {
             TimepayScreen { DashboardView() }
                 .tabItem { Label("Home", systemImage: "house.fill") }
                 .tag(AppTab.home)
-            TimepayScreen { TopUpPayView() }
-                .tabItem { Label("Aufstocken", systemImage: "plus.circle.fill") }
-                .tag(AppTab.topUp)
+            TimepayScreen { QuestsHomeView() }
+                .tabItem { Label("Quests", systemImage: "checklist") }
+                .tag(AppTab.quests)
             TimepayScreen { Color.clear }
                 .tabItem { Label("Pay", systemImage: "wave.3.right") }
                 .tag(AppTab.pay)
@@ -207,177 +207,3 @@ private struct TimepayScreen<Content: View>: View {
     }
 }
 
-/// Only top-up — pay lives on Home (1 / 5 / 10) + Pay tab.
-struct TopUpPayView: View {
-    @Environment(\.modelContext) private var modelContext
-    @State private var digits = "0"
-    @State private var showConfirm = false
-    @State private var flashOK = false
-
-    private var amount: Int { Int(digits) ?? 0 }
-
-    private var locked: Bool {
-        PaymentService.shared.isTopUpLocked(in: modelContext)
-    }
-
-    private var unlockHint: String {
-        let s = PaymentService.shared.settings(in: modelContext)
-        if let date = s.topUpUnlockDate, date > Date() {
-            return "Wieder ab \(date.formatted(date: .abbreviated, time: .shortened))"
-        }
-        return "Unter Konto wieder aktivierbar, wenn die Frist vorbei ist."
-    }
-
-    var body: some View {
-        VStack(spacing: 18) {
-            HStack {
-                Text("Aufstocken")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Spacer()
-            }
-            .padding(.horizontal, 22)
-            .padding(.top, 12)
-
-            if locked {
-                Spacer()
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(TimepayTheme.danger)
-                    .symbolEffect(.pulse, isActive: true)
-                Text("Aufstocken gesperrt")
-                    .font(.system(size: 22, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                Text(unlockHint)
-                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 28)
-                Text("Nur Gehalt / vorhandenes Guthaben — ehrlich bleiben.")
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.accentCyan)
-                    .padding(.top, 8)
-                Spacer()
-            } else {
-                Text("Minuten nur nach Bestätigung der Aktivität + Face ID.")
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
-                    .padding(.horizontal, 22)
-
-                Spacer(minLength: 8)
-
-                Text("\(amount)")
-                    .font(.system(size: 72, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .contentTransition(.numericText())
-                    .scaleEffect(amount > 0 ? 1.02 : 1)
-                    .animation(TimepayMotion.snappy, value: amount)
-
-                Text("Minuten")
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
-
-                if flashOK {
-                    Text("Gutgeschrieben")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.success)
-                        .transition(.scale.combined(with: .opacity))
-                }
-
-                Spacer(minLength: 8)
-
-                keypad
-
-                Button {
-                    guard amount > 0 else { return }
-                    PaymentHaptics.light()
-                    showConfirm = true
-                } label: {
-                    Text("Weiter zur Bestätigung")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background {
-                            Capsule()
-                                .fill(.ultraThinMaterial)
-                                .overlay(Capsule().fill(Color.white.opacity(0.92)))
-                        }
-                }
-                .buttonStyle(GlassPrimaryButtonStyle())
-                .padding(.horizontal, 22)
-                .padding(.bottom, 88)
-                .disabled(amount == 0)
-                .opacity(amount == 0 ? 0.45 : 1)
-            }
-        }
-        .sheet(isPresented: $showConfirm) {
-            TopUpConfirmSheet(amount: amount) { success in
-                showConfirm = false
-                if success {
-                    digits = "0"
-                    withAnimation { flashOK = true }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-                        withAnimation { flashOK = false }
-                    }
-                }
-            }
-            .presentationDetents([.large])
-        }
-        .onAppear {
-            _ = PaymentService.shared.enableTopUpIfAllowed(in: modelContext)
-        }
-    }
-
-    private var keypad: some View {
-        let keys: [[String]] = [
-            ["1", "2", "3"],
-            ["4", "5", "6"],
-            ["7", "8", "9"],
-            [",", "0", "⌫"]
-        ]
-        return VStack(spacing: 10) {
-            ForEach(keys, id: \.self) { row in
-                HStack(spacing: 10) {
-                    ForEach(row, id: \.self) { key in
-                        Button {
-                            tap(key)
-                        } label: {
-                            Text(key)
-                                .font(.system(size: 26, weight: .medium, design: .rounded))
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 58)
-                                .background {
-                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                        .fill(.ultraThinMaterial)
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .fill(Color.white.opacity(0.06))
-                                        }
-                                        .overlay {
-                                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                                .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                                        }
-                                }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-        }
-        .padding(.horizontal, 22)
-    }
-
-    private func tap(_ key: String) {
-        PaymentHaptics.soft()
-        if key == "⌫" {
-            if digits.count <= 1 { digits = "0" }
-            else { digits.removeLast() }
-            return
-        }
-        if key == "," { return }
-        if digits == "0" { digits = key }
-        else if digits.count < 3 { digits += key }
-    }
-}

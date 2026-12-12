@@ -9,7 +9,7 @@ struct VolumeConfirmPayView: View {
     @Environment(\.modelContext) private var modelContext
     @StateObject private var volume = VolumeButtonMonitor()
     @State private var minutes: Int
-    @State private var phase: Phase = .awaitVolume
+    @State private var phase: Phase = .preparing
     @State private var pulse = false
     @State private var ring = false
     @State private var successBurst = false
@@ -21,6 +21,8 @@ struct VolumeConfirmPayView: View {
     @State private var cancelFlash = false
     @State private var dismissTask: Task<Void, Never>?
     @State private var dragOffset: CGFloat = 0
+    @State private var processStatus = "Zahlung wird verarbeitet …"
+    @State private var processProgress: CGFloat = 0
 
     init(minutes: Int, onFinished: @escaping () -> Void) {
         self.initialMinutes = minutes
@@ -35,6 +37,7 @@ struct VolumeConfirmPayView: View {
     }
 
     enum Phase: Equatable {
+        case preparing
         case awaitVolume
         case authenticating
         case processing
@@ -44,6 +47,10 @@ struct VolumeConfirmPayView: View {
     }
 
     private var canInteractAmount: Bool { phase == .awaitVolume }
+
+    private var balanceAfterPay: Int {
+        max(0, PaymentService.shared.balance(in: modelContext) - minutes)
+    }
 
     var body: some View {
         ZStack {
@@ -93,11 +100,26 @@ struct VolumeConfirmPayView: View {
                     .multilineTextAlignment(.center)
                     .animation(.easeOut(duration: 0.25), value: phase)
 
+                if phase == .preparing {
+                    Text("Zahlung wird vorbereitet …")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                        .transition(.opacity)
+                }
+
                 if phase == .awaitVolume {
                     VStack(spacing: 12) {
-                        Text("\(minutes) Minute\(minutes == 1 ? "" : "n") jetzt bezahlen")
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        Text("Du bezahlst")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Text("\(minutes) Minute\(minutes == 1 ? "" : "n")")
+                            .font(.system(size: 34, weight: .bold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
+                            .contentTransition(.numericText())
+                            .animation(TimepayMotion.snappy, value: minutes)
+                        Text("Dein neues Guthaben: \(balanceAfterPay) Minuten")
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
                             .contentTransition(.numericText())
                             .animation(TimepayMotion.snappy, value: minutes)
 
@@ -110,11 +132,37 @@ struct VolumeConfirmPayView: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
 
-                if phase == .success {
-                    Text("Freigeschaltet")
+                if phase == .authenticating {
+                    Text("Identität bestätigen")
                         .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.success)
+                        .foregroundStyle(TimepayTheme.textSecondary)
                         .transition(.opacity)
+                }
+
+                if phase == .processing {
+                    VStack(spacing: 14) {
+                        ProgressView(value: processProgress)
+                            .tint(TimepayTheme.accentCyan)
+                            .frame(width: 160)
+                        Text(processStatus)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                            .contentTransition(.opacity)
+                            .animation(.easeInOut(duration: 0.25), value: processStatus)
+                    }
+                    .transition(.opacity)
+                }
+
+                if phase == .success {
+                    VStack(spacing: 6) {
+                        Text("\(minutes) Minuten wurden bezahlt.")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.success)
+                        Text("Viel Spaß!")
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .transition(.opacity)
                 }
 
                 if phase == .cancelled {
@@ -161,10 +209,8 @@ struct VolumeConfirmPayView: View {
                 pulse = true
                 ring = true
             }
-            bindVolume()
-            let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
-            volume.start(window: max(0.45, min(1.4, window)))
             PaymentHaptics.soft()
+            Task { await runPreparing() }
         }
         .onDisappear {
             dismissTask?.cancel()
@@ -289,7 +335,7 @@ struct VolumeConfirmPayView: View {
                     Image(systemName: phaseIcon)
                         .font(.system(size: 44, weight: .medium))
                         .foregroundStyle(.white)
-                        .symbolEffect(.pulse, isActive: phase == .awaitVolume)
+                        .symbolEffect(.pulse, isActive: phase == .awaitVolume || phase == .preparing || phase == .processing)
                 }
             }
         }
@@ -298,10 +344,11 @@ struct VolumeConfirmPayView: View {
 
     private var titleText: String {
         switch phase {
+        case .preparing: return "TIMEPAY"
         case .awaitVolume: return "Bereit"
         case .authenticating: return "Face ID"
-        case .processing: return "Zahlung…"
-        case .success: return "Bezahlt"
+        case .processing: return "Zahlung"
+        case .success: return "ZAHLUNG ERFOLGREICH"
         case .cancelled: return "Stop"
         case .failed: return "Abgelehnt"
         }
@@ -309,9 +356,10 @@ struct VolumeConfirmPayView: View {
 
     private var phaseIcon: String {
         switch phase {
+        case .preparing: return "creditcard.fill"
         case .awaitVolume: return "wave.3.right"
         case .authenticating: return "faceid"
-        case .processing: return "hourglass"
+        case .processing: return "arrow.triangle.2.circlepath"
         case .success: return "checkmark"
         case .cancelled: return "xmark"
         case .failed: return "exclamationmark.triangle"
@@ -361,9 +409,23 @@ struct VolumeConfirmPayView: View {
     }
 
     @MainActor
+    private func runPreparing() async {
+        phase = .preparing
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        withAnimation(TimepayMotion.soft) {
+            phase = .awaitVolume
+        }
+        bindVolume()
+        let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
+        volume.start(window: max(0.45, min(1.4, window)))
+    }
+
+    @MainActor
     private func confirmPay() async {
         PaymentHaptics.medium()
-        phase = .authenticating
+        withAnimation(TimepayMotion.snappy) {
+            phase = .authenticating
+        }
         volume.stop()
         let ok = await BiometricAuth.authorizePayment()
         guard ok else {
@@ -374,6 +436,8 @@ struct VolumeConfirmPayView: View {
         PaymentHaptics.light()
         withAnimation(.easeInOut(duration: 0.2)) {
             phase = .processing
+            processProgress = 0.15
+            processStatus = "Zahlung wird verarbeitet …"
         }
         let payMinutes = minutes
         let request = PaymentRequest(
@@ -381,14 +445,28 @@ struct VolumeConfirmPayView: View {
             requestId: UUID().uuidString,
             source: .appIntent
         )
+        withAnimation {
+            processProgress = 0.45
+            processStatus = "Zeitguthaben wird aktualisiert …"
+        }
         let result = PaymentService.shared.attemptPayment(request, in: modelContext)
         if result.success {
             ActiveSessionStore.shared.start(minutes: payMinutes)
+            withAnimation {
+                processProgress = 0.7
+                processStatus = "Transaktion wird bestätigt …"
+            }
+            try? await Task.sleep(nanoseconds: 350_000_000)
             await playSuccessSequence()
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            try? await Task.sleep(nanoseconds: 900_000_000)
             PaymentHaptics.soft()
             let opensUnlock = PaymentService.shared.settings(in: modelContext).opensUnlockShortcut
             if opensUnlock {
+                withAnimation {
+                    processStatus = "Freischaltung wird vorbereitet …"
+                    processProgress = 0.9
+                }
+                // Stay on success visually; unlock starts after celebration.
                 let launch = PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
                 if launch == .missingName {
                     phase = .failed("Unlock-Kurzbefehl fehlt — unter Konto eintragen.")
@@ -397,7 +475,6 @@ struct VolumeConfirmPayView: View {
                 }
                 scheduleExitToHome(after: 1.6)
             } else {
-                // Unlock läuft in der NFC-/Shortcuts-Automation — kein zweites Öffnen von Shortcuts.
                 scheduleExitToHome(after: 0.55)
             }
         } else {
@@ -460,9 +537,11 @@ struct VolumeConfirmPayView: View {
             ringExpand = 0.6
             ringOpacity = 0
             sparkle = false
+            processProgress = 0
         }
         bindVolume()
-        volume.start()
+        let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
+        volume.start(window: max(0.45, min(1.4, window)))
     }
 
     private func forceClose() {

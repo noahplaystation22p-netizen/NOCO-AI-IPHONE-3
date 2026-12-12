@@ -16,7 +16,11 @@ enum SharedModelContainer {
             LedgerTransaction.self,
             ActivityDefinition.self,
             NFCTagBinding.self,
-            AppSettings.self
+            AppSettings.self,
+            GoalGroup.self,
+            DailyGoal.self,
+            GoalCompletion.self,
+            RuleChangeLog.self
         ])
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
         return try ModelContainer(for: schema, configurations: [configuration])

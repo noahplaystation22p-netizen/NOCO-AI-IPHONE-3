@@ -29,6 +29,15 @@ final class PaymentService {
             if wallet.cardNumber.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 wallet.cardNumber = WalletState.makeCardNumber()
             }
+            if wallet.ownedCardIds.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                wallet.ownedCardIds = "classic"
+            }
+            if wallet.selectedCardId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                wallet.selectedCardId = "classic"
+            }
+            if !wallet.ownsCard("classic") {
+                wallet.addOwnedCard("classic")
+            }
         } else {
             context.insert(WalletState(balanceMinutes: 60))
         }
@@ -48,14 +57,103 @@ final class PaymentService {
         } else {
             context.insert(AppSettings())
         }
-        let activityCount = (try? context.fetchCount(FetchDescriptor<ActivityDefinition>())) ?? 0
-        if activityCount == 0 {
-            context.insert(ActivityDefinition(name: "Lernen", rewardMinutes: 15))
-            context.insert(ActivityDefinition(name: "Sport", rewardMinutes: 20))
-            context.insert(ActivityDefinition(name: "Zimmer aufräumen", rewardMinutes: 10))
-        }
+        seedDefaultQuestsIfNeeded(in: context)
         try? context.save()
         syncSharedBalance(in: context)
+    }
+
+    private func seedDefaultQuestsIfNeeded(in context: ModelContext) {
+        let groupCount = (try? context.fetchCount(FetchDescriptor<GoalGroup>())) ?? 0
+        guard groupCount == 0 else { return }
+        let group = GoalGroup(
+            title: "Morgenroutine",
+            sortOrder: 0,
+            rewardMode: .allRequired,
+            groupRewardMinutes: 20,
+            requiredCount: 3
+        )
+        context.insert(group)
+        let templates: [(String, String, Int, Bool)] = [
+            ("Tagesvers lesen", "book.fill", 2, false),
+            ("Beten", "hands.sparkles.fill", 5, false),
+            ("Dehnen", "figure.flexibility", 4, false),
+            ("Zimmer aufräumen", "house.fill", 5, true),
+            ("Lernen", "graduationcap.fill", 10, true)
+        ]
+        for (i, t) in templates.enumerated() {
+            context.insert(DailyGoal(
+                groupId: group.id,
+                title: t.0,
+                iconSF: t.1,
+                rewardMinutes: t.2,
+                isOptional: t.3,
+                sortOrder: i
+            ))
+        }
+    }
+
+    func selectedCardId(in context: ModelContext) -> String {
+        fetchWallet(in: context)?.selectedCardId ?? "classic"
+    }
+
+    func selectCard(id: String, in context: ModelContext) -> Bool {
+        guard let wallet = fetchWallet(in: context), wallet.ownsCard(id) else { return false }
+        wallet.selectedCardId = id
+        wallet.updatedAt = .now
+        try? context.save()
+        return true
+    }
+
+    /// Spend minutes on a card skin (does not consume daily screen-time limit).
+    @discardableResult
+    func purchaseCard(id: String, in context: ModelContext) -> PaymentResult {
+        let skin = CardCatalog.skin(id: id)
+        guard let wallet = fetchWallet(in: context) else {
+            return PaymentResult(success: false, message: "Kein Zeitkonto", transactionId: nil, balanceAfter: 0, amountMinutes: skin.priceMinutes)
+        }
+        if wallet.ownsCard(id) {
+            wallet.selectedCardId = id
+            try? context.save()
+            return PaymentResult(success: true, message: "Karte aktiv", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: 0)
+        }
+        let price = skin.priceMinutes
+        if price > 0 {
+            guard wallet.balanceMinutes >= price else {
+                return PaymentResult(
+                    success: false,
+                    message: "Nicht genügend Guthaben",
+                    transactionId: nil,
+                    balanceAfter: wallet.balanceMinutes,
+                    amountMinutes: price
+                )
+            }
+            let tx = LedgerTransaction(
+                kind: .debit,
+                amountMinutes: price,
+                status: .posted,
+                source: .manual,
+                note: "Karte: \(skin.name)"
+            )
+            context.insert(tx)
+            wallet.balanceMinutes -= price
+            wallet.updatedAt = .now
+            wallet.addOwnedCard(id)
+            wallet.selectedCardId = id
+            try? context.save()
+            syncSharedBalance(wallet.balanceMinutes)
+            return PaymentResult(
+                success: true,
+                message: "\(skin.name) freigeschaltet",
+                transactionId: tx.id,
+                balanceAfter: wallet.balanceMinutes,
+                amountMinutes: price
+            )
+        } else {
+            wallet.addOwnedCard(id)
+            wallet.selectedCardId = id
+            try? context.save()
+            return PaymentResult(success: true, message: "Standard aktiv", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: 0)
+        }
     }
 
     func balance(in context: ModelContext) -> Int {

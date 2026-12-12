@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 
+@MainActor
 enum WinterThemeStore {
     static func syncOwnership(from wallet: WalletState?, settings: AppSettings) {
         if wallet?.ownsCard("winter") == true {
@@ -32,7 +33,10 @@ enum WinterThemeStore {
 
 extension PaymentService {
     func fetchWalletOwnsWinter(in context: ModelContext) -> Bool {
-        fetchWallet(in: context)?.ownsCard("winter") == true
+        var d = FetchDescriptor<WalletState>()
+        d.fetchLimit = 1
+        let wallet = try? context.fetch(d).first
+        return wallet?.ownsCard("winter") == true
     }
 }
 

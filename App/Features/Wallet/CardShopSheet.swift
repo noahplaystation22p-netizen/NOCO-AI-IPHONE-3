@@ -165,7 +165,9 @@ struct CardShopSheet: View {
                     .foregroundStyle(buttonForeground(owned: owned, selected: selected, canAfford: canAfford, featured: featured))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(buttonBackground(owned: owned, selected: selected, canAfford: canAfford, featured: featured), in: Capsule())
+                    .background {
+                        Capsule().fill(buttonFill(owned: owned, selected: selected, canAfford: canAfford, featured: featured))
+                    }
             }
             .buttonStyle(.plain)
             .opacity(busy ? 0.6 : 1)
@@ -203,17 +205,17 @@ struct CardShopSheet: View {
         return .black
     }
 
-    @ViewBuilder
-    private func buttonBackground(owned: Bool, selected: Bool, canAfford: Bool, featured: Bool) -> some View {
+    private func buttonFill(owned: Bool, selected: Bool, canAfford: Bool, featured: Bool) -> AnyShapeStyle {
         if selected || owned {
-            Capsule().fill(TimepayTheme.accentCyan)
-        } else if !canAfford {
-            Capsule().fill(Color.white.opacity(0.12))
-        } else if featured {
-            Capsule().fill(TimepayTheme.accentGradient)
-        } else {
-            Capsule().fill(TimepayTheme.accentCyan)
+            return AnyShapeStyle(TimepayTheme.accentCyan)
         }
+        if !canAfford {
+            return AnyShapeStyle(Color.white.opacity(0.12))
+        }
+        if featured {
+            return AnyShapeStyle(TimepayTheme.accentGradient)
+        }
+        return AnyShapeStyle(TimepayTheme.accentCyan)
     }
 
     @ViewBuilder

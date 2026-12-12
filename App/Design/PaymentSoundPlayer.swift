@@ -32,6 +32,15 @@ final class PaymentSoundPlayer {
         }
     }
 
+    func playDonate() {
+        playResource("payment_success") {
+            AudioServicesPlaySystemSound(1113)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                AudioServicesPlaySystemSound(1114)
+            }
+        }
+    }
+
     private func playResource(_ name: String, fallback: @escaping () -> Void) {
         guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
             fallback()

@@ -29,6 +29,11 @@ final class WalletState {
     var ownedCardIds: String = "classic"
     /// Active card skin id from CardCatalog.
     var selectedCardId: String = "classic"
+    /// Personal savings vault (separate from spendable balance).
+    var savingsOpened: Bool = false
+    var savingsBalanceMinutes: Int = 0
+    /// 0 = no goal.
+    var savingsGoalMinutes: Int = 0
 
     init(balanceMinutes: Int = 0, cardNumber: String = "") {
         self.balanceMinutes = balanceMinutes
@@ -36,6 +41,9 @@ final class WalletState {
         self.cardNumber = cardNumber.isEmpty ? Self.makeCardNumber() : cardNumber
         self.ownedCardIds = "classic"
         self.selectedCardId = "classic"
+        self.savingsOpened = false
+        self.savingsBalanceMinutes = 0
+        self.savingsGoalMinutes = 0
     }
 
     static func makeCardNumber() -> String {
@@ -165,6 +173,13 @@ final class AppSettings {
     /// Unix time when Aufstocken may be turned on again (0 = not locked).
     var topUpLockedUntil: Double = 0
 
+    /// Seconds of change-protection after each daily-limit edit (0 = none).
+    var limitChangeLockSeconds: Int = 0
+    /// Unix time when daily limit may next be changed.
+    var limitNextChangeAt: Double = 0
+    /// Pending shorter lock duration; applied only after `limitNextChangeAt` (-1 = none).
+    var pendingLimitLockSeconds: Int = -1
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,
@@ -184,7 +199,10 @@ final class AppSettings {
         salaryFrequency: String = "weekly",
         salaryLastPaidKey: String = "",
         topUpDisabled: Bool = false,
-        topUpLockedUntil: Double = 0
+        topUpLockedUntil: Double = 0,
+        limitChangeLockSeconds: Int = 0,
+        limitNextChangeAt: Double = 0,
+        pendingLimitLockSeconds: Int = -1
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes
@@ -205,6 +223,27 @@ final class AppSettings {
         self.salaryLastPaidKey = salaryLastPaidKey
         self.topUpDisabled = topUpDisabled
         self.topUpLockedUntil = topUpLockedUntil
+        self.limitChangeLockSeconds = limitChangeLockSeconds
+        self.limitNextChangeAt = limitNextChangeAt
+        self.pendingLimitLockSeconds = pendingLimitLockSeconds
+    }
+
+    var isDailyLimitLocked: Bool {
+        limitNextChangeAt > Date().timeIntervalSince1970
+    }
+
+    var dailyLimitUnlockDate: Date? {
+        guard isDailyLimitLocked else { return nil }
+        return Date(timeIntervalSince1970: limitNextChangeAt)
+    }
+
+    @discardableResult
+    func applyPendingLimitLockIfDue() -> Bool {
+        guard pendingLimitLockSeconds >= 0 else { return false }
+        guard Date().timeIntervalSince1970 >= limitNextChangeAt else { return false }
+        limitChangeLockSeconds = pendingLimitLockSeconds
+        pendingLimitLockSeconds = -1
+        return true
     }
 
     var isTopUpLocked: Bool {
@@ -402,5 +441,58 @@ final class RuleChangeLog {
         self.id = id
         self.summary = summary
         self.createdAt = createdAt
+    }
+}
+
+@Model
+final class LimitChangeLog {
+    @Attribute(.unique) var id: UUID
+    var summary: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), summary: String, createdAt: Date = .now) {
+        self.id = id
+        self.summary = summary
+        self.createdAt = createdAt
+    }
+}
+
+enum LimitLockPreset: CaseIterable, Identifiable {
+    case none, h1, h2, h4, h8, h12, h24, h48, d7, custom
+
+    var id: String { label }
+
+    var seconds: Int {
+        switch self {
+        case .none: return 0
+        case .h1: return 3600
+        case .h2: return 2 * 3600
+        case .h4: return 4 * 3600
+        case .h8: return 8 * 3600
+        case .h12: return 12 * 3600
+        case .h24: return 24 * 3600
+        case .h48: return 48 * 3600
+        case .d7: return 7 * 24 * 3600
+        case .custom: return -1
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .none: return "Keine Sperre"
+        case .h1: return "1 Stunde"
+        case .h2: return "2 Stunden"
+        case .h4: return "4 Stunden"
+        case .h8: return "8 Stunden"
+        case .h12: return "12 Stunden"
+        case .h24: return "24 Stunden"
+        case .h48: return "48 Stunden"
+        case .d7: return "7 Tage"
+        case .custom: return "Eigene Dauer"
+        }
+    }
+
+    static func matching(seconds: Int) -> LimitLockPreset {
+        allCases.first(where: { $0.seconds == seconds && $0 != .custom }) ?? (seconds == 0 ? .none : .custom)
     }
 }

@@ -4,7 +4,8 @@ import SwiftData
 private enum AppTab: Hashable {
     case home
     case quests
-    case pay
+    case donate
+    case nfc
     case account
 }
 
@@ -49,12 +50,15 @@ struct RootView: View {
             ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
+            TimepayNotifier.requestPermissionIfNeeded()
             let paid = SalaryService.applyIfNeeded(in: modelContext)
             if paid > 0 {
                 withAnimation { salaryToast = "Gehalt +\(paid) Min" }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
                     withAnimation { salaryToast = nil }
                 }
+            } else {
+                SalaryService.rescheduleReminder(in: modelContext)
             }
             maybePresentHowStory()
         }
@@ -80,13 +84,6 @@ struct RootView: View {
             Text(shortcutErrorMessage ?? "Kurzbefehl nicht gefunden. Name unter Konto prüfen.")
         }
         .onOpenURL(perform: handleURL)
-        .onChange(of: tab) { old, new in
-            guard new == .pay else { return }
-            PaymentHaptics.medium()
-            let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
-            tab = old == .pay ? .home : old
-            PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
-        }
     }
 
     private func maybePresentHowStory() {
@@ -107,11 +104,11 @@ struct RootView: View {
             Tab("Quests", systemImage: "checklist", value: .quests) {
                 TimepayScreen { QuestsHomeView() }
             }
-            Tab("Pay", systemImage: "wave.3.right", value: .pay) {
-                TimepayScreen {
-                    Color.clear
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+            Tab("Spenden", systemImage: "heart.fill", value: .donate) {
+                TimepayScreen { DonateView() }
+            }
+            Tab("NFC", systemImage: "wave.3.right", value: .nfc) {
+                TimepayScreen { NFCSetupView() }
             }
             Tab("Konto", systemImage: "person.fill", value: .account) {
                 TimepayScreen { SettingsView() }
@@ -128,9 +125,12 @@ struct RootView: View {
             TimepayScreen { QuestsHomeView() }
                 .tabItem { Label("Quests", systemImage: "checklist") }
                 .tag(AppTab.quests)
-            TimepayScreen { Color.clear }
-                .tabItem { Label("Pay", systemImage: "wave.3.right") }
-                .tag(AppTab.pay)
+            TimepayScreen { DonateView() }
+                .tabItem { Label("Spenden", systemImage: "heart.fill") }
+                .tag(AppTab.donate)
+            TimepayScreen { NFCSetupView() }
+                .tabItem { Label("NFC", systemImage: "wave.3.right") }
+                .tag(AppTab.nfc)
             TimepayScreen { SettingsView() }
                 .tabItem { Label("Konto", systemImage: "person.fill") }
                 .tag(AppTab.account)

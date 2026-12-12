@@ -160,6 +160,186 @@ final class PaymentService {
         fetchWallet(in: context)?.balanceMinutes ?? 0
     }
 
+    func savingsBalance(in context: ModelContext) -> Int {
+        fetchWallet(in: context)?.savingsBalanceMinutes ?? 0
+    }
+
+    func isSavingsOpen(in context: ModelContext) -> Bool {
+        fetchWallet(in: context)?.savingsOpened == true
+    }
+
+    @discardableResult
+    func openSavingsAccount(in context: ModelContext) -> Bool {
+        guard let wallet = fetchWallet(in: context) else { return false }
+        guard !wallet.savingsOpened else { return true }
+        wallet.savingsOpened = true
+        wallet.updatedAt = .now
+        try? context.save()
+        return true
+    }
+
+    @discardableResult
+    func setSavingsGoal(_ minutes: Int, in context: ModelContext) -> Bool {
+        guard let wallet = fetchWallet(in: context), wallet.savingsOpened else { return false }
+        wallet.savingsGoalMinutes = max(0, minutes)
+        try? context.save()
+        return true
+    }
+
+    /// Move minutes from spendable wallet → savings (atomic).
+    @discardableResult
+    func depositToSavings(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {
+        let amount = amountMinutes
+        guard amount > 0, let wallet = fetchWallet(in: context), wallet.savingsOpened else {
+            return PaymentResult(success: false, message: "Einzahlung fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
+        }
+        if recentHasRequestId(requestId, in: context) {
+            return PaymentResult(success: false, message: "Bereits verbucht", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        }
+        guard wallet.balanceMinutes >= amount else {
+            return PaymentResult(success: false, message: "Nicht genügend Guthaben", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        }
+        let tx = LedgerTransaction(
+            kind: .debit,
+            amountMinutes: amount,
+            status: .posted,
+            requestId: requestId,
+            source: .manual,
+            note: "Sparkonto Einzahlung \(amount) Min"
+        )
+        context.insert(tx)
+        wallet.balanceMinutes -= amount
+        wallet.savingsBalanceMinutes += amount
+        wallet.updatedAt = .now
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return PaymentResult(success: true, message: "Eingezahlt", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+    }
+
+    /// Move minutes from savings → spendable wallet (atomic). Does not start unlock sessions.
+    @discardableResult
+    func withdrawFromSavings(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {
+        let amount = amountMinutes
+        guard amount > 0, let wallet = fetchWallet(in: context), wallet.savingsOpened else {
+            return PaymentResult(success: false, message: "Auszahlung fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
+        }
+        if recentHasRequestId(requestId, in: context) {
+            return PaymentResult(success: false, message: "Bereits verbucht", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        }
+        guard wallet.savingsBalanceMinutes >= amount else {
+            return PaymentResult(success: false, message: "Sparkonto zu niedrig", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        }
+        let tx = LedgerTransaction(
+            kind: .credit,
+            amountMinutes: amount,
+            status: .posted,
+            requestId: requestId,
+            source: .manual,
+            note: "Sparkonto Auszahlung \(amount) Min"
+        )
+        context.insert(tx)
+        wallet.savingsBalanceMinutes -= amount
+        wallet.balanceMinutes += amount
+        wallet.updatedAt = .now
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return PaymentResult(success: true, message: "Ausgezahlt", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+    }
+
+    /// Permanent symbolic donation — minutes leave the wallet forever.
+    @discardableResult
+    func donateMinutes(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {
+        let amount = amountMinutes
+        guard amount > 0, let wallet = fetchWallet(in: context) else {
+            return PaymentResult(success: false, message: "Spende fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
+        }
+        if recentHasRequestId(requestId, in: context) {
+            return PaymentResult(success: false, message: "Bereits verbucht", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        }
+        guard wallet.balanceMinutes >= amount else {
+            return PaymentResult(success: false, message: "Nicht genügend Guthaben", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        }
+        let tx = LedgerTransaction(
+            kind: .debit,
+            amountMinutes: amount,
+            status: .posted,
+            requestId: requestId,
+            source: .manual,
+            note: "Zeitspende \(amount) Min"
+        )
+        context.insert(tx)
+        wallet.balanceMinutes -= amount
+        wallet.updatedAt = .now
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return PaymentResult(success: true, message: "Gespendet", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+    }
+
+    func donatedThisMonth(in context: ModelContext) -> Int {
+        let cal = Calendar.current
+        let start = cal.date(from: cal.dateComponents([.year, .month], from: Date())) ?? Date()
+        return recentTransactions(in: context, limit: 200)
+            .filter { ($0.note ?? "").hasPrefix("Zeitspende") && $0.createdAt >= start && $0.kindValue == .debit }
+            .reduce(0) { $0 + $1.amountMinutes }
+    }
+
+    /// Change daily limit when unlocked; starts change lock.
+    @discardableResult
+    func updateDailyLimit(_ newLimit: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let s = settings(in: context)
+        _ = s.applyPendingLimitLockIfDue()
+        if s.isDailyLimitLocked {
+            if let until = s.dailyLimitUnlockDate {
+                return (false, "Gesperrt bis \(until.formatted(date: .omitted, time: .shortened))")
+            }
+            return (false, "Änderungsschutz aktiv")
+        }
+        let clamped = min(600, max(10, newLimit))
+        let old = s.dailyLimitMinutes
+        guard clamped != old else { return (true, "Unverändert") }
+        s.dailyLimitMinutes = clamped
+        if s.limitChangeLockSeconds > 0 {
+            s.limitNextChangeAt = Date().timeIntervalSince1970 + Double(s.limitChangeLockSeconds)
+        }
+        context.insert(LimitChangeLog(summary: "Tageslimit \(old) → \(clamped) Min"))
+        try? context.save()
+        return (true, "Tageslimit \(clamped) Min")
+    }
+
+    /// Update lock duration. Shortening/deactivating is deferred until current lock ends.
+    @discardableResult
+    func updateLimitLockSeconds(_ seconds: Int, in context: ModelContext) -> (ok: Bool, message: String) {
+        let s = settings(in: context)
+        s.applyPendingLimitLockIfDue()
+        let next = max(0, seconds)
+        let current = s.limitChangeLockSeconds
+        if next >= current || !s.isDailyLimitLocked {
+            s.limitChangeLockSeconds = next
+            s.pendingLimitLockSeconds = -1
+            context.insert(LimitChangeLog(summary: "Änderungsschutz → \(Self.lockLabel(next))"))
+            try? context.save()
+            return (true, "Änderungsschutz: \(Self.lockLabel(next))")
+        }
+        // Shortening while locked — defer.
+        s.pendingLimitLockSeconds = next
+        context.insert(LimitChangeLog(summary: "Änderungsschutz ab \(s.dailyLimitUnlockDate?.formatted() ?? "Ende"): \(Self.lockLabel(next))"))
+        try? context.save()
+        return (true, "Verkürzung gilt erst nach Ablauf der Sperre")
+    }
+
+    static func lockLabel(_ seconds: Int) -> String {
+        if seconds == 0 { return "Keine Sperre" }
+        if seconds % 86400 == 0 { return "\(seconds / 86400) Tage" }
+        if seconds % 3600 == 0 { return "\(seconds / 3600) Stunden" }
+        if seconds % 60 == 0 { return "\(seconds / 60) Minuten" }
+        return "\(seconds)s"
+    }
+
+    private func recentHasRequestId(_ requestId: String, in context: ModelContext) -> Bool {
+        guard !requestId.isEmpty else { return false }
+        return recentTransactions(in: context, limit: 40).contains { $0.requestId == requestId }
+    }
+
     func settings(in context: ModelContext) -> AppSettings {
         if let existing = fetchSettings(in: context) { return existing }
         let created = AppSettings()

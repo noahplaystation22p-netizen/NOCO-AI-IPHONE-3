@@ -22,6 +22,10 @@ struct SettingsView: View {
     @State private var showWhyStory = false
     @State private var showHowStory = false
     @State private var appeared = false
+    @State private var showSavingsIntro = false
+    @State private var showSavings = false
+    @State private var showLimitEditor = false
+    @State private var showLockEditor = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -30,13 +34,55 @@ struct SettingsView: View {
                     Text("Konto")
                         .font(.system(size: 32, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
-                    Text("Kurzbefehle, Gehalt & Sicherheit")
+                    Text("Sparkonto, Limit, Kurzbefehle")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
                 .padding(.top, 8)
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 10)
+
+                settingsCard {
+                    sectionLabel("Sparkonto")
+                    if PaymentService.shared.isSavingsOpen(in: modelContext) {
+                        Button {
+                            showSavings = true
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Sparkonto öffnen")
+                                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                    Text("\(PaymentService.shared.savingsBalance(in: modelContext)) Min gespart")
+                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .foregroundStyle(TimepayTheme.textSecondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .foregroundStyle(.white.opacity(0.35))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        Text("Geschützter Tresor für Minuten — getrennt vom Hauptkonto.")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Button {
+                            showSavingsIntro = true
+                        } label: {
+                            Text("Sparkonto eröffnen")
+                                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Color.white.opacity(0.1), in: Capsule())
+                        }
+                        .buttonStyle(GlassPrimaryButtonStyle())
+                    }
+                }
+                .opacity(appeared ? 1 : 0)
+                .offset(y: appeared ? 0 : 12)
+                .animation(TimepayMotion.soft.delay(0.03), value: appeared)
 
                 settingsCard {
                     sectionLabel("Über TIMEPAY")
@@ -149,12 +195,7 @@ struct SettingsView: View {
                         .pickerStyle(.segmented)
                     }
                     softDivider
-                    modernStepper(
-                        title: "Tageslimit",
-                        value: "\(dailyLimit) Min",
-                        onMinus: { dailyLimit = max(10, dailyLimit - 10) },
-                        onPlus: { dailyLimit = min(600, dailyLimit + 10) }
-                    )
+                    dailyLimitBlock
                 }
                 .opacity(appeared ? 1 : 0)
                 .offset(y: appeared ? 0 : 12)
@@ -203,7 +244,6 @@ struct SettingsView: View {
             withAnimation(TimepayMotion.soft) { appeared = true }
         }
         .onChange(of: soundEnabled) { _, _ in autosave() }
-        .onChange(of: dailyLimit) { _, _ in autosave() }
         .onChange(of: debounce) { _, _ in autosave() }
         .onChange(of: volumeWindow) { _, _ in autosave() }
         .onChange(of: unlock1) { _, _ in autosave() }
@@ -212,14 +252,117 @@ struct SettingsView: View {
         .onChange(of: lockShortcut) { _, _ in autosave() }
         .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
         .onChange(of: showHowOnLaunch) { _, _ in autosave() }
-        .onChange(of: salaryEnabled) { _, _ in autosave() }
-        .onChange(of: salaryAmount) { _, _ in autosave() }
-        .onChange(of: salaryFrequency) { _, _ in autosave() }
+        .onChange(of: salaryEnabled) { _, _ in
+            autosave()
+            SalaryService.rescheduleReminder(in: modelContext)
+        }
+        .onChange(of: salaryAmount) { _, _ in
+            autosave()
+            SalaryService.rescheduleReminder(in: modelContext)
+        }
+        .onChange(of: salaryFrequency) { _, _ in
+            autosave()
+            SalaryService.rescheduleReminder(in: modelContext)
+        }
         .fullScreenCover(isPresented: $showWhyStory) {
             WhyTimepayStoryView()
         }
         .fullScreenCover(isPresented: $showHowStory) {
             HowTimepayWorksStoryView()
+        }
+        .sheet(isPresented: $showSavingsIntro) {
+            SavingsIntroView {
+                _ = PaymentService.shared.openSavingsAccount(in: modelContext)
+                showSavingsIntro = false
+                showSavings = true
+                flash("Sparkonto eröffnet")
+            } onCancel: {
+                showSavingsIntro = false
+            }
+            .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showSavings) {
+            SavingsAccountView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showLimitEditor) {
+            DailyLimitEditSheet(current: dailyLimit) { newValue in
+                showLimitEditor = false
+                let result = PaymentService.shared.updateDailyLimit(newValue, in: modelContext)
+                if result.ok {
+                    dailyLimit = PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+                    flash(result.message)
+                } else {
+                    flash(result.message)
+                }
+            } onCancel: {
+                showLimitEditor = false
+            }
+            .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $showLockEditor) {
+            LimitLockEditSheet(
+                currentSeconds: PaymentService.shared.settings(in: modelContext).limitChangeLockSeconds
+            ) { seconds in
+                showLockEditor = false
+                let result = PaymentService.shared.updateLimitLockSeconds(seconds, in: modelContext)
+                flash(result.message)
+            } onCancel: {
+                showLockEditor = false
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+
+    @ViewBuilder
+    private var dailyLimitBlock: some View {
+        let s = PaymentService.shared.settings(in: modelContext)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Tageslimit")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(s.dailyLimitMinutes) Min")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            if let until = s.dailyLimitUnlockDate {
+                Text("Änderungsschutz aktiv")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                Text("Noch bis \(until.formatted(date: .abbreviated, time: .standard))")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+                Text("Aktuelles Limit bleibt sichtbar — Änderung gesperrt.")
+                    .font(.system(size: 12, weight: .regular, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+            } else {
+                Button("Tageslimit ändern…") {
+                    showLimitEditor = true
+                }
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(TimepayTheme.accentCyan)
+            }
+            softDivider
+            Button {
+                showLockEditor = true
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Änderungsschutz")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(PaymentService.lockLabel(s.limitChangeLockSeconds))
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.white.opacity(0.35))
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -369,7 +512,7 @@ struct SettingsView: View {
 
     private func save() {
         let s = PaymentService.shared.settings(in: modelContext)
-        s.dailyLimitMinutes = dailyLimit
+        // dailyLimit only via protected updateDailyLimit
         s.defaultPayMinutes = defaultPay
         s.soundEnabled = soundEnabled
         s.unlockShortcutName = PaymentService.resolveShortcutName(from: unlock1)

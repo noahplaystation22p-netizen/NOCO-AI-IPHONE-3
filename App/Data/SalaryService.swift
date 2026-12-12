@@ -97,6 +97,18 @@ enum SalaryService {
         settings.salaryLastPaidKey = key
         try? context.save()
         PaymentService.shared.syncSharedBalance(in: context)
+        TimepayNotifier.notifySalaryReceived(amount: amount, frequencyTitle: freq.title)
+        TimepayNotifier.scheduleNextSalaryReminder(frequency: freq, amount: amount)
         return amount
+    }
+
+    static func rescheduleReminder(in context: ModelContext) {
+        let settings = PaymentService.shared.settings(in: context)
+        guard settings.salaryEnabled, settings.salaryAmountMinutes > 0 else {
+            TimepayNotifier.cancelSalaryReminder()
+            return
+        }
+        let freq = SalaryFrequency(rawValue: settings.salaryFrequency) ?? .weekly
+        TimepayNotifier.scheduleNextSalaryReminder(frequency: freq, amount: settings.salaryAmountMinutes)
     }
 }

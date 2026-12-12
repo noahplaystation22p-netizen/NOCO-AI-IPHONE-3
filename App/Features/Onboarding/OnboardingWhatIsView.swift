@@ -41,25 +41,25 @@ struct OnboardingWhatIsView: View {
     }
 
     private var sceneIdea: some View {
-        VStack(spacing: 18) {
-            StoryStage(height: 260) {
-                VStack(spacing: 14) {
-                    Text("TIMEPAY")
-                        .font(.system(size: 34, weight: .heavy, design: .rounded))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.white, TimepayTheme.accentCyan],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
-                    Text("Deine Zeit. Deine Entscheidung.")
-                        .font(.system(size: 15, weight: .medium, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                    OnboardingDemo.CardBalance(balance: 120)
-                        .padding(.horizontal, 12)
-                }
+        VStack(spacing: 14) {
+            Text("TIMEPAY")
+                .font(.system(size: 32, weight: .heavy, design: .rounded))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [.white, TimepayTheme.accentCyan],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+            Text("Deine Zeit. Deine Entscheidung.")
+                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+                .multilineTextAlignment(.center)
+
+            StoryStage(height: 168) {
+                OnboardingDemo.CardBalance(balance: 120, maxHeight: 112)
             }
+
             StoryHeadline(
                 title: "Was ist TIMEPAY?",
                 subtitle: "Dein Wallet für bewusste Bildschirmzeit — in Minuten."
@@ -68,32 +68,29 @@ struct OnboardingWhatIsView: View {
     }
 
     private var sceneCurrency: some View {
-        VStack(spacing: 18) {
-            StoryStage(height: 260) {
-                ZStack {
-                    if !clockToMinutes {
-                        Image(systemName: "clock.fill")
-                            .font(.system(size: 72, weight: .medium))
-                            .foregroundStyle(TimepayTheme.accentCyan)
-                            .symbolEffect(.pulse, isActive: !reduceMotion)
-                    } else {
-                        VStack(spacing: 12) {
-                            HStack(spacing: 8) {
-                                ForEach(0..<5, id: \.self) { i in
-                                    Text("1 Min")
-                                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 8)
-                                        .padding(.vertical, 5)
-                                        .background(TimepayTheme.accentCyan.opacity(0.35), in: Capsule())
-                                        .offset(y: reduceMotion ? 0 : CGFloat(i % 2 == 0 ? -6 : 6))
-                                }
+        VStack(spacing: 14) {
+            StoryStage(height: 200) {
+                if !clockToMinutes {
+                    Image(systemName: "clock.fill")
+                        .font(.system(size: 64, weight: .medium))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .symbolEffect(.pulse, isActive: !reduceMotion)
+                } else {
+                    VStack(spacing: 10) {
+                        HStack(spacing: 6) {
+                            ForEach(0..<5, id: \.self) { i in
+                                Text("1 Min")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 4)
+                                    .background(TimepayTheme.accentCyan.opacity(0.35), in: Capsule())
+                                    .offset(y: reduceMotion ? 0 : CGFloat(i % 2 == 0 ? -4 : 4))
                             }
-                            OnboardingDemo.CardBalance(balance: 120)
-                                .padding(.horizontal, 16)
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                        OnboardingDemo.CardBalance(balance: 120, maxHeight: 100)
                     }
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
             }
             StoryHeadline(
@@ -104,10 +101,9 @@ struct OnboardingWhatIsView: View {
     }
 
     private var scenePay: some View {
-        VStack(spacing: 18) {
-            StoryStage(height: 280) {
+        VStack(spacing: 14) {
+            StoryStage(height: 240) {
                 OnboardingDemo.PayFlow()
-                    .padding(.horizontal, 10)
             }
             StoryHeadline(
                 title: "Bewusst bezahlen",
@@ -117,10 +113,9 @@ struct OnboardingWhatIsView: View {
     }
 
     private var scenePrinciple: some View {
-        VStack(spacing: 18) {
-            StoryStage(height: 260) {
-                OnboardingDemo.CardBalance(balance: 120)
-                    .padding(.horizontal, 12)
+        VStack(spacing: 14) {
+            StoryStage(height: 168) {
+                OnboardingDemo.CardBalance(balance: 120, maxHeight: 112)
             }
             StoryHeadline(
                 title: "Das Prinzip",

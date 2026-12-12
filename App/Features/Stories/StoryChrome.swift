@@ -176,9 +176,12 @@ struct StoryStage<Content: View>: View {
                 .shadow(color: TimepayTheme.accentBlue.opacity(0.22), radius: 26, y: 12)
 
             content
+                .padding(14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 }
 

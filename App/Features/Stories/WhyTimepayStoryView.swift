@@ -491,21 +491,21 @@ private struct WhyCompareChip: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 14)
             .background {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    if selected {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(selected ? TimepayTheme.accentGradient.opacity(0.55) : Color.white.opacity(0.04))
+                            .fill(TimepayTheme.accentGradient.opacity(0.55))
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(TimepayTheme.accentCyan.opacity(0.8), lineWidth: 1.4)
+                    } else {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.white.opacity(0.04))
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
                     }
-                    .overlay {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(TimepayTheme.accentCyan.opacity(0.8), lineWidth: 1.4)
-                        } else {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                        }
-                    }
+                }
             }
             .scaleEffect(selected ? 1.05 : 1)
         }

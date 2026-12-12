@@ -66,36 +66,7 @@ struct VirtualTimeCard: View {
             .rotation3DEffect(.degrees(enablesMotion ? -motion.pitch * 1.15 : 0), axis: (x: 1, y: 0, z: 0), perspective: 0.7)
             .shadow(color: skin.accent.opacity(0.28), radius: 22, y: 12)
             .shadow(color: Color.black.opacity(0.3), radius: 16, y: 10)
-            .winterFrost(enabled: winterAtmosphere, corner: 22)
-            .overlay(alignment: .top) {
-                if winterAtmosphere {
-                    VStack(spacing: 0) {
-                        Capsule()
-                            .fill(Color.white.opacity(0.35))
-                            .frame(height: 7)
-                            .blur(radius: 2)
-                            .padding(.horizontal, 24)
-                            .offset(y: 5)
-                        HStack(spacing: 10) {
-                            ForEach(0..<5, id: \.self) { _ in
-                                Circle()
-                                    .fill(Color.white.opacity(0.45))
-                                    .frame(width: 3, height: 3)
-                            }
-                        }
-                        .padding(.top, 4)
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
-            .overlay {
-                if winterAtmosphere {
-                    WinterSnowOverlay(intensity: 10)
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .opacity(0.55)
-                        .allowsHitTesting(false)
-                }
-            }
+            // Frost is painted inside cardChrome so it rotates/flips with the card — no detached border.
             .modifier(CardInteractionModifier(enabled: allowsFlip || onTap != nil, gesture: cardGesture(cardWidth: width)))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
@@ -378,14 +349,41 @@ struct VirtualTimeCard: View {
 
             content()
 
+            if winterAtmosphere {
+                // Icy wash + soft snowcap — part of the card face, moves with flip/tilt.
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.28),
+                                Color.cyan.opacity(0.08),
+                                Color.clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .center
+                        )
+                    )
+                    .blendMode(.screen)
+                Capsule()
+                    .fill(Color.white.opacity(0.4))
+                    .frame(height: 5)
+                    .blur(radius: 1.8)
+                    .padding(.horizontal, 28)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .offset(y: 8)
+                    .allowsHitTesting(false)
+            }
+
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.55), Color.white.opacity(0.12), skin.accent.opacity(0.45)],
+                        colors: winterAtmosphere
+                            ? [Color.white.opacity(0.7), Color.cyan.opacity(0.25), Color.white.opacity(0.2)]
+                            : [Color.white.opacity(0.55), Color.white.opacity(0.12), skin.accent.opacity(0.45)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1.2
+                    lineWidth: winterAtmosphere ? 1.05 : 1.2
                 )
         }
     }

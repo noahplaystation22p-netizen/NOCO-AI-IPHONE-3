@@ -10,6 +10,7 @@ private enum AppTab: Hashable {
 
 struct RootView: View {
     @Environment(\.modelContext) private var modelContext
+    @Query private var settingsRows: [AppSettings]
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
     @State private var tab: AppTab = .home
@@ -18,6 +19,11 @@ struct RootView: View {
     @State private var showShortcutError = false
     @State private var salaryToast: String?
     @State private var freezeTick = Date()
+
+    private var winterOn: Bool {
+        let s = settingsRows.first
+        return (s?.winterThemeOwned == true) && (s?.winterThemeEnabled == true)
+    }
 
     private var freezeSettings: AppSettings {
         PaymentService.shared.settings(in: modelContext)
@@ -39,7 +45,17 @@ struct RootView: View {
         .tint(TimepayTheme.accentCyan)
         .environmentObject(flow)
         .environmentObject(nfcScanner)
+        .environment(\.winterAtmosphere, winterOn)
         .preferredColorScheme(.dark)
+        .overlay {
+            // One global snow layer for the whole app (tabs + chrome).
+            if winterOn {
+                WinterSnowOverlay(intensity: 56)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .zIndex(40)
+            }
+        }
         .overlay(alignment: .top) {
             if let salaryToast {
                 Text(salaryToast)
@@ -61,6 +77,16 @@ struct RootView: View {
         }
         .onAppear {
             PaymentService.shared.ensureSeedData(in: modelContext)
+            if let s = settingsRows.first {
+                WinterThemeStore.syncOwnership(
+                    from: {
+                        var d = FetchDescriptor<WalletState>()
+                        d.fetchLimit = 1
+                        return try? modelContext.fetch(d).first
+                    }(),
+                    settings: s
+                )
+            }
             _ = PaymentService.shared.todaySpent(in: modelContext)
             PaymentService.shared.syncSharedBalance(in: modelContext)
             PaymentService.shared.clearExpiredAccountFreeze(in: modelContext)
@@ -270,25 +296,14 @@ private struct LiquidGlassTabChrome: ViewModifier {
 }
 
 private struct TimepayScreen<Content: View>: View {
-    @Environment(\.modelContext) private var modelContext
+    @Environment(\.winterAtmosphere) private var winterOn
     @ViewBuilder var content: Content
-
-    private var winterOn: Bool {
-        WinterThemeStore.isAtmosphereOn(in: modelContext)
-    }
 
     var body: some View {
         ZStack {
             LiquidGlassBackground(winterEnabled: winterOn)
             content
-            // Snow above UI so flakes are visible everywhere, not only in gaps.
-            if winterOn {
-                WinterSnowOverlay(intensity: 36)
-                    .allowsHitTesting(false)
-                    .opacity(0.85)
-            }
         }
-        .environment(\.winterAtmosphere, winterOn)
     }
 }
 

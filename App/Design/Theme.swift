@@ -52,16 +52,33 @@ enum TimepayMotion {
 
 struct LiquidGlassBackground: View {
     @State private var drift = false
+    /// Tint only — snow lives once on RootView so the app never multiplies TimelineViews.
     var winterEnabled: Bool = false
 
     var body: some View {
         ZStack {
-            TimepayTheme.backgroundGradient
+            if winterEnabled {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.02, green: 0.06, blue: 0.14),
+                        Color(red: 0.06, green: 0.12, blue: 0.24),
+                        Color(red: 0.10, green: 0.18, blue: 0.32)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            } else {
+                TimepayTheme.backgroundGradient
+            }
 
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [TimepayTheme.accentBlue.opacity(0.5), .clear],
+                        colors: [
+                            (winterEnabled ? Color(red: 0.55, green: 0.82, blue: 1.0) : TimepayTheme.accentBlue)
+                                .opacity(winterEnabled ? 0.42 : 0.5),
+                            .clear
+                        ],
                         center: .center,
                         startRadius: 10,
                         endRadius: 200
@@ -74,7 +91,7 @@ struct LiquidGlassBackground: View {
             Circle()
                 .fill(
                     RadialGradient(
-                        colors: [TimepayTheme.accentCyan.opacity(0.28), .clear],
+                        colors: [TimepayTheme.accentCyan.opacity(winterEnabled ? 0.38 : 0.28), .clear],
                         center: .center,
                         startRadius: 4,
                         endRadius: 170
@@ -85,26 +102,35 @@ struct LiquidGlassBackground: View {
                 .blur(radius: 8)
 
             Circle()
-                .fill(TimepayTheme.accentBlueSoft.opacity(0.16))
+                .fill(Color.white.opacity(winterEnabled ? 0.10 : 0))
+                .frame(width: 260, height: 260)
+                .offset(x: -40, y: drift ? -120 : -80)
+                .blur(radius: 40)
+
+            Circle()
+                .fill(TimepayTheme.accentBlueSoft.opacity(winterEnabled ? 0.22 : 0.16))
                 .frame(width: 240, height: 240)
                 .offset(x: 50, y: drift ? 140 : 80)
                 .blur(radius: 55)
 
-            // Light veil only — keep bottom clear so iOS 26 Liquid Glass tab bar can float/refract
             Rectangle()
                 .fill(.ultraThinMaterial)
-                .opacity(0.16)
+                .opacity(winterEnabled ? 0.12 : 0.16)
                 .ignoresSafeArea()
 
             LinearGradient(
-                colors: [Color.white.opacity(0.14), .clear, Color.white.opacity(0.06)],
+                colors: [
+                    Color.white.opacity(winterEnabled ? 0.22 : 0.14),
+                    .clear,
+                    Color.white.opacity(winterEnabled ? 0.10 : 0.06)
+                ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
             .blendMode(.screen)
 
             if winterEnabled {
-                WinterSnowOverlay(intensity: 48)
+                WinterAmbientVeil()
             }
         }
         .ignoresSafeArea()
@@ -138,6 +164,7 @@ struct GlassCard<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(LiquidGlassPanel(corner: corner))
+            // Soft wash only — never a frost stroke (looked like a stuck border).
             .winterFrost(enabled: winter, corner: corner)
     }
 }

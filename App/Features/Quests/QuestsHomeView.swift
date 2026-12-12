@@ -3,6 +3,7 @@ import SwiftData
 
 struct QuestsHomeView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.winterAtmosphere) private var winterAtmosphere
     @Query(sort: \GoalGroup.sortOrder) private var groups: [GoalGroup]
     @Query(sort: \DailyGoal.sortOrder) private var allGoals: [DailyGoal]
     @AppStorage("timepay.quests.viewMode") private var viewModeRaw = QuestHomeViewMode.groups.rawValue
@@ -134,6 +135,7 @@ struct QuestsHomeView: View {
     }
 
     private var greeting: String {
+        if winterAtmosphere { return "Wintergrüße" }
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
         case 5..<12: return "Guten Morgen"

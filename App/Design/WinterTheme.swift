@@ -40,37 +40,69 @@ extension PaymentService {
     }
 }
 
-/// Lightweight falling snow — paused when Reduced Motion is on.
+/// Single full-screen falling snow. Use **one** instance app-wide — never per card.
 struct WinterSnowOverlay: View {
-    var intensity: Int = 28
+    var intensity: Int = 52
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var flakes: [Snowflake] = []
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 24.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 30.0, paused: reduceMotion)) { timeline in
             Canvas { context, size in
+                guard size.width > 1, size.height > 1 else { return }
                 let t = timeline.date.timeIntervalSinceReferenceDate
+                let travel = size.height + 80
                 for flake in flakes {
-                    let y = reduceMotion
-                        ? flake.y * size.height
-                        : (flake.y * size.height + CGFloat(t * flake.speed).truncatingRemainder(dividingBy: size.height + 50) - 25)
-                    let x = flake.x * size.width + sin(t * flake.wobble + flake.phase) * flake.drift
-                    let rect = CGRect(x: x, y: y, width: flake.size, height: flake.size)
-                    var ctx = context
-                    ctx.opacity = flake.opacity
-                    ctx.fill(Path(ellipseIn: rect), with: .color(.white))
+                    if reduceMotion {
+                        let x = flake.x * size.width
+                        let y = flake.y * size.height
+                        drawFlake(context: &context, at: CGPoint(x: x, y: y), flake: flake, spin: flake.phase)
+                        continue
+                    }
+                    let fall = CGFloat(t * flake.speed) + flake.y * travel
+                    let y = fall.truncatingRemainder(dividingBy: travel) - 40
+                    let x = flake.x * size.width
+                        + sin(t * flake.wobble + flake.phase) * flake.drift
+                        + cos(t * flake.wobble * 0.55 + flake.phase) * (flake.drift * 0.35)
+                    let spin = t * flake.spin + flake.phase
+                    drawFlake(context: &context, at: CGPoint(x: x, y: y), flake: flake, spin: spin)
                 }
             }
         }
         .allowsHitTesting(false)
         .onAppear {
-            if flakes.isEmpty {
-                flakes = (0..<intensity).map { _ in Snowflake.random() }
+            if flakes.count != intensity {
+                flakes = (0..<intensity).map { Snowflake.random(seed: $0) }
             }
         }
         .onChange(of: intensity) { _, new in
-            flakes = (0..<new).map { _ in Snowflake.random() }
+            flakes = (0..<new).map { Snowflake.random(seed: $0) }
         }
+    }
+
+    private func drawFlake(context: inout GraphicsContext, at point: CGPoint, flake: Snowflake, spin: Double) {
+        var ctx = context
+        ctx.opacity = flake.opacity
+        ctx.translateBy(x: point.x, y: point.y)
+        ctx.rotate(by: .radians(spin))
+
+        let s = flake.size
+        ctx.fill(
+            Path(ellipseIn: CGRect(x: -s * 0.5, y: -s * 0.5, width: s, height: s)),
+            with: .color(.white.opacity(0.4))
+        )
+        let arm = Path { p in
+            p.addRect(CGRect(x: -s * 0.11, y: -s * 0.55, width: s * 0.22, height: s * 1.1))
+            p.addRect(CGRect(x: -s * 0.55, y: -s * 0.11, width: s * 1.1, height: s * 0.22))
+        }
+        ctx.fill(arm, with: .color(.white))
+        ctx.rotate(by: .degrees(45))
+        let diag = Path { p in
+            p.addRect(CGRect(x: -s * 0.09, y: -s * 0.42, width: s * 0.18, height: s * 0.84))
+            p.addRect(CGRect(x: -s * 0.42, y: -s * 0.09, width: s * 0.84, height: s * 0.18))
+        }
+        ctx.opacity = flake.opacity * 0.8
+        ctx.fill(diag, with: .color(.white))
     }
 }
 
@@ -83,22 +115,44 @@ private struct Snowflake {
     var drift: CGFloat
     var phase: Double
     var opacity: Double
+    var spin: Double
 
-    static func random() -> Snowflake {
-        Snowflake(
-            x: .random(in: 0...1),
-            y: .random(in: 0...1),
-            size: .random(in: 2.0...6.5),
-            speed: .random(in: 16...48),
-            wobble: .random(in: 0.35...1.4),
-            drift: .random(in: 6...18),
-            phase: .random(in: 0...(2 * .pi)),
-            opacity: .random(in: 0.28...0.78)
+    static func random(seed: Int) -> Snowflake {
+        // Deterministic-ish spread so reloads don't "jump" all flakes.
+        var rng = SeededRNG(seed: UInt64(seed &+ 17) &* 1_099_511_628_211)
+        return Snowflake(
+            x: CGFloat(rng.nextUnit()),
+            y: CGFloat(rng.nextUnit()),
+            size: CGFloat(rng.next(in: 2.2...7.5)),
+            speed: CGFloat(rng.next(in: 22...62)),
+            wobble: rng.next(in: 0.45...1.6),
+            drift: CGFloat(rng.next(in: 8...22)),
+            phase: rng.next(in: 0...(2 * .pi)),
+            opacity: rng.next(in: 0.35...0.92),
+            spin: rng.next(in: 0.4...1.8)
         )
     }
 }
 
-/// Soft frost rim + icy veil when winter theme is on.
+private struct SeededRNG {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed == 0 ? 0x9E3779B97F4A7C15 : seed }
+    mutating func nextUInt64() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+    mutating func nextUnit() -> Double {
+        Double(nextUInt64() % 10_000) / 10_000.0
+    }
+    mutating func next(in range: ClosedRange<Double>) -> Double {
+        range.lowerBound + nextUnit() * (range.upperBound - range.lowerBound)
+    }
+}
+
+/// Soft icy wash for glass panels — **no stroke/border** (borders don't rotate with cards).
 struct WinterFrostModifier: ViewModifier {
     var enabled: Bool
     var corner: CGFloat
@@ -110,45 +164,16 @@ struct WinterFrostModifier: ViewModifier {
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(0.18),
-                                Color.cyan.opacity(0.06),
-                                Color.white.opacity(0.04)
+                                Color.white.opacity(0.10),
+                                Color.clear,
+                                Color.cyan.opacity(0.05)
                             ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
                     )
                     .blendMode(.screen)
                     .allowsHitTesting(false)
-
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.65),
-                                Color.white.opacity(0.12),
-                                Color.cyan.opacity(0.35)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1.4
-                    )
-                    .blendMode(.screen)
-                    .allowsHitTesting(false)
-
-                GeometryReader { geo in
-                    ForEach(0..<8, id: \.self) { i in
-                        Circle()
-                            .fill(Color.white.opacity(0.4))
-                            .frame(width: CGFloat([2.2, 3.0, 2.4, 3.2, 2.0, 2.8, 2.3, 3.1][i]), height: CGFloat([2.2, 3.0, 2.4, 3.2, 2.0, 2.8, 2.3, 3.1][i]))
-                            .position(
-                                x: geo.size.width * CGFloat([0.08, 0.92, 0.12, 0.88, 0.5, 0.22, 0.78, 0.65][i]),
-                                y: geo.size.height * CGFloat([0.1, 0.12, 0.88, 0.9, 0.08, 0.45, 0.55, 0.3][i])
-                            )
-                    }
-                }
-                .allowsHitTesting(false)
             }
         }
     }
@@ -157,5 +182,31 @@ struct WinterFrostModifier: ViewModifier {
 extension View {
     func winterFrost(enabled: Bool, corner: CGFloat = 28) -> some View {
         modifier(WinterFrostModifier(enabled: enabled, corner: corner))
+    }
+}
+
+/// Cool winter sky wash behind content when Winter Edition is on.
+struct WinterAmbientVeil: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.55, green: 0.78, blue: 1.0).opacity(0.14),
+                    Color.clear,
+                    Color(red: 0.7, green: 0.88, blue: 1.0).opacity(0.08)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            RadialGradient(
+                colors: [Color.white.opacity(0.12), .clear],
+                center: .topTrailing,
+                startRadius: 10,
+                endRadius: 280
+            )
+            .blendMode(.screen)
+        }
+        .allowsHitTesting(false)
+        .ignoresSafeArea()
     }
 }

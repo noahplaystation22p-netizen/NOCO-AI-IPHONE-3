@@ -3,6 +3,8 @@ import SwiftData
 
 struct DashboardView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.winterAtmosphere) private var winterAtmosphere
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var flow: PaymentFlowModel
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
     @State private var showLedger = false
@@ -34,9 +36,18 @@ struct DashboardView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 22) {
                 HStack {
-                    Text("TIMEPAY")
-                        .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                    HStack(spacing: 8) {
+                        Text("TIMEPAY")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        if winterAtmosphere {
+                            Image(systemName: "snowflake")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(TimepayTheme.accentCyan)
+                                .symbolEffect(.pulse, options: .repeating.speed(0.35), isActive: !reduceMotion)
+                                .accessibilityLabel("Winter Edition")
+                        }
+                    }
                     Spacer()
                     Button {
                         PaymentHaptics.light()

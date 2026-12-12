@@ -35,9 +35,11 @@ struct CardShopSheet: View {
 
     var body: some View {
         ZStack {
-            TimepayTheme.backgroundTop.ignoresSafeArea()
+            LiquidGlassBackground(winterEnabled: winterOn)
+
+            // Sheets sit above RootView — one light snow layer here only.
             if winterOn {
-                WinterSnowOverlay(intensity: 42)
+                WinterSnowOverlay(intensity: 40)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
             }
@@ -201,6 +203,7 @@ struct CardShopSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            // Only frost the active skin preview — list stays light (no hang).
             shopCardPreview(skinId: skin.id, frosted: winterOn && selected)
                 .frame(height: 140)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -276,6 +279,7 @@ struct CardShopSheet: View {
         )
         .frame(maxWidth: 320)
         .frame(maxHeight: 140)
+        // Frost via card chrome only (no per-card snow TimelineView).
         .environment(\.winterAtmosphere, frosted)
     }
 

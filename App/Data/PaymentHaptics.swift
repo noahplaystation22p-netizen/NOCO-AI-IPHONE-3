@@ -36,4 +36,14 @@ enum PaymentHaptics {
     static func error() {
         UINotificationFeedbackGenerator().notificationOccurred(.error)
     }
+
+    @MainActor
+    static func holdStart() {
+        UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.85)
+    }
+
+    @MainActor
+    static func stepChange() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: 1.0)
+    }
 }

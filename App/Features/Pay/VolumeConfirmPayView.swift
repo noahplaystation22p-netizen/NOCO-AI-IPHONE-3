@@ -3,11 +3,12 @@ import UIKit
 
 /// NFC/Shortcuts → Volume↑↑ → Face ID → debit → success burst + unlock.
 struct VolumeConfirmPayView: View {
-    let minutes: Int
+    let initialMinutes: Int
     var onFinished: () -> Void
 
     @Environment(\.modelContext) private var modelContext
     @StateObject private var volume = VolumeButtonMonitor()
+    @State private var minutes: Int
     @State private var phase: Phase = .awaitVolume
     @State private var pulse = false
     @State private var ring = false
@@ -19,6 +20,19 @@ struct VolumeConfirmPayView: View {
     @State private var sparkle = false
     @State private var cancelFlash = false
     @State private var dismissTask: Task<Void, Never>?
+    @State private var dragOffset: CGFloat = 0
+
+    init(minutes: Int, onFinished: @escaping () -> Void) {
+        self.initialMinutes = minutes
+        self.onFinished = onFinished
+        let clamped: Int
+        switch minutes {
+        case 10: clamped = 10
+        case 5: clamped = 5
+        default: clamped = 1
+        }
+        _minutes = State(initialValue: clamped)
+    }
 
     enum Phase: Equatable {
         case awaitVolume
@@ -29,9 +43,10 @@ struct VolumeConfirmPayView: View {
         case failed(String)
     }
 
+    private var canInteractAmount: Bool { phase == .awaitVolume }
+
     var body: some View {
         ZStack {
-            // Liquid glass wash over deep black
             ZStack {
                 (phase == .cancelled ? TimepayTheme.danger.opacity(0.55) : Color.black)
                     .ignoresSafeArea()
@@ -45,6 +60,12 @@ struct VolumeConfirmPayView: View {
             ambientGlow
 
             VStack(spacing: 24) {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 40, height: 5)
+                    .padding(.top, 10)
+                    .opacity(canInteractAmount ? 1 : 0)
+
                 HStack {
                     Spacer()
                     Button {
@@ -61,7 +82,6 @@ struct VolumeConfirmPayView: View {
                     .accessibilityLabel("Schließen")
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 12)
 
                 Spacer()
 
@@ -78,9 +98,14 @@ struct VolumeConfirmPayView: View {
                         Text("\(minutes) Minute\(minutes == 1 ? "" : "n") jetzt bezahlen")
                             .font(.system(size: 18, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
+                            .contentTransition(.numericText())
+                            .animation(.spring(response: 0.32, dampingFraction: 0.78), value: minutes)
 
                         instructionPill(icon: "speaker.plus.fill", text: "Zweimal Lauter → bezahlen")
                         instructionPill(icon: "speaker.minus.fill", text: "Zweimal Leiser → abbrechen")
+                        Text("Nach unten wischen zum Schließen")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.45))
                     }
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
@@ -109,22 +134,28 @@ struct VolumeConfirmPayView: View {
 
                 Spacer()
 
-                if case .failed = phase {
-                    Button("Nochmal") {
-                        restartAwait()
+                HStack(alignment: .bottom) {
+                    if case .failed = phase {
+                        Button("Nochmal") {
+                            restartAwait()
+                        }
+                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(Color.white, in: Capsule())
+                    } else {
+                        Spacer()
                     }
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Color.white, in: Capsule())
-                    .padding(.horizontal, 28)
-                    .padding(.bottom, 36)
-                } else {
-                    Color.clear.frame(height: 36)
+
+                    AmountHoldSwitcher(minutes: $minutes, enabled: canInteractAmount)
                 }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 36)
             }
+            .offset(y: dragOffset)
         }
+        .simultaneousGesture(dismissDrag)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 pulse = true
@@ -139,6 +170,31 @@ struct VolumeConfirmPayView: View {
             dismissTask?.cancel()
             volume.stop()
         }
+    }
+
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+            .onChanged { value in
+                guard canInteractAmount else { return }
+                // Only dismissive downward swipe (not fighting amount switcher on the right).
+                if value.startLocation.x < UIScreen.main.bounds.width - 100 {
+                    dragOffset = max(0, value.translation.height)
+                }
+            }
+            .onEnded { value in
+                guard canInteractAmount else {
+                    dragOffset = 0
+                    return
+                }
+                if value.translation.height > 120, value.startLocation.x < UIScreen.main.bounds.width - 100 {
+                    PaymentHaptics.warning()
+                    forceClose()
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+                        dragOffset = 0
+                    }
+                }
+            }
     }
 
     private var ambientGlow: some View {
@@ -180,7 +236,6 @@ struct VolumeConfirmPayView: View {
 
     private var heroOrb: some View {
         ZStack {
-            // Expanding success rings
             if phase == .success {
                 ForEach(0..<3, id: \.self) { i in
                     Circle()
@@ -190,7 +245,6 @@ struct VolumeConfirmPayView: View {
                         .opacity(ringOpacity * (1 - Double(i) * 0.25))
                 }
 
-                // Sparkles
                 ForEach(0..<8, id: \.self) { i in
                     Circle()
                         .fill(TimepayTheme.success.opacity(sparkle ? 0.9 : 0.2))
@@ -321,19 +375,19 @@ struct VolumeConfirmPayView: View {
         withAnimation(.easeInOut(duration: 0.2)) {
             phase = .processing
         }
+        let payMinutes = minutes
         let request = PaymentRequest(
-            amountMinutes: minutes,
+            amountMinutes: payMinutes,
             requestId: UUID().uuidString,
             source: .appIntent
         )
         let result = PaymentService.shared.attemptPayment(request, in: modelContext)
         if result.success {
-            UnlockLiveActivityController.shared.start(minutes: minutes)
+            ActiveSessionStore.shared.start(minutes: payMinutes)
             await playSuccessSequence()
-            // Keep success UI visible longer, then unlock (1/5/10 shortcut) → Home.
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             PaymentHaptics.soft()
-            PaymentService.shared.openUnlockShortcut(forMinutes: minutes, in: modelContext)
+            PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
             scheduleExitToHome(after: 1.6)
         } else {
             PaymentHaptics.error()
@@ -346,7 +400,6 @@ struct VolumeConfirmPayView: View {
 
     @MainActor
     private func playSuccessSequence() async {
-        // Apple-Pay-ish: soft settle → check pop → chime → hold
         PaymentHaptics.medium()
         withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
             phase = .success
@@ -376,7 +429,6 @@ struct VolumeConfirmPayView: View {
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playCancel()
         }
-        // Abrupt red cut — almost no ease
         withAnimation(.easeOut(duration: 0.08)) {
             phase = .cancelled
             cancelFlash = true

@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import UIKit
+import WidgetKit
 
 struct PaymentRequest: Equatable {
     var amountMinutes: Int
@@ -54,6 +55,7 @@ final class PaymentService {
             context.insert(ActivityDefinition(name: "Zimmer aufräumen", rewardMinutes: 10))
         }
         try? context.save()
+        syncSharedBalance(in: context)
     }
 
     func balance(in context: ModelContext) -> Int {
@@ -135,6 +137,7 @@ final class PaymentService {
         tx.status = TransactionStatus.posted.rawValue
         try? context.save()
         rememberDebounce(request)
+        syncSharedBalance(wallet.balanceMinutes)
 
         return PaymentResult(
             success: true,
@@ -161,6 +164,7 @@ final class PaymentService {
         wallet.balanceMinutes += amountMinutes
         wallet.updatedAt = .now
         try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
         return PaymentResult(
             success: true,
             message: "+\(amountMinutes) Min",
@@ -168,6 +172,42 @@ final class PaymentService {
             balanceAfter: wallet.balanceMinutes,
             amountMinutes: amountMinutes
         )
+    }
+
+    /// Refund unused session minutes (floor already applied by caller). Also frees daily limit.
+    @discardableResult
+    func creditStorno(amountMinutes: Int, in context: ModelContext) -> PaymentResult {
+        guard amountMinutes > 0, let wallet = fetchWallet(in: context) else {
+            return PaymentResult(success: false, message: "Storno fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amountMinutes)
+        }
+        let settings = settings(in: context)
+        refreshDailyLimitIfNeeded(settings)
+        let tx = LedgerTransaction(
+            kind: .credit,
+            amountMinutes: amountMinutes,
+            status: .posted,
+            source: .manual,
+            note: "Storno Restzeit (\(amountMinutes) Min)"
+        )
+        context.insert(tx)
+        wallet.balanceMinutes += amountMinutes
+        wallet.updatedAt = .now
+        settings.dailySpentMinutes = max(0, settings.dailySpentMinutes - amountMinutes)
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return PaymentResult(
+            success: true,
+            message: "Storno +\(amountMinutes) Min",
+            transactionId: tx.id,
+            balanceAfter: wallet.balanceMinutes,
+            amountMinutes: amountMinutes
+        )
+    }
+
+    func syncSharedBalance(_ minutes: Int? = nil, in context: ModelContext? = nil) {
+        let value = minutes ?? (context.map { balance(in: $0) } ?? TimepaySharedStore.balanceMinutes)
+        TimepaySharedStore.balanceMinutes = value
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func recentTransactions(in context: ModelContext, limit: Int = 20) -> [LedgerTransaction] {

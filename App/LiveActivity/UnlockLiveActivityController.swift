@@ -15,7 +15,10 @@ final class UnlockLiveActivityController {
         UnlockSessionNotifier.requestPermissionIfNeeded()
         UnlockSessionNotifier.scheduleThirtySecondWarning(minutes: mins, endDate: end)
 
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            scheduleNaturalEnd(at: end)
+            return
+        }
 
         let attributes = UnlockSessionAttributes(minutesPaid: mins)
         let state = UnlockSessionAttributes.ContentState(
@@ -36,24 +39,31 @@ final class UnlockLiveActivityController {
                 pushType: nil
             )
             current = activity
-            endTask = Task { @MainActor in
-                let ns = UInt64(mins) * 60 * 1_000_000_000
-                try? await Task.sleep(nanoseconds: ns)
-                guard !Task.isCancelled else { return }
-                await stop(immediate: true)
-            }
+            scheduleNaturalEnd(at: end)
         } catch {
-            // Live Activities may be disabled — payment still works.
+            scheduleNaturalEnd(at: end)
         }
     }
 
     func stop(immediate: Bool = false) async {
         endTask?.cancel()
         endTask = nil
+        UnlockSessionNotifier.cancelPending()
         guard let current else { return }
         let final = UnlockSessionAttributes.ContentState(endDate: Date(), label: "Vorbei")
         let policy: ActivityUIDismissalPolicy = immediate ? .immediate : .after(.now + 1)
         await current.end(.init(state: final, staleDate: nil), dismissalPolicy: policy)
         self.current = nil
+    }
+
+    private func scheduleNaturalEnd(at end: Date) {
+        endTask?.cancel()
+        let delay = max(0.1, end.timeIntervalSinceNow)
+        endTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            await stop(immediate: true)
+            ActiveSessionStore.shared.expireNaturally()
+        }
     }
 }

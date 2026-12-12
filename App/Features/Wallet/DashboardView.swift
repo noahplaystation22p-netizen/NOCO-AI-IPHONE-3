@@ -5,6 +5,7 @@ struct DashboardView: View {
     @Environment(\.modelContext) private var modelContext
     @EnvironmentObject private var flow: PaymentFlowModel
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
+    @State private var showLedger = false
 
     private var balance: Int {
         PaymentService.shared.balance(in: modelContext)
@@ -44,6 +45,8 @@ struct DashboardView: View {
 
                 VirtualTimeCard(balance: balance, cardNumber: cardNumber)
 
+                ActiveSessionBanner()
+
                 GlassCard(padding: 14, corner: 20) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -73,29 +76,56 @@ struct DashboardView: View {
                 }
 
                 if !transactions.isEmpty {
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Zuletzt")
-                                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                .foregroundStyle(TimepayTheme.textSecondary)
-                            ForEach(transactions.prefix(4), id: \.id) { tx in
+                    Button {
+                        PaymentHaptics.light()
+                        showLedger = true
+                    } label: {
+                        GlassCard {
+                            VStack(alignment: .leading, spacing: 12) {
                                 HStack {
-                                    Text(tx.note ?? tx.kind)
-                                        .foregroundStyle(TimepayTheme.textPrimary)
+                                    Text("Zuletzt")
+                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(TimepayTheme.textSecondary)
                                     Spacer()
-                                    Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
-                                        .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
+                                    Text("Alle")
+                                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(TimepayTheme.accentCyan)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
                                 }
-                                .font(.system(size: 15, weight: .medium, design: .rounded))
+                                ForEach(transactions.prefix(4), id: \.id) { tx in
+                                    HStack {
+                                        Text(previewTitle(tx))
+                                            .foregroundStyle(TimepayTheme.textPrimary)
+                                        Spacer()
+                                        Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
+                                            .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
+                                    }
+                                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                                }
                             }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 22)
             .padding(.top, 12)
             .padding(.bottom, 24)
         }
+        .onAppear {
+            ActiveSessionStore.shared.reloadFromDefaults()
+            PaymentService.shared.syncSharedBalance(in: modelContext)
+        }
+        .fullScreenCover(isPresented: $showLedger) {
+            LedgerListView()
+        }
+    }
+
+    private func previewTitle(_ tx: LedgerTransaction) -> String {
+        if (tx.note ?? "").localizedCaseInsensitiveContains("Storno") { return "Storno" }
+        return tx.note ?? tx.kind
     }
 
     private func payChip(_ minutes: Int) -> some View {

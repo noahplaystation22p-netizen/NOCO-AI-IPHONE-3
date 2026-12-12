@@ -1,0 +1,117 @@
+import SwiftUI
+import SwiftData
+
+struct ActiveSessionBanner: View {
+    @Environment(\.modelContext) private var modelContext
+    @ObservedObject private var store = ActiveSessionStore.shared
+    @State private var tick = Date()
+    @State private var stornoMessage: String?
+    @State private var stornoSuccess = false
+    @State private var busy = false
+
+    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Group {
+            if let session = store.session, session.isActive {
+                GlassCard(padding: 16, corner: 22) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Circle()
+                                .fill(TimepayTheme.success)
+                                .frame(width: 8, height: 8)
+                                .shadow(color: TimepayTheme.success.opacity(0.7), radius: 4)
+                            Text("Läuft gerade")
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                                .foregroundStyle(TimepayTheme.success)
+                            Spacer()
+                            Text(timerText(session))
+                                .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .contentTransition(.numericText())
+                        }
+
+                        Text(session.minutesPaid == 1 ? "1 Minute freigeschaltet" : "\(session.minutesPaid) Minuten freigeschaltet")
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+
+                        if let stornoMessage {
+                            Text(stornoMessage)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(stornoSuccess ? TimepayTheme.success : TimepayTheme.accentCyan)
+                                .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
+
+                        Button {
+                            Task { await cancelSession() }
+                        } label: {
+                            HStack {
+                                if busy {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "xmark.circle.fill")
+                                    Text("Stornieren")
+                                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                                }
+                            }
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background {
+                                Capsule()
+                                    .fill(TimepayTheme.danger.opacity(0.85))
+                                    .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+
+                        Text("Restzeit wird auf volle Minuten abgerundet gutgeschrieben. Jomo ggf. separat stoppen.")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary.opacity(0.85))
+                    }
+                }
+                .onReceive(timer) { date in
+                    tick = date
+                    store.reloadFromDefaults()
+                }
+            }
+        }
+        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: store.session?.endDate)
+    }
+
+    private func timerText(_ session: ActiveSession) -> String {
+        _ = tick
+        let rem = max(0, Int(session.remaining))
+        let m = rem / 60
+        let s = rem % 60
+        return String(format: "%d:%02d", m, s)
+    }
+
+    @MainActor
+    private func cancelSession() async {
+        busy = true
+        PaymentHaptics.rigid()
+        let outcome = await store.cancel(in: modelContext)
+        busy = false
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            switch outcome {
+            case .credited(let mins):
+                stornoSuccess = true
+                stornoMessage = "+\(mins) Min gutgeschrieben"
+                PaymentHaptics.success()
+            case .tooLittleRemaining:
+                stornoSuccess = false
+                stornoMessage = "Unter 1 Minute – nichts gutzuschreiben"
+                PaymentHaptics.warning()
+            case .noSession:
+                stornoSuccess = false
+                stornoMessage = nil
+            }
+        }
+        if outcome != .noSession {
+            try? await Task.sleep(nanoseconds: 2_200_000_000)
+            withAnimation { stornoMessage = nil }
+        }
+    }
+}

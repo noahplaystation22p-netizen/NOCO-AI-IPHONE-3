@@ -3,9 +3,10 @@ import SwiftUI
 import WidgetKit
 
 struct UnlockSessionLiveActivity: Widget {
+    private let openURL = URL(string: "timepay://session")!
+
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: UnlockSessionAttributes.self) { context in
-            // Lock screen / banner
             HStack(spacing: 14) {
                 ZStack {
                     Circle()
@@ -36,6 +37,7 @@ struct UnlockSessionLiveActivity: Widget {
             .padding(.vertical, 14)
             .activityBackgroundTint(Color.black.opacity(0.85))
             .activitySystemActionForegroundColor(.white)
+            .widgetURL(openURL)
 
         } dynamicIsland: { context in
             DynamicIsland {
@@ -55,9 +57,17 @@ struct UnlockSessionLiveActivity: Widget {
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text("Freigeschaltet")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
+                    Link(destination: openURL) {
+                        HStack {
+                            Image(systemName: "arrow.uturn.backward.circle.fill")
+                            Text("In TIMEPAY öffnen · Stornieren")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color.white.opacity(0.12), in: Capsule())
+                    }
                 }
             } compactLeading: {
                 Image(systemName: "checkmark.circle.fill")

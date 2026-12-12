@@ -60,7 +60,7 @@ final class PaymentFlowModel: ObservableObject {
 
             if result.success {
                 phase = .success
-                UnlockLiveActivityController.shared.start(minutes: request.amountMinutes)
+                ActiveSessionStore.shared.start(minutes: request.amountMinutes)
                 if PaymentService.shared.settings(in: context).soundEnabled {
                     PaymentSoundPlayer.shared.playSuccess()
                 }

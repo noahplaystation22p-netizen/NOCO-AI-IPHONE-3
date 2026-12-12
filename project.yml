@@ -82,6 +82,7 @@ targets:
         CODE_SIGN_IDENTITY: ""
         DEVELOPMENT_TEAM: ""
         SKIP_INSTALL: YES
+        CODE_SIGN_ENTITLEMENTS: entitlements/TIMEPAYLiveActivity.entitlements
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
     info:
       path: LiveActivity/Info.plist

@@ -68,11 +68,12 @@ jobs:
           mkdir -p build/Payload
           rm -rf build/Payload/TIMEPAY.app
           cp -R "$APP_PATH" build/Payload/TIMEPAY.app
-          # Ad-hoc sign extension first, then host app
+          # Ad-hoc sign extension first (App Group), then host app
+          EXT_ENT=entitlements/TIMEPAYLiveActivity.entitlements
           if [ -d "build/Payload/TIMEPAY.app/PlugIns" ]; then
             find build/Payload/TIMEPAY.app/PlugIns -name "*.appex" -type d | while read -r APPEX; do
               echo "Signing extension: $APPEX"
-              codesign --force --sign - --timestamp=none "$APPEX" || true
+              codesign --force --sign - --timestamp=none --entitlements "${EXT_ENT}" "$APPEX" || true
             done
           fi
           codesign --force --sign - --timestamp=none --entitlements "${ENT}" "build/Payload/TIMEPAY.app" || true

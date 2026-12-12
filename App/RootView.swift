@@ -29,6 +29,8 @@ struct RootView: View {
         .onAppear {
             PaymentService.shared.ensureSeedData(in: modelContext)
             _ = PaymentService.shared.todaySpent(in: modelContext)
+            PaymentService.shared.syncSharedBalance(in: modelContext)
+            ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
         }
@@ -100,6 +102,18 @@ struct RootView: View {
         let host = url.host?.lowercased() ?? ""
         let path = url.path.lowercased()
 
+        // Live Activity / Widget → stay in app on Home (session banner + Storno).
+        if host == "session" || host == "wallet" || host == "open"
+            || path.contains("session") || path.contains("wallet") {
+            flow.dismissVolumeConfirm()
+            flow.dismiss()
+            tab = .home
+            ActiveSessionStore.shared.reloadFromDefaults()
+            PaymentHaptics.soft()
+            return
+        }
+
+        // Shortcut x-callback → dismiss pay UI and return to iOS Home Screen.
         if host == "home" || host == "paid" || host == "stay" || path.contains("paid") || path.contains("home") {
             flow.dismissVolumeConfirm()
             flow.dismiss()

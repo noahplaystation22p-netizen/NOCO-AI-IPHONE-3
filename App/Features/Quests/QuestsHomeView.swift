@@ -5,6 +5,7 @@ struct QuestsHomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \GoalGroup.sortOrder) private var groups: [GoalGroup]
     @Query(sort: \DailyGoal.sortOrder) private var allGoals: [DailyGoal]
+    @AppStorage("timepay.quests.viewMode") private var viewModeRaw = QuestHomeViewMode.groups.rawValue
     @State private var showEditor = false
     @State private var showHistory = false
     @State private var toast = ""
@@ -12,10 +13,19 @@ struct QuestsHomeView: View {
     @State private var celebrateGroup = false
     @State private var appeared = false
 
+    private var viewMode: QuestHomeViewMode {
+        QuestHomeViewMode(rawValue: viewModeRaw) ?? .groups
+    }
+
     private var dayKey: String { QuestDay.key() }
 
     private var todayGroups: [GoalGroup] {
         groups.filter { $0.isActive() }
+    }
+
+    private var todayGoals: [DailyGoal] {
+        let ids = Set(todayGroups.map(\.id))
+        return allGoals.filter { ids.contains($0.groupId) && $0.isEnabled }
     }
 
     var body: some View {
@@ -24,6 +34,8 @@ struct QuestsHomeView: View {
                 header
                 if todayGroups.isEmpty {
                     emptyState
+                } else if viewMode == .overview {
+                    overviewList
                 } else {
                     ForEach(todayGroups, id: \.id) { group in
                         groupCard(group)
@@ -73,11 +85,26 @@ struct QuestsHomeView: View {
                 Text(greeting)
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Deine Ziele für heute")
+                Text(viewMode == .overview ? "Große Übersicht · tippen zum Abhaken" : "Deine Ziele für heute")
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
             }
             Spacer()
+            Button {
+                PaymentHaptics.light()
+                withAnimation(TimepayMotion.snappy) {
+                    viewModeRaw = (viewMode == .groups ? QuestHomeViewMode.overview : .groups).rawValue
+                }
+            } label: {
+                Image(systemName: viewMode == .overview ? "rectangle.grid.1x2" : "list.bullet.rectangle")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .frame(width: 36, height: 36)
+                    .modifier(LiquidGlassPanel(corner: 18, interactive: true))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(viewMode == .overview ? "Gruppenansicht" : "Große Übersicht")
+
             Button {
                 PaymentHaptics.light()
                 showHistory = true
@@ -89,6 +116,7 @@ struct QuestsHomeView: View {
                     .modifier(LiquidGlassPanel(corner: 18, interactive: true))
             }
             .buttonStyle(.plain)
+
             Button {
                 PaymentHaptics.light()
                 showEditor = true
@@ -135,6 +163,64 @@ struct QuestsHomeView: View {
             }
         }
     }
+
+    // MARK: - Overview (large check rows)
+
+    private var overviewList: some View {
+        VStack(spacing: 12) {
+            ForEach(todayGoals, id: \.id) { goal in
+                let done = QuestRewardEngine.shared.isGoalDone(goal.id, dayKey: dayKey, in: modelContext)
+                overviewRow(goal, done: done)
+            }
+        }
+        .opacity(appeared ? 1 : 0)
+    }
+
+    private func overviewRow(_ goal: DailyGoal, done: Bool) -> some View {
+        Button {
+            if done { uncomplete(goal) } else { complete(goal) }
+        } label: {
+            HStack(spacing: 16) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
+                    .frame(width: 40)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(goal.title)
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white.opacity(done ? 0.5 : 1))
+                        .strikethrough(done, color: .white.opacity(0.35))
+                    if !goal.detail.isEmpty {
+                        Text(goal.detail)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    } else if let groupTitle = groups.first(where: { $0.id == goal.groupId })?.title {
+                        Text(groupTitle)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                Text("+\(goal.rewardMinutes)")
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .foregroundStyle(done ? TimepayTheme.success.opacity(0.7) : TimepayTheme.accentCyan)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 18)
+            .background {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.white.opacity(done ? 0.05 : 0.09))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    }
+            }
+        }
+        .buttonStyle(GlassPrimaryButtonStyle())
+    }
+
+    // MARK: - Groups view
 
     private func groupCard(_ group: GoalGroup) -> some View {
         let goals = allGoals.filter { $0.groupId == group.id && $0.isEnabled }
@@ -219,12 +305,12 @@ struct QuestsHomeView: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: done ? "checkmark.circle.fill" : goal.iconSF)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
-                    .frame(width: 28)
+                    .frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(goal.title)
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white.opacity(done ? 0.55 : 1))
                         .strikethrough(done, color: .white.opacity(0.35))
                     if !goal.detail.isEmpty {
@@ -248,8 +334,8 @@ struct QuestsHomeView: View {
                         .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.textSecondary)
                 }
             }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 12)
             .background {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(Color.white.opacity(done ? 0.04 : 0.07))
@@ -311,6 +397,11 @@ struct QuestsHomeView: View {
             withAnimation { toastVisible = false }
         }
     }
+}
+
+private enum QuestHomeViewMode: String {
+    case groups
+    case overview
 }
 
 private struct GroupCelebrationBurst: View {

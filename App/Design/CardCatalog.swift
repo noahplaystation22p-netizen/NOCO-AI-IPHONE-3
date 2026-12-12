@@ -144,20 +144,6 @@ enum CardCatalog {
             metallic: true
         ),
         CardSkin(
-            id: "winter",
-            name: "Winter Edition",
-            tagline: "Dezenter Schneefall & Frost — einmalig freischalten",
-            priceMinutes: 5,
-            gradient: [
-                Color(red: 0.08, green: 0.14, blue: 0.24),
-                Color(red: 0.18, green: 0.28, blue: 0.40),
-                Color(red: 0.55, green: 0.72, blue: 0.88),
-                Color(red: 0.06, green: 0.10, blue: 0.18)
-            ],
-            accent: Color(red: 0.78, green: 0.92, blue: 1.0),
-            metallic: true
-        ),
-        CardSkin(
             id: "chronos",
             name: "Chronos",
             tagline: "Die Karte, die Zeit sichtbar macht — Signature Edition",
@@ -174,7 +160,12 @@ enum CardCatalog {
         )
     ]
 
+    /// Winter is an atmosphere, not a selectable skin.
+    static let winterThemePriceMinutes = 5
+
     static func skin(id: String) -> CardSkin {
-        all.first(where: { $0.id == id }) ?? all[0]
+        // Legacy: older installs may still have `winter` selected — map to Standard.
+        if id == "winter" { return all[0] }
+        return all.first(where: { $0.id == id }) ?? all[0]
     }
 }

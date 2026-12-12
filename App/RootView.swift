@@ -281,6 +281,12 @@ private struct TimepayScreen<Content: View>: View {
         ZStack {
             LiquidGlassBackground(winterEnabled: winterOn)
             content
+            // Snow above UI so flakes are visible everywhere, not only in gaps.
+            if winterOn {
+                WinterSnowOverlay(intensity: 36)
+                    .allowsHitTesting(false)
+                    .opacity(0.85)
+            }
         }
         .environment(\.winterAtmosphere, winterOn)
     }

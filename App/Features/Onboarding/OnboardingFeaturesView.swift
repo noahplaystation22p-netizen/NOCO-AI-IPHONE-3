@@ -47,7 +47,7 @@ private struct FeatureScene: Identifiable {
         .init(id: "limit", title: "Tageslimit", subtitle: "Dein Tagesbudget bleibt im Blick — Limit und Verbrauch sichtbar.", kind: .dailyLimit),
         .init(id: "prebook", title: "PRE-BOOKING", subtitle: "Nutzung vorausplanen, Rabatt nutzen, später bewusst einlösen.", kind: .prebook),
         .init(id: "nfc", title: "NFC & Kurzbefehle", subtitle: "Handy an den Tag — TIMEPAY öffnet die Zahlung und steuert Freischaltung.", kind: .nfc),
-        .init(id: "winter", title: "Winter Edition", subtitle: "Saisonale Themes im Kartenshop freischalten — die Karte kann leicht einschneien.", kind: .winter),
+        .init(id: "winter", title: "Winter Edition", subtitle: "Im Kartenshop freischalten: deine gewählte Karte wirkt eingefroren, Schnee fällt im Hintergrund.", kind: .winter),
         .init(id: "settings", title: "Sicherheit & Einstellungen", subtitle: "Regeln individuell konfigurieren und schützen — unter Konto.", kind: .settings),
         .init(id: "finale", title: "Das ist TIMEPAY.", subtitle: "Deine Zeit. Deine Regeln. Deine Entscheidung.", kind: .finale)
     ]

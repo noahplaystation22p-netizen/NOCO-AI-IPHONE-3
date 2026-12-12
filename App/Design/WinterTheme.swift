@@ -47,13 +47,13 @@ struct WinterSnowOverlay: View {
     @State private var flakes: [Snowflake] = []
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 20.0, paused: reduceMotion)) { timeline in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 : 1.0 / 24.0, paused: reduceMotion)) { timeline in
             Canvas { context, size in
                 let t = timeline.date.timeIntervalSinceReferenceDate
                 for flake in flakes {
                     let y = reduceMotion
                         ? flake.y * size.height
-                        : (flake.y * size.height + CGFloat(t * flake.speed).truncatingRemainder(dividingBy: size.height + 40) - 20)
+                        : (flake.y * size.height + CGFloat(t * flake.speed).truncatingRemainder(dividingBy: size.height + 50) - 25)
                     let x = flake.x * size.width + sin(t * flake.wobble + flake.phase) * flake.drift
                     let rect = CGRect(x: x, y: y, width: flake.size, height: flake.size)
                     var ctx = context
@@ -67,6 +67,9 @@ struct WinterSnowOverlay: View {
             if flakes.isEmpty {
                 flakes = (0..<intensity).map { _ in Snowflake.random() }
             }
+        }
+        .onChange(of: intensity) { _, new in
+            flakes = (0..<new).map { _ in Snowflake.random() }
         }
     }
 }
@@ -85,17 +88,17 @@ private struct Snowflake {
         Snowflake(
             x: .random(in: 0...1),
             y: .random(in: 0...1),
-            size: .random(in: 1.5...4.5),
-            speed: .random(in: 12...36),
-            wobble: .random(in: 0.4...1.2),
-            drift: .random(in: 4...14),
+            size: .random(in: 2.0...6.5),
+            speed: .random(in: 16...48),
+            wobble: .random(in: 0.35...1.4),
+            drift: .random(in: 6...18),
             phase: .random(in: 0...(2 * .pi)),
-            opacity: .random(in: 0.18...0.55)
+            opacity: .random(in: 0.28...0.78)
         )
     }
 }
 
-/// Soft frost rim for glass panels when winter theme is on.
+/// Soft frost rim + icy veil when winter theme is on.
 struct WinterFrostModifier: ViewModifier {
     var enabled: Bool
     var corner: CGFloat
@@ -104,29 +107,44 @@ struct WinterFrostModifier: ViewModifier {
         content.overlay {
             if enabled {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.18),
+                                Color.cyan.opacity(0.06),
+                                Color.white.opacity(0.04)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .blendMode(.screen)
+                    .allowsHitTesting(false)
+
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .strokeBorder(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(0.45),
-                                Color.white.opacity(0.08),
-                                Color.cyan.opacity(0.22)
+                                Color.white.opacity(0.65),
+                                Color.white.opacity(0.12),
+                                Color.cyan.opacity(0.35)
                             ],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        lineWidth: 1.15
+                        lineWidth: 1.4
                     )
                     .blendMode(.screen)
                     .allowsHitTesting(false)
-                // Tiny ice sparkles at corners
+
                 GeometryReader { geo in
-                    ForEach(0..<5, id: \.self) { i in
+                    ForEach(0..<8, id: \.self) { i in
                         Circle()
-                            .fill(Color.white.opacity(0.35))
-                            .frame(width: 2.5, height: 2.5)
+                            .fill(Color.white.opacity(0.4))
+                            .frame(width: CGFloat([2.2, 3.0, 2.4, 3.2, 2.0, 2.8, 2.3, 3.1][i]), height: CGFloat([2.2, 3.0, 2.4, 3.2, 2.0, 2.8, 2.3, 3.1][i]))
                             .position(
-                                x: CGFloat([12, geo.size.width - 14, 18, geo.size.width - 20, geo.size.width * 0.5][i]),
-                                y: CGFloat([14, 16, geo.size.height - 12, geo.size.height - 14, 10][i])
+                                x: geo.size.width * CGFloat([0.08, 0.92, 0.12, 0.88, 0.5, 0.22, 0.78, 0.65][i]),
+                                y: geo.size.height * CGFloat([0.1, 0.12, 0.88, 0.9, 0.08, 0.45, 0.55, 0.3][i])
                             )
                     }
                 }

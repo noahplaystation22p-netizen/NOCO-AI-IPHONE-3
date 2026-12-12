@@ -411,7 +411,7 @@ enum GoalRewardMode: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .perTask: return "Pro Quest"
+        case .perTask: return "Belohnung pro Quest"
         case .allRequired: return "Alle fertig"
         case .minimumCount: return "Ab X Stück"
         }
@@ -419,9 +419,12 @@ enum GoalRewardMode: String, CaseIterable, Identifiable, Codable {
 
     var subtitle: String {
         switch self {
-        case .perTask: return "Sofort Minuten für jede erledigte Quest"
-        case .allRequired: return "Minuten erst, wenn alle Pflicht-Quests fertig sind"
-        case .minimumCount: return "Minuten ab einer Mindestanzahl erledigter Quests"
+        case .perTask:
+            return "Jede Quest bringt sofort ihre eigenen Minuten, sobald du sie abhakst. Die Gruppenbelohnung wird nicht genutzt."
+        case .allRequired:
+            return "Erst wenn alle Pflicht-Quests der Gruppe erledigt sind, gibt es einmal die Gruppenbelohnung. Optionale Quests zählen nicht dazu."
+        case .minimumCount:
+            return "Sobald du die eingestellte Anzahl Quests erledigt hast (egal welche), gibt es einmal die Gruppenbelohnung."
         }
     }
 }

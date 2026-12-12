@@ -69,13 +69,30 @@ struct VirtualTimeCard: View {
             .winterFrost(enabled: winterAtmosphere, corner: 22)
             .overlay(alignment: .top) {
                 if winterAtmosphere {
-                    // Soft snow cap on the card edge
-                    Capsule()
-                        .fill(Color.white.opacity(0.22))
-                        .frame(height: 5)
-                        .blur(radius: 1.5)
-                        .padding(.horizontal, 28)
-                        .offset(y: 6)
+                    VStack(spacing: 0) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.35))
+                            .frame(height: 7)
+                            .blur(radius: 2)
+                            .padding(.horizontal, 24)
+                            .offset(y: 5)
+                        HStack(spacing: 10) {
+                            ForEach(0..<5, id: \.self) { _ in
+                                Circle()
+                                    .fill(Color.white.opacity(0.45))
+                                    .frame(width: 3, height: 3)
+                            }
+                        }
+                        .padding(.top, 4)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .overlay {
+                if winterAtmosphere {
+                    WinterSnowOverlay(intensity: 10)
+                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        .opacity(0.55)
                         .allowsHitTesting(false)
                 }
             }

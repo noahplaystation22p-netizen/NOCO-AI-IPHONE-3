@@ -6,18 +6,21 @@ enum OnboardingDemo {
     struct CardBalance: View {
         var balance: Int
         var winter: Bool = false
+        /// Compact height for onboarding stages so the card never covers labels.
+        var maxHeight: CGFloat = 118
         @State private var shown = 0
 
         var body: some View {
             VirtualTimeCard(
                 balance: shown,
                 cardNumber: "4242 4242 4242 1200",
-                skinId: winter ? "winter" : "classic",
+                skinId: "classic",
                 allowsFlip: false,
                 enablesMotion: false,
                 animatesShine: true
             )
-            .frame(maxHeight: 150)
+            .frame(maxWidth: 280)
+            .frame(maxHeight: maxHeight)
             .environment(\.winterAtmosphere, winter)
             .onAppear {
                 shown = 0

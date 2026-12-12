@@ -104,7 +104,7 @@ struct LiquidGlassBackground: View {
             .blendMode(.screen)
 
             if winterEnabled {
-                WinterSnowOverlay(intensity: 26)
+                WinterSnowOverlay(intensity: 48)
             }
         }
         .ignoresSafeArea()

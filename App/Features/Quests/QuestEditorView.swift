@@ -275,23 +275,42 @@ private struct GroupEditSheet: View {
                     Toggle("Aktiv", isOn: $enabled)
                 } header: {
                     Text("Gruppe")
-                } footer: {
-                    Text(mode.subtitle)
                 }
 
-                Section("Belohnung") {
-                    Picker("Art", selection: $mode) {
+                Section {
+                    Picker("Wie wird belohnt?", selection: $mode) {
                         ForEach(GoalRewardMode.allCases) { m in
                             Text(m.title).tag(m)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    Text(mode.subtitle)
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
                     if mode != .perTask {
-                        Stepper("\(groupReward) Min für die Gruppe", value: $groupReward, in: 1...180)
+                        Stepper("Gruppenbelohnung: \(groupReward) Min", value: $groupReward, in: 1...180)
+                        Text("Diese Minuten kommen einmal dazu, wenn die Bedingung erfüllt ist — nicht pro Quest.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Die Minuten stehen bei jeder einzelnen Quest (im Quest-Editor).")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                     if mode == .minimumCount {
-                        Stepper("Ab \(requiredCount) Quests", value: $requiredCount, in: 1...20)
+                        Stepper("Mindestens \(requiredCount) Quests abhaken", value: $requiredCount, in: 1...20)
+                        Text("Egal welche Quests — sobald \(requiredCount) erledigt sind, gibt’s die Gruppenbelohnung.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                    if mode == .allRequired {
+                        Text("Optionale Quests zählen nicht. Nur Pflicht-Quests müssen fertig sein.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Belohnung erklären")
                 }
                 Section("An welchen Tagen?") {
                     weekdayToggles
@@ -380,15 +399,20 @@ private struct GoalEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Quest") {
+                Section {
                     TextField("Name", text: $title)
                     TextField("Kurznotiz (optional)", text: $detail)
-                    Toggle("Optional", isOn: $isOptional)
+                    Toggle("Optional (nicht Pflicht)", isOn: $isOptional)
                     Toggle("Aktiv", isOn: $enabled)
-                    VStack(alignment: .leading) {
-                        Text("+\(Int(minutes)) Min")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Belohnung dieser Quest: +\(Int(minutes)) Min")
                         Slider(value: $minutes, in: 1...60, step: 1)
+                        Text("Wirkt bei „Belohnung pro Quest“ sofort. Bei Gruppenbelohnung eher als Orientierung.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
+                } header: {
+                    Text("Quest")
                 }
                 Section("Symbol") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {

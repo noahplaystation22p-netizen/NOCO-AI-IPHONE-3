@@ -97,16 +97,61 @@ final class PaymentService {
     }
 
     func selectCard(id: String, in context: ModelContext) -> Bool {
-        guard let wallet = fetchWallet(in: context), wallet.ownsCard(id) else { return false }
-        wallet.selectedCardId = id
+        let resolved = id == "winter" ? "classic" : id
+        guard let wallet = fetchWallet(in: context), wallet.ownsCard(resolved) || resolved == "classic" else { return false }
+        if resolved == "classic", !wallet.ownsCard("classic") {
+            wallet.addOwnedCard("classic")
+        }
+        wallet.selectedCardId = resolved
         wallet.updatedAt = .now
         try? context.save()
         return true
     }
 
+    /// One-time Winter Edition unlock (atmosphere on any selected skin).
+    @discardableResult
+    func purchaseWinterTheme(in context: ModelContext) -> PaymentResult {
+        let price = CardCatalog.winterThemePriceMinutes
+        let s = settings(in: context)
+        if s.winterThemeOwned || fetchWalletOwnsWinter(in: context) {
+            s.winterThemeOwned = true
+            s.winterThemeEnabled = true
+            try? context.save()
+            return PaymentResult(success: true, message: "Winter Theme aktiv", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: 0)
+        }
+        guard let wallet = fetchWallet(in: context) else {
+            return PaymentResult(success: false, message: "Kein Zeitkonto", transactionId: nil, balanceAfter: 0, amountMinutes: price)
+        }
+        guard wallet.balanceMinutes >= price else {
+            return PaymentResult(success: false, message: "Nicht genügend Guthaben", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: price)
+        }
+        let tx = LedgerTransaction(
+            kind: .debit,
+            amountMinutes: price,
+            status: .posted,
+            source: .manual,
+            note: "Winter Edition"
+        )
+        context.insert(tx)
+        wallet.balanceMinutes -= price
+        wallet.updatedAt = .now
+        wallet.addOwnedCard("winter")
+        if wallet.selectedCardId == "winter" {
+            wallet.selectedCardId = "classic"
+        }
+        s.winterThemeOwned = true
+        s.winterThemeEnabled = true
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return PaymentResult(success: true, message: "Winter Edition freigeschaltet", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: price)
+    }
+
     /// Spend minutes on a card skin (does not consume daily screen-time limit).
     @discardableResult
     func purchaseCard(id: String, in context: ModelContext) -> PaymentResult {
+        if id == "winter" {
+            return purchaseWinterTheme(in: context)
+        }
         let skin = CardCatalog.skin(id: id)
         guard let wallet = fetchWallet(in: context) else {
             return PaymentResult(success: false, message: "Kein Zeitkonto", transactionId: nil, balanceAfter: 0, amountMinutes: skin.priceMinutes)
@@ -139,11 +184,6 @@ final class PaymentService {
             wallet.updatedAt = .now
             wallet.addOwnedCard(id)
             wallet.selectedCardId = id
-            if id == "winter" {
-                let s = settings(in: context)
-                s.winterThemeOwned = true
-                s.winterThemeEnabled = true
-            }
             try? context.save()
             syncSharedBalance(wallet.balanceMinutes)
             return PaymentResult(
@@ -156,11 +196,6 @@ final class PaymentService {
         } else {
             wallet.addOwnedCard(id)
             wallet.selectedCardId = id
-            if id == "winter" {
-                let s = settings(in: context)
-                s.winterThemeOwned = true
-                s.winterThemeEnabled = true
-            }
             try? context.save()
             return PaymentResult(success: true, message: "\(skin.name) aktiv", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: 0)
         }

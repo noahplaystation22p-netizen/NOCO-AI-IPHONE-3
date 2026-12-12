@@ -122,6 +122,8 @@ final class AppSettings {
     var dailySpentMinutes: Int = 0
     /// Calendar day key `yyyy-MM-dd` for the spent counter.
     var dailySpentDayKey: String = ""
+    /// Max seconds between the two volume presses (default 0.9 = comfortable).
+    var volumeDoubleWindow: Double = 0.9
 
     init(
         dailyLimitMinutes: Int = 180,
@@ -132,7 +134,8 @@ final class AppSettings {
         unlockShortcut10Min: String = "",
         debounceSeconds: Int = 3,
         dailySpentMinutes: Int = 0,
-        dailySpentDayKey: String = ""
+        dailySpentDayKey: String = "",
+        volumeDoubleWindow: Double = 0.9
     ) {
         self.dailyLimitMinutes = dailyLimitMinutes
         self.defaultPayMinutes = defaultPayMinutes
@@ -143,6 +146,7 @@ final class AppSettings {
         self.debounceSeconds = debounceSeconds
         self.dailySpentMinutes = dailySpentMinutes
         self.dailySpentDayKey = dailySpentDayKey
+        self.volumeDoubleWindow = volumeDoubleWindow
     }
 
     func unlockShortcut(forMinutes minutes: Int) -> String {

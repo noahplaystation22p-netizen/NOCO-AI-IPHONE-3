@@ -19,5 +19,7 @@
 	<string>TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>NSMotionUsageDescription</key>
+	<string>TIMEPAY nutzt die Bewegungssensoren für die Karten-Neigung.</string>
 </dict>
 </plist>

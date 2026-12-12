@@ -10,6 +10,7 @@ struct SettingsView: View {
     @State private var unlock5 = ""
     @State private var unlock10 = ""
     @State private var debounce = 3
+    @State private var volumeWindow = 0.9
     @State private var toast = ""
     @State private var toastVisible = false
 
@@ -82,7 +83,7 @@ struct SettingsView: View {
                 }
 
                 settingsCard {
-                    sectionLabel("Sicherheit")
+                    sectionLabel("Sicherheit & Tasten")
                     modernStepper(
                         title: "Doppel-Scan-Schutz",
                         value: "\(debounce) s",
@@ -90,6 +91,16 @@ struct SettingsView: View {
                         onPlus: { debounce = min(30, debounce + 1) }
                     )
                     Text("Debounce = kurze Sperre gegen Doppelabbuchung beim gleichen Scan.")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    Divider().overlay(Color.white.opacity(0.08))
+                    modernStepper(
+                        title: "Lauter/Leiser-Fenster",
+                        value: String(format: "%.1fs", volumeWindow),
+                        onMinus: { volumeWindow = max(0.5, (volumeWindow * 10 - 1).rounded() / 10) },
+                        onPlus: { volumeWindow = min(1.4, (volumeWindow * 10 + 1).rounded() / 10) }
+                    )
+                    Text("Zeit zwischen den zwei Volume-Klicks. Höher = entspannter (nicht so schnell).")
                         .font(.system(size: 12, weight: .regular, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                     Divider().overlay(Color.white.opacity(0.08))
@@ -127,6 +138,7 @@ struct SettingsView: View {
         .onChange(of: soundEnabled) { _, _ in autosave() }
         .onChange(of: dailyLimit) { _, _ in autosave() }
         .onChange(of: debounce) { _, _ in autosave() }
+        .onChange(of: volumeWindow) { _, _ in autosave() }
         .onChange(of: unlock1) { _, _ in autosave() }
         .onChange(of: unlock5) { _, _ in autosave() }
         .onChange(of: unlock10) { _, _ in autosave() }
@@ -251,6 +263,7 @@ struct SettingsView: View {
         unlock5 = s.unlockShortcut5Min
         unlock10 = s.unlockShortcut10Min
         debounce = s.debounceSeconds
+        volumeWindow = s.volumeDoubleWindow > 0 ? s.volumeDoubleWindow : 0.9
     }
 
     private func save() {
@@ -262,6 +275,7 @@ struct SettingsView: View {
         s.unlockShortcut5Min = PaymentService.resolveShortcutName(from: unlock5)
         s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
         s.debounceSeconds = debounce
+        s.volumeDoubleWindow = volumeWindow
         try? modelContext.save()
         unlock1 = s.unlockShortcutName
         unlock5 = s.unlockShortcut5Min

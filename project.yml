@@ -31,6 +31,9 @@ targets:
       - sdk: AppIntents.framework
       - sdk: LocalAuthentication.framework
       - sdk: ActivityKit.framework
+      - sdk: MediaPlayer.framework
+      - sdk: CoreMotion.framework
+      - sdk: UserNotifications.framework
       - target: TIMEPAYLiveActivity
         embed: true
     settings:
@@ -43,6 +46,7 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         INFOPLIST_KEY_NFCReaderUsageDescription: TIMEPAY liest NFC-Tags, um Bildschirmzeit wie eine kontaktlose Zahlung freizuschalten.
         INFOPLIST_KEY_NSFaceIDUsageDescription: TIMEPAY nutzt Face ID, um NFC-Zahlungen freizugeben.
+        INFOPLIST_KEY_NSMotionUsageDescription: TIMEPAY nutzt die Bewegungssensoren für die Karten-Neigung.
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: NO

@@ -3,6 +3,10 @@ import SwiftData
 
 @main
 struct TIMEPAYApp: App {
+    init() {
+        UnlockSessionNotifier.requestPermissionIfNeeded()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

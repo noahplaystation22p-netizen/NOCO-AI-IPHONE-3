@@ -3,7 +3,6 @@ import Foundation
 import UIKit
 
 /// Detects hardware volume taps via AVAudioSession outputVolume KVO.
-/// Double volume-up / double volume-down within a short window.
 @MainActor
 final class VolumeButtonMonitor: ObservableObject {
     enum Event {
@@ -12,21 +11,29 @@ final class VolumeButtonMonitor: ObservableObject {
     }
 
     var onEvent: ((Event) -> Void)?
+    /// Max gap between the two presses (seconds). Default ~0.9 — not ultra-strict.
+    var doubleTapWindow: TimeInterval = 0.9
 
     private var observation: NSKeyValueObservation?
     private var lastVolume: Float = AVAudioSession.sharedInstance().outputVolume
     private var upTimestamps: [Date] = []
     private var downTimestamps: [Date] = []
-    private let window: TimeInterval = 0.55
     private var silentPlayer: AVAudioPlayer?
     private var isRunning = false
 
-    func start() {
+    func start(window: TimeInterval? = nil) {
+        if let window { doubleTapWindow = window }
         guard !isRunning else { return }
         isRunning = true
         activateSession()
         keepSessionAlive()
-        lastVolume = AVAudioSession.sharedInstance().outputVolume
+        // Park mid-range so both Lauter and Leiser always produce deltas.
+        SystemVolume.center()
+        lastVolume = 0.5
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            self?.lastVolume = AVAudioSession.sharedInstance().outputVolume
+        }
+
         observation = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, change in
             guard let self, let newValue = change.newValue else { return }
             Task { @MainActor in
@@ -48,30 +55,41 @@ final class VolumeButtonMonitor: ObservableObject {
     private func handleVolumeChange(_ newValue: Float) {
         let delta = newValue - lastVolume
         lastVolume = newValue
-        // Ignore tiny noise
-        guard abs(delta) > 0.001 else { return }
+        guard abs(delta) > 0.0005 else { return }
 
         let now = Date()
         if delta > 0 {
             upTimestamps.append(now)
-            upTimestamps = upTimestamps.filter { now.timeIntervalSince($0) <= window }
+            upTimestamps = upTimestamps.filter { now.timeIntervalSince($0) <= doubleTapWindow }
             if upTimestamps.count >= 2 {
                 upTimestamps.removeAll()
                 downTimestamps.removeAll()
+                PaymentHaptics.rigid()
                 onEvent?(.doubleVolumeUp)
+                recenterSoon()
             }
         } else {
             downTimestamps.append(now)
-            downTimestamps = downTimestamps.filter { now.timeIntervalSince($0) <= window }
+            downTimestamps = downTimestamps.filter { now.timeIntervalSince($0) <= doubleTapWindow }
             if downTimestamps.count >= 2 {
                 downTimestamps.removeAll()
                 upTimestamps.removeAll()
+                PaymentHaptics.warning()
                 onEvent?(.doubleVolumeDown)
+                recenterSoon()
             }
         }
 
-        // Nudge volume away from 0/1 so further taps keep firing
-        nudgeVolumeAwayFromEdges(newValue)
+        if newValue <= 0.04 || newValue >= 0.96 {
+            recenterSoon()
+        }
+    }
+
+    private func recenterSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            SystemVolume.center()
+            self.lastVolume = 0.5
+        }
     }
 
     private func activateSession() {
@@ -79,12 +97,9 @@ final class VolumeButtonMonitor: ObservableObject {
             try AVAudioSession.sharedInstance().setActive(false)
             try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            // Best-effort; volume observation may still work.
-        }
+        } catch {}
     }
 
-    /// Near-silent loop keeps AVAudioSession active so volume KVO keeps firing.
     private func keepSessionAlive() {
         let url = Bundle.main.url(forResource: "silent_keepalive", withExtension: "wav")
             ?? Bundle.main.url(forResource: "payment_success", withExtension: "wav")
@@ -96,12 +111,5 @@ final class VolumeButtonMonitor: ObservableObject {
             silentPlayer?.prepareToPlay()
             silentPlayer?.play()
         } catch {}
-    }
-
-    private func nudgeVolumeAwayFromEdges(_ volume: Float) {
-        // Soft reset tracking when stuck at rails; iOS still delivers events near edges inconsistently.
-        if volume <= 0.001 || volume >= 0.999 {
-            lastVolume = volume
-        }
     }
 }

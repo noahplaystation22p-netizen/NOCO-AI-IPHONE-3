@@ -126,12 +126,14 @@ struct VolumeConfirmPayView: View {
             }
         }
         .onAppear {
-            withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
+            withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                 pulse = true
                 ring = true
             }
             bindVolume()
-            volume.start()
+            let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
+            volume.start(window: max(0.45, min(1.4, window)))
+            PaymentHaptics.soft()
         }
         .onDisappear {
             dismissTask?.cancel()
@@ -344,22 +346,28 @@ struct VolumeConfirmPayView: View {
 
     @MainActor
     private func playSuccessSequence() async {
-        PaymentHaptics.success()
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.68)) {
+        // Apple-Pay-ish: soft settle → check pop → chime → hold
+        PaymentHaptics.medium()
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) {
             phase = .success
             successBurst = true
+            ringExpand = 1.15
+            ringOpacity = 0.9
+        }
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.62)) {
             checkScale = 1.0
             checkOpacity = 1
-            ringExpand = 1.45
-            ringOpacity = 1
             sparkle = true
+            ringExpand = 1.55
         }
+        PaymentHaptics.success()
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playSuccess()
         }
-        try? await Task.sleep(nanoseconds: 280_000_000)
+        try? await Task.sleep(nanoseconds: 220_000_000)
         PaymentHaptics.soft()
-        try? await Task.sleep(nanoseconds: 900_000_000)
+        try? await Task.sleep(nanoseconds: 1_050_000_000)
     }
 
     private func cancelPay() {

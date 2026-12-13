@@ -52,12 +52,74 @@ struct SettingsView: View {
     @State private var showBackup = false
 
     var body: some View {
-        settingsRoot
+        settingsScroll
+            .overlay(alignment: .top) { helpBannerOverlay }
+            .onAppear { load() }
+            .onDisappear { autosave() }
+            .modifier(SettingsAutosaveModifier(
+                soundEnabled: $soundEnabled,
+                soundVolume: $soundVolume,
+                paySoundId: $paySoundId,
+                declineSoundId: $declineSoundId,
+                hapticProfile: $hapticProfile,
+                debounce: $debounce,
+                volumeWindow: $volumeWindow,
+                unlock1: $unlock1,
+                unlock5: $unlock5,
+                unlock10: $unlock10,
+                lockShortcut: $lockShortcut,
+                opensUnlockShortcut: $opensUnlockShortcut,
+                postPayDestination: $postPayDestination,
+                showHowOnLaunch: $showHowOnLaunch,
+                defaultPay: $defaultPay,
+                onSave: { autosave() }
+            ))
+            .modifier(SettingsStorySheetsModifier(
+                showOnboardingHub: $showOnboardingHub,
+                showWhatOnboarding: $showWhatOnboarding,
+                showWhyOnboarding: $showWhyOnboarding,
+                showFeaturesOnboarding: $showFeaturesOnboarding,
+                showWhyStory: $showWhyStory,
+                showHowStory: $showHowStory,
+                showFreezeStory: $showFreezeStory
+            ))
+            .modifier(SettingsWalletSheetsModifier(
+                modelContext: modelContext,
+                showSavingsIntro: $showSavingsIntro,
+                showSavings: $showSavings,
+                showCredit: $showCredit,
+                showBackup: $showBackup,
+                showDonate: $showDonate,
+                showPreBooking: $showPreBooking,
+                onSavingsOpened: {
+                    showSavingsIntro = false
+                    showSavings = true
+                    flash("Sparkonto eröffnet")
+                },
+                onSavingsCancel: { showSavingsIntro = false }
+            ))
+            .modifier(SettingsGuardSheetsModifier(
+                modelContext: modelContext,
+                dailyLimit: $dailyLimit,
+                salaryEnabled: $salaryEnabled,
+                salaryAmount: $salaryAmount,
+                salaryFrequency: $salaryFrequency,
+                showLimitEditor: $showLimitEditor,
+                showLockEditor: $showLockEditor,
+                showSalaryEditor: $showSalaryEditor,
+                showQuestDayReset: $showQuestDayReset,
+                showSalaryLockEditor: $showSalaryLockEditor,
+                showFreezeGate: $showFreezeGate,
+                showSchedule: $showSchedule,
+                showCooling: $showCooling,
+                showCooldown: $showCooldown,
+                showGlobalGuard: $showGlobalGuard,
+                flash: { flash($0) }
+            ))
     }
 
-    private var settingsRoot: some View {
-        settingsScroll
-            .overlay(alignment: .top) {
+    private var helpBannerOverlay: some View {
+        Group {
             if helpVisible {
                 Text(helpText)
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -75,189 +137,6 @@ struct SettingsView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
             }
-        }
-        .onAppear { load() }
-        .onChange(of: soundEnabled) { _, _ in autosave() }
-        .onChange(of: soundVolume) { _, _ in autosave() }
-        .onChange(of: paySoundId) { _, _ in autosave() }
-        .onChange(of: declineSoundId) { _, _ in autosave() }
-        .onChange(of: hapticProfile) { _, _ in autosave() }
-        .onChange(of: debounce) { _, _ in autosave() }
-        .onChange(of: volumeWindow) { _, _ in autosave() }
-        .onChange(of: unlock1) { _, _ in autosave() }
-        .onChange(of: unlock5) { _, _ in autosave() }
-        .onChange(of: unlock10) { _, _ in autosave() }
-        .onChange(of: lockShortcut) { _, _ in autosave() }
-        .onChange(of: opensUnlockShortcut) { _, _ in autosave() }
-        .onChange(of: postPayDestination) { _, _ in autosave() }
-        .onChange(of: showHowOnLaunch) { _, _ in autosave() }
-        .sheet(isPresented: $showOnboardingHub) {
-            OnboardingHubView()
-                .presentationDetents([.large])
-        }
-        .fullScreenCover(isPresented: $showWhatOnboarding) {
-            OnboardingWhatIsView()
-        }
-        .fullScreenCover(isPresented: $showWhyOnboarding) {
-            OnboardingWhyView()
-        }
-        .fullScreenCover(isPresented: $showFeaturesOnboarding) {
-            OnboardingFeaturesView()
-        }
-        .fullScreenCover(isPresented: $showWhyStory) {
-            WhyTimepayStoryView()
-        }
-        .fullScreenCover(isPresented: $showHowStory) {
-            HowTimepayWorksStoryView()
-        }
-        .fullScreenCover(isPresented: $showFreezeStory) {
-            AccountFreezeStoryView()
-        }
-        .sheet(isPresented: $showSavingsIntro) {
-            SavingsIntroView {
-                _ = PaymentService.shared.openSavingsAccount(in: modelContext)
-                showSavingsIntro = false
-                showSavings = true
-                flash("Sparkonto eröffnet")
-            } onCancel: {
-                showSavingsIntro = false
-            }
-            .presentationDetents([.medium])
-        }
-        .sheet(isPresented: $showSavings) {
-            SavingsAccountView()
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showCredit) {
-            CreditView()
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showBackup) {
-            BackupSheet()
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showDonate) {
-            NavigationStack {
-                DonateView()
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Fertig") { showDonate = false }
-                                .foregroundStyle(TimepayTheme.accentCyan)
-                        }
-                    }
-            }
-            .presentationDetents([.large])
-            .preferredColorScheme(.dark)
-        }
-        .onChange(of: defaultPay) { _, _ in autosave() }
-        .sheet(isPresented: $showLimitEditor) {
-            DailyLimitEditSheet(current: dailyLimit) { newValue in
-                showLimitEditor = false
-                let result = PaymentService.shared.updateDailyLimit(newValue, in: modelContext)
-                if result.ok {
-                    dailyLimit = PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
-                    flash(result.message)
-                } else {
-                    flash(result.message)
-                }
-            } onCancel: {
-                showLimitEditor = false
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showLockEditor) {
-            LimitLockEditSheet(
-                currentSeconds: PaymentService.shared.settings(in: modelContext).limitChangeLockSeconds
-            ) { seconds in
-                showLockEditor = false
-                let result = PaymentService.shared.updateLimitLockSeconds(seconds, in: modelContext)
-                flash(result.message)
-            } onCancel: {
-                showLockEditor = false
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showSalaryEditor) {
-            let s = PaymentService.shared.settings(in: modelContext)
-            SalaryEditSheet(
-                enabled: salaryEnabled,
-                amount: salaryAmount,
-                frequency: salaryFrequency,
-                payHour: s.salaryPayHour,
-                weekday: s.salaryWeekday,
-                monthDay: s.salaryMonthDay
-            ) { enabled, amount, freq, hour, weekday, monthDay in
-                showSalaryEditor = false
-                let result = PaymentService.shared.updateSalary(
-                    enabled: enabled,
-                    amountMinutes: amount,
-                    frequency: freq.rawValue,
-                    payHour: hour,
-                    weekday: weekday,
-                    monthDay: monthDay,
-                    in: modelContext
-                )
-                if result.ok {
-                    salaryEnabled = enabled
-                    salaryAmount = amount
-                    salaryFrequency = freq
-                    SalaryService.rescheduleReminder(in: modelContext)
-                }
-                flash(result.message)
-            } onCancel: {
-                showSalaryEditor = false
-            }
-            .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showQuestDayReset) {
-            QuestDayResetSheet(
-                currentHour: PaymentService.shared.settings(in: modelContext).questDayResetHour
-            ) { hour in
-                showQuestDayReset = false
-                let result = PaymentService.shared.updateQuestDayResetHour(hour, in: modelContext)
-                flash(result.message)
-            } onCancel: {
-                showQuestDayReset = false
-            }
-            .presentationDetents([.medium])
-        }
-        .sheet(isPresented: $showSalaryLockEditor) {
-            LimitLockEditSheet(
-                currentSeconds: PaymentService.shared.settings(in: modelContext).salaryChangeLockSeconds
-            ) { seconds in
-                showSalaryLockEditor = false
-                let result = PaymentService.shared.updateSalaryLockSeconds(seconds, in: modelContext)
-                flash(result.message)
-            } onCancel: {
-                showSalaryLockEditor = false
-            }
-            .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showFreezeGate) {
-            AccountFreezeGateSheet {
-                flash("Konto eingefroren")
-            }
-            .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showSchedule) {
-            FreezeScheduleListView()
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showCooling) {
-            CoolingPeriodSettingsView()
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showCooldown) {
-            PaymentCooldownSettingsView()
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showGlobalGuard) {
-            GlobalGuardSettingsView()
-                .presentationDetents([.large])
-        }
-        .sheet(isPresented: $showPreBooking) {
-            PreBookingHubView()
-                .presentationDetents([.large])
         }
     }
 
@@ -1197,5 +1076,230 @@ struct SettingsView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
             withAnimation(.easeIn(duration: 0.25)) { toastVisible = false }
         }
+    }
+}
+
+// MARK: - Settings modifiers (split so the type-checker finishes)
+
+private struct SettingsAutosaveModifier: ViewModifier {
+    @Binding var soundEnabled: Bool
+    @Binding var soundVolume: Double
+    @Binding var paySoundId: String
+    @Binding var declineSoundId: String
+    @Binding var hapticProfile: String
+    @Binding var debounce: Int
+    @Binding var volumeWindow: Double
+    @Binding var unlock1: String
+    @Binding var unlock5: String
+    @Binding var unlock10: String
+    @Binding var lockShortcut: String
+    @Binding var opensUnlockShortcut: Bool
+    @Binding var postPayDestination: PostPayDestination
+    @Binding var showHowOnLaunch: Bool
+    @Binding var defaultPay: Int
+    var onSave: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: soundEnabled) { _, _ in onSave() }
+            .onChange(of: soundVolume) { _, _ in onSave() }
+            .onChange(of: paySoundId) { _, _ in onSave() }
+            .onChange(of: declineSoundId) { _, _ in onSave() }
+            .onChange(of: hapticProfile) { _, _ in onSave() }
+            .onChange(of: debounce) { _, _ in onSave() }
+            .onChange(of: volumeWindow) { _, _ in onSave() }
+            .onChange(of: unlock1) { _, _ in onSave() }
+            .onChange(of: unlock5) { _, _ in onSave() }
+            .onChange(of: unlock10) { _, _ in onSave() }
+            .onChange(of: lockShortcut) { _, _ in onSave() }
+            .onChange(of: opensUnlockShortcut) { _, _ in onSave() }
+            .onChange(of: postPayDestination) { _, _ in onSave() }
+            .onChange(of: showHowOnLaunch) { _, _ in onSave() }
+            .onChange(of: defaultPay) { _, _ in onSave() }
+    }
+}
+
+private struct SettingsStorySheetsModifier: ViewModifier {
+    @Binding var showOnboardingHub: Bool
+    @Binding var showWhatOnboarding: Bool
+    @Binding var showWhyOnboarding: Bool
+    @Binding var showFeaturesOnboarding: Bool
+    @Binding var showWhyStory: Bool
+    @Binding var showHowStory: Bool
+    @Binding var showFreezeStory: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showOnboardingHub) {
+                OnboardingHubView().presentationDetents([.large])
+            }
+            .fullScreenCover(isPresented: $showWhatOnboarding) { OnboardingWhatIsView() }
+            .fullScreenCover(isPresented: $showWhyOnboarding) { OnboardingWhyView() }
+            .fullScreenCover(isPresented: $showFeaturesOnboarding) { OnboardingFeaturesView() }
+            .fullScreenCover(isPresented: $showWhyStory) { WhyTimepayStoryView() }
+            .fullScreenCover(isPresented: $showHowStory) { HowTimepayWorksStoryView() }
+            .fullScreenCover(isPresented: $showFreezeStory) { AccountFreezeStoryView() }
+    }
+}
+
+private struct SettingsWalletSheetsModifier: ViewModifier {
+    var modelContext: ModelContext
+    @Binding var showSavingsIntro: Bool
+    @Binding var showSavings: Bool
+    @Binding var showCredit: Bool
+    @Binding var showBackup: Bool
+    @Binding var showDonate: Bool
+    @Binding var showPreBooking: Bool
+    var onSavingsOpened: () -> Void
+    var onSavingsCancel: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showSavingsIntro) {
+                SavingsIntroView(onOpen: onSavingsOpened, onCancel: onSavingsCancel)
+                    .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showSavings) {
+                SavingsAccountView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showCredit) {
+                CreditView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showBackup) {
+                BackupSheet().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showDonate) {
+                NavigationStack {
+                    DonateView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("Fertig") { showDonate = false }
+                                    .foregroundStyle(TimepayTheme.accentCyan)
+                            }
+                        }
+                }
+                .presentationDetents([.large])
+                .preferredColorScheme(.dark)
+            }
+            .sheet(isPresented: $showPreBooking) {
+                PreBookingHubView().presentationDetents([.large])
+            }
+    }
+}
+
+private struct SettingsGuardSheetsModifier: ViewModifier {
+    var modelContext: ModelContext
+    @Binding var dailyLimit: Int
+    @Binding var salaryEnabled: Bool
+    @Binding var salaryAmount: Int
+    @Binding var salaryFrequency: SalaryFrequency
+    @Binding var showLimitEditor: Bool
+    @Binding var showLockEditor: Bool
+    @Binding var showSalaryEditor: Bool
+    @Binding var showQuestDayReset: Bool
+    @Binding var showSalaryLockEditor: Bool
+    @Binding var showFreezeGate: Bool
+    @Binding var showSchedule: Bool
+    @Binding var showCooling: Bool
+    @Binding var showCooldown: Bool
+    @Binding var showGlobalGuard: Bool
+    var flash: (String) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showLimitEditor) {
+                DailyLimitEditSheet(current: dailyLimit) { newValue in
+                    showLimitEditor = false
+                    let result = PaymentService.shared.updateDailyLimit(newValue, in: modelContext)
+                    if result.ok {
+                        dailyLimit = PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+                    }
+                    flash(result.message)
+                } onCancel: {
+                    showLimitEditor = false
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showLockEditor) {
+                LimitLockEditSheet(
+                    currentSeconds: PaymentService.shared.settings(in: modelContext).limitChangeLockSeconds
+                ) { seconds in
+                    showLockEditor = false
+                    flash(PaymentService.shared.updateLimitLockSeconds(seconds, in: modelContext).message)
+                } onCancel: {
+                    showLockEditor = false
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showSalaryEditor) {
+                let s = PaymentService.shared.settings(in: modelContext)
+                SalaryEditSheet(
+                    enabled: salaryEnabled,
+                    amount: salaryAmount,
+                    frequency: salaryFrequency,
+                    payHour: s.salaryPayHour,
+                    weekday: s.salaryWeekday,
+                    monthDay: s.salaryMonthDay
+                ) { enabled, amount, freq, hour, weekday, monthDay in
+                    showSalaryEditor = false
+                    let result = PaymentService.shared.updateSalary(
+                        enabled: enabled,
+                        amountMinutes: amount,
+                        frequency: freq.rawValue,
+                        payHour: hour,
+                        weekday: weekday,
+                        monthDay: monthDay,
+                        in: modelContext
+                    )
+                    if result.ok {
+                        salaryEnabled = enabled
+                        salaryAmount = amount
+                        salaryFrequency = freq
+                        SalaryService.rescheduleReminder(in: modelContext)
+                    }
+                    flash(result.message)
+                } onCancel: {
+                    showSalaryEditor = false
+                }
+                .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showQuestDayReset) {
+                QuestDayResetSheet(
+                    currentHour: PaymentService.shared.settings(in: modelContext).questDayResetHour
+                ) { hour in
+                    showQuestDayReset = false
+                    flash(PaymentService.shared.updateQuestDayResetHour(hour, in: modelContext).message)
+                } onCancel: {
+                    showQuestDayReset = false
+                }
+                .presentationDetents([.medium])
+            }
+            .sheet(isPresented: $showSalaryLockEditor) {
+                LimitLockEditSheet(
+                    currentSeconds: PaymentService.shared.settings(in: modelContext).salaryChangeLockSeconds
+                ) { seconds in
+                    showSalaryLockEditor = false
+                    flash(PaymentService.shared.updateSalaryLockSeconds(seconds, in: modelContext).message)
+                } onCancel: {
+                    showSalaryLockEditor = false
+                }
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showFreezeGate) {
+                AccountFreezeGateSheet { flash("Konto eingefroren") }
+                    .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showSchedule) {
+                FreezeScheduleListView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showCooling) {
+                CoolingPeriodSettingsView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showCooldown) {
+                PaymentCooldownSettingsView().presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showGlobalGuard) {
+                GlobalGuardSettingsView().presentationDetents([.large])
+            }
     }
 }

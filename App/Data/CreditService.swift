@@ -2,6 +2,7 @@ import Foundation
 import SwiftData
 
 /// Time credit: borrow minutes now, repay at least 2× later — rate depends on creditworthiness.
+@MainActor
 enum CreditService {
 
     enum Tier: String, CaseIterable {

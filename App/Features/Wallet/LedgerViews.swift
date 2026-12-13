@@ -80,16 +80,23 @@ struct LedgerListView: View {
                         atTop = minY >= -2
                     }
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 20)
+                        DragGesture(minimumDistance: 24)
                             .onChanged { value in
-                                guard atTop, value.translation.height > 0 else {
+                                // Only pull-down dismiss chrome — never steal normal upward scrolling.
+                                guard atTop, value.translation.height > 8,
+                                      abs(value.translation.height) > abs(value.translation.width) else {
                                     dragOffset = 0
                                     return
                                 }
-                                dragOffset = value.translation.height * 0.35
+                                dragOffset = value.translation.height * 0.32
                             }
                             .onEnded { value in
-                                if atTop, value.translation.height > 110 {
+                                let pull = value.translation.height
+                                let flick = value.predictedEndTranslation.height
+                                // Fast flick upward while at top also dismisses (sheet-away).
+                                let dismissDown = atTop && pull > 100
+                                let dismissFlickUp = atTop && pull < -20 && flick < -160
+                                if dismissDown || dismissFlickUp {
                                     PaymentHaptics.soft()
                                     dismiss()
                                 }
@@ -297,6 +304,8 @@ enum LedgerLabels {
     static func title(for tx: LedgerTransaction) -> String {
         let note = tx.note ?? ""
         if note.localizedCaseInsensitiveContains("Storno") { return "Storno" }
+        if note.localizedCaseInsensitiveContains("Kreditrückzahlung") { return "Kreditrückzahlung" }
+        if note.localizedCaseInsensitiveContains("Kredit") { return "Kredit" }
         if note.localizedCaseInsensitiveContains("Freeze Bonus") { return "Freeze Bonus" }
         if note.localizedCaseInsensitiveContains("Streak") { return "Streak" }
         if note.localizedCaseInsensitiveContains("Cooling") { return "Cooling" }

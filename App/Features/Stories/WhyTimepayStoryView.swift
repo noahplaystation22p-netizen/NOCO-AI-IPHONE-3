@@ -277,7 +277,7 @@ struct WhyTimepayStoryView: View {
 
             StoryHeadline(
                 title: "Auf 80 Jahre verteilt",
-                subtitle: "Jeder Balken ist ein Jahrzehnt. So viel davon gehört dem Handy."
+                subtitle: "Rechnung: Stunden/Tag × 80 ÷ 24. Bei 4 Std/Tag sind das ≈ 13,3 Jahre deines Lebens — plus \(hoursPerYear) Std jedes Jahr."
             )
         }
     }

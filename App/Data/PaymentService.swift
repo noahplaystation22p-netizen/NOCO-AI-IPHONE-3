@@ -906,13 +906,49 @@ final class PaymentService {
         wallet.updatedAt = .now
         try? context.save()
         syncSharedBalance(wallet.balanceMinutes)
+
+        // Incoming minutes first service any open time-credit debt (skip the credit-loan itself).
+        if !(note.hasPrefix("Kredit +")) {
+            _ = collectCreditRepayment(upTo: amountMinutes, in: context)
+        }
+
         return PaymentResult(
             success: true,
             message: "+\(amountMinutes) Min",
             transactionId: tx.id,
-            balanceAfter: wallet.balanceMinutes,
+            balanceAfter: balance(in: context),
             amountMinutes: amountMinutes
         )
+    }
+
+    /// Debit wallet toward open credit debt. Returns minutes collected.
+    @discardableResult
+    func collectCreditRepayment(upTo amountMinutes: Int, in context: ModelContext) -> Int {
+        let settings = settings(in: context)
+        let owed = settings.creditRepayMinutes
+        guard owed > 0, amountMinutes > 0, let wallet = fetchWallet(in: context) else { return 0 }
+        let take = min(owed, amountMinutes, wallet.balanceMinutes)
+        guard take > 0 else { return 0 }
+
+        wallet.balanceMinutes -= take
+        wallet.updatedAt = .now
+        settings.creditRepayMinutes = owed - take
+        if settings.creditRepayMinutes <= 0 {
+            settings.creditRepayMinutes = 0
+            settings.creditPrincipalMinutes = 0
+            settings.creditOpenedAt = 0
+            settings.creditDueAt = 0
+        }
+        context.insert(LedgerTransaction(
+            kind: .debit,
+            amountMinutes: take,
+            status: .posted,
+            source: .manual,
+            note: "Kreditrückzahlung (\(take) Min)"
+        ))
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes)
+        return take
     }
 
     /// Refund unused session minutes (floor already applied by caller). Also frees daily limit.

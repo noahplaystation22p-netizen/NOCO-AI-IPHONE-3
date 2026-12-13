@@ -93,7 +93,9 @@ struct VolumeConfirmPayView: View {
                 }
                 .padding(.horizontal, 20)
 
-                Spacer()
+                // Keep hero high so Face ID sheet doesn't cover the morph.
+                Spacer(minLength: 8)
+                    .frame(maxHeight: 28)
 
                 PayMorphOrb(kind: orbKind, reduceMotion: reduceMotion)
                     .animation(reduceMotion ? nil : TimepayMotion.hero, value: orbKind)
@@ -229,7 +231,7 @@ struct VolumeConfirmPayView: View {
                     }
 
                     if phase == .awaitVolume {
-                        AmountHoldSwitcher(minutes: $minutes, enabled: true, compact: true)
+                        AmountHoldSwitcher(minutes: $minutes, enabled: true, compact: false)
                             .transition(.scale.combined(with: .opacity))
                     }
                 }

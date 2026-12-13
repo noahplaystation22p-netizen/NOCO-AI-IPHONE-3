@@ -74,13 +74,13 @@ struct WinterSnowOverlay: View {
         }
         .allowsHitTesting(false)
         .onAppear {
-            let count = min(intensity, 48)
+            let count = min(intensity, 28)
             if flakes.count != count {
                 flakes = (0..<count).map { Snowflake.random(seed: $0) }
             }
         }
         .onChange(of: intensity) { _, new in
-            let count = min(new, 48)
+            let count = min(new, 28)
             flakes = (0..<count).map { Snowflake.random(seed: $0) }
         }
     }

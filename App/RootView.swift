@@ -52,7 +52,7 @@ struct RootView: View {
         .overlay {
             // One global snow layer for the whole app — paused while card shop is open.
             if winterOn {
-                WinterSnowOverlay(intensity: 40)
+                WinterSnowOverlay(intensity: 22)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .zIndex(40)
@@ -193,8 +193,9 @@ struct RootView: View {
 
     private func maybePresentHowStory() {
         let settings = PaymentService.shared.settings(in: modelContext)
-        guard settings.showHowStoryOnLaunch, !OnboardingProgress.whatDone else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        // Toggle alone controls launch intro — ignore prior completion flags.
+        guard settings.showHowStoryOnLaunch else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
             guard !flow.isVolumeConfirmPresenting, !flow.isPresenting else { return }
             showHowOnLaunch = true
         }

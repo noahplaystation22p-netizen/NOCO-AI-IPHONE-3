@@ -44,6 +44,7 @@ struct SettingsView: View {
     @State private var showCooldown = false
     @State private var showGlobalGuard = false
     @State private var showPreBooking = false
+    @State private var showCredit = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -84,7 +85,7 @@ struct SettingsView: View {
 
                 CollapsibleSettingsSection(
                     title: "Wallet",
-                    subtitle: "Pay, Sparkonto, Spenden, Winter",
+                    subtitle: "Pay, Sparkonto, Kredit, Spenden, Winter",
                     icon: "creditcard.fill",
                     storageKey: "timepay.konto.wallet",
                     defaultExpanded: true
@@ -139,6 +140,17 @@ struct SettingsView: View {
                                 icon: "heart.fill",
                                 title: "Spenden",
                                 subtitle: "Bildschirmzeit bewusst verschenken"
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    softDivider
+                    helpable("Bei 0 Min ausleihen — nur wenn kreditwürdig. Rückzahlung mind. 2×.") {
+                        Button { showCredit = true } label: {
+                            settingsNavRow(
+                                icon: "banknote.fill",
+                                title: "Kredit",
+                                subtitle: creditSubtitle
                             )
                         }
                         .buttonStyle(.plain)
@@ -484,6 +496,10 @@ struct SettingsView: View {
             SavingsAccountView()
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $showCredit) {
+            CreditView()
+                .presentationDetents([.large])
+        }
         .sheet(isPresented: $showDonate) {
             NavigationStack {
                 DonateView()
@@ -613,6 +629,13 @@ struct SettingsView: View {
         let s = PaymentService.shared.settings(in: modelContext)
         _ = s.applyPendingSalaryLockIfDue()
         return s
+    }
+
+    private var creditSubtitle: String {
+        if let debt = CreditService.openDebt(in: modelContext) {
+            return "Offen: \(debt.repay) Min"
+        }
+        return CreditService.assessment(in: modelContext).tier.title
     }
 
     private var kontoOverviewStrip: some View {

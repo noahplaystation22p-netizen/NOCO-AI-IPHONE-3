@@ -2,6 +2,8 @@ import SwiftUI
 import SwiftData
 
 struct ActiveSessionBanner: View {
+    var onStornoFeedback: ((String, Bool) -> Void)? = nil
+
     @Environment(\.modelContext) private var modelContext
     @ObservedObject private var store = ActiveSessionStore.shared
     @State private var tick = Date()
@@ -104,14 +106,16 @@ struct ActiveSessionBanner: View {
                 stornoSuccess = true
                 stornoMessage = lockMissing
                     ? "+\(mins) Min — Sperr-Kurzbefehl fehlt (Konto)"
-                    : "+\(mins) Min gutgeschrieben"
+                    : "Storniert · +\(mins) Min gutgeschrieben"
                 PaymentHaptics.success()
+                onStornoFeedback?(stornoMessage ?? "", true)
             case .tooLittleRemaining:
                 stornoSuccess = false
                 stornoMessage = lockMissing
                     ? "Gesperrt? Sperr-Kurzbefehl unter Konto setzen"
-                    : "Unter 1 Minute – nichts gutzuschreiben"
+                    : "Storno: unter 1 Minute – nichts gutzuschreiben"
                 PaymentHaptics.warning()
+                onStornoFeedback?(stornoMessage ?? "", false)
             case .noSession:
                 stornoSuccess = false
                 stornoMessage = nil

@@ -64,7 +64,7 @@ private struct FeatureScenePage: View {
     var body: some View {
         VStack(spacing: 16) {
             Spacer(minLength: 2)
-            StoryStage(height: scene.kind == .finale ? 220 : 250) {
+            StoryStage(height: scene.kind == .finale ? 160 : 170) {
                 demo
                     .id("\(scene.id)-\(page)")
             }
@@ -78,9 +78,9 @@ private struct FeatureScenePage: View {
     private var demo: some View {
         switch scene.kind {
         case .wallet:
-            VStack(spacing: 10) {
-                OnboardingDemo.CardBalance(balance: 120)
-                    .padding(.horizontal, 10)
+            VStack(spacing: 8) {
+                OnboardingDemo.CardBalance(balance: 120, maxHeight: 72)
+                    .padding(.horizontal, 24)
                 HStack {
                     Text("−5 Min TikTok").foregroundStyle(TimepayTheme.textSecondary)
                     Spacer()
@@ -90,7 +90,7 @@ private struct FeatureScenePage: View {
                 .padding(.horizontal, 18)
             }
         case .pay:
-            OnboardingDemo.PayFlow().padding(.horizontal, 8)
+            OnboardingDemo.PayFlow(compact: true).padding(.horizontal, 12)
         case .quest:
             OnboardingDemo.QuestDemo().padding(.horizontal, 16)
         case .salary:
@@ -154,9 +154,8 @@ private struct FeatureScenePage: View {
             .padding(.horizontal, 20)
         case .finale:
             VStack(spacing: 12) {
-                OnboardingDemo.CardBalance(balance: 120)
-                    .padding(.horizontal, 16)
-                    .scaleEffect(0.95)
+                OnboardingDemo.CardBalance(balance: 120, maxHeight: 72)
+                    .padding(.horizontal, 28)
                 Text("TIMEPAY")
                     .font(.system(size: 22, weight: .heavy, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)

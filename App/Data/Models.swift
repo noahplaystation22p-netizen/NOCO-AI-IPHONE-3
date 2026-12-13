@@ -232,6 +232,15 @@ final class AppSettings {
     /// Quest-day key already paid for (idempotency).
     var streakLastPaidDayKey: String = ""
 
+    /// Open time-credit: minutes borrowed (principal).
+    var creditPrincipalMinutes: Int = 0
+    /// Total minutes owed (principal + interest), collected preferentially from credits.
+    var creditRepayMinutes: Int = 0
+    /// Unix time when the credit was opened.
+    var creditOpenedAt: Double = 0
+    /// Unix time when repayment is due (typically next calendar day morning).
+    var creditDueAt: Double = 0
+
     init(
         dailyLimitMinutes: Int = 180,
         defaultPayMinutes: Int = 1,

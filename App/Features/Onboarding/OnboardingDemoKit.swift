@@ -7,7 +7,7 @@ enum OnboardingDemo {
         var balance: Int
         var winter: Bool = false
         /// Compact height for onboarding stages so the card never covers labels.
-        var maxHeight: CGFloat = 118
+        var maxHeight: CGFloat = 86
         @State private var shown = 0
 
         var body: some View {
@@ -33,13 +33,14 @@ enum OnboardingDemo {
     }
 
     struct PayFlow: View {
+        var compact: Bool = false
         @State private var step = 0
         @State private var balance = 60
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            VStack(spacing: 14) {
-                CardBalance(balance: balance)
+            VStack(spacing: compact ? 10 : 14) {
+                CardBalance(balance: balance, maxHeight: compact ? 68 : 86)
                 HStack(spacing: 8) {
                     ForEach([1, 5, 10], id: \.self) { m in
                         Text("\(m)")

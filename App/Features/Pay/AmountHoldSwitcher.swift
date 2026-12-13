@@ -13,15 +13,15 @@ struct AmountHoldSwitcher: View {
     @State private var lastStepIndex: Int = 0
 
     var body: some View {
-        VStack(spacing: compact ? 1 : 2) {
+        VStack(spacing: compact ? 2 : 4) {
             ForEach(Array(steps.reversed().enumerated()), id: \.element) { _, step in
                 stepRow(step)
             }
         }
-        .padding(compact ? 4 : 5)
-        .frame(width: compact ? 56 : 72)
+        .padding(compact ? 6 : 8)
+        .frame(width: compact ? 64 : 78)
         .modifier(HoldSwitcherChrome(holding: holding, compact: compact))
-        .scaleEffect(holding ? 1.04 : 1.0)
+        .scaleEffect(holding ? 1.05 : 1.0)
         .opacity(enabled ? 1 : 0.4)
         .animation(TimepayMotion.snappy, value: holding)
         .animation(TimepayMotion.settle, value: minutes)
@@ -37,23 +37,30 @@ struct AmountHoldSwitcher: View {
 
     private func stepRow(_ step: Int) -> some View {
         let selected = minutes == step
-        let big: CGFloat = compact ? 16 : 20
-        let small: CGFloat = compact ? 12 : 15
-        let rowH: CGFloat = compact ? (selected || holding ? 26 : 22) : (selected || holding ? 34 : 28)
+        let big: CGFloat = compact ? 18 : 22
+        let small: CGFloat = compact ? 14 : 16
+        let rowH: CGFloat = compact ? (selected || holding ? 30 : 26) : (selected || holding ? 38 : 32)
         return Text("\(step)")
             .font(.system(size: selected ? big : small, weight: selected ? .bold : .semibold, design: .rounded).monospacedDigit())
-            .foregroundStyle(.white.opacity(selected ? 1 : (holding ? 0.55 : 0.35)))
+            .foregroundStyle(selected ? Color.black.opacity(0.9) : Color.white.opacity(holding ? 0.7 : 0.45))
             .frame(maxWidth: .infinity)
             .frame(height: rowH)
             .background {
                 if selected {
                     Capsule(style: .continuous)
-                        .fill(Color.white.opacity(holding ? 0.22 : 0.14))
+                        .fill(
+                            LinearGradient(
+                                colors: [TimepayTheme.accentCyan, TimepayTheme.accentBlueSoft],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                         .overlay {
                             Capsule(style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                                .strokeBorder(Color.white.opacity(0.35), lineWidth: 0.8)
                         }
                         .matchedGeometryEffect(id: "amountSelection", in: selectionNS)
+                        .shadow(color: TimepayTheme.accentCyan.opacity(0.45), radius: holding ? 10 : 6, y: 2)
                 }
             }
             .contentTransition(.numericText())
@@ -98,16 +105,16 @@ private struct HoldSwitcherChrome: ViewModifier {
     var holding: Bool
     var compact: Bool = false
 
-    private var corner: CGFloat { compact ? 16 : 22 }
+    private var corner: CGFloat { compact ? 18 : 24 }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
                 .glassEffect(
-                    .regular.tint(TimepayTheme.accentCyan.opacity(holding ? 0.28 : 0.12)).interactive(),
+                    .regular.tint(TimepayTheme.accentBlue.opacity(holding ? 0.34 : 0.2)).interactive(),
                     in: .rect(cornerRadius: corner)
                 )
-                .shadow(color: Color.black.opacity(0.22), radius: holding ? 12 : 8, y: 6)
+                .shadow(color: Color.black.opacity(0.28), radius: holding ? 14 : 10, y: 8)
         } else {
             content
                 .background {
@@ -118,8 +125,8 @@ private struct HoldSwitcherChrome: ViewModifier {
                                 .fill(
                                     LinearGradient(
                                         colors: [
-                                            Color.white.opacity(holding ? 0.14 : 0.08),
-                                            TimepayTheme.accentBlue.opacity(holding ? 0.12 : 0.05)
+                                            Color.white.opacity(holding ? 0.16 : 0.1),
+                                            TimepayTheme.accentBlue.opacity(holding ? 0.2 : 0.1)
                                         ],
                                         startPoint: .top,
                                         endPoint: .bottom
@@ -128,9 +135,20 @@ private struct HoldSwitcherChrome: ViewModifier {
                         }
                         .overlay {
                             RoundedRectangle(cornerRadius: corner, style: .continuous)
-                                .strokeBorder(Color.white.opacity(holding ? 0.32 : 0.16), lineWidth: 1)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(0.4),
+                                            TimepayTheme.accentCyan.opacity(0.35),
+                                            Color.white.opacity(0.12)
+                                        ],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 1
+                                )
                         }
-                        .shadow(color: Color.black.opacity(0.24), radius: holding ? 12 : 8, y: 6)
+                        .shadow(color: Color.black.opacity(0.3), radius: holding ? 16 : 10, y: 8)
                 }
         }
     }

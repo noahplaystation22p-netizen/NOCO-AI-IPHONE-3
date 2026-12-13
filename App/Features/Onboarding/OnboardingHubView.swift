@@ -10,6 +10,7 @@ struct OnboardingHubView: View {
     @State private var showFreeze = false
     @State private var showEarn = false
     @State private var showPaySafety = false
+    @State private var showLifetime = false
 
     var body: some View {
         NavigationStack {
@@ -75,6 +76,13 @@ struct OnboardingHubView: View {
                             subtitle: "Fokus, Lernen, Gespräche",
                             done: false
                         ) { showFreeze = true }
+
+                        hubRow(
+                            icon: "hourglass",
+                            title: "Lebenszeit-Rechner",
+                            subtitle: "Stunden/Tag → Jahre deines Lebens",
+                            done: false
+                        ) { showLifetime = true }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 40)
@@ -97,6 +105,7 @@ struct OnboardingHubView: View {
         .fullScreenCover(isPresented: $showFeatures) { OnboardingFeaturesView() }
         .fullScreenCover(isPresented: $showHow) { HowTimepayWorksStoryView() }
         .fullScreenCover(isPresented: $showFreeze) { AccountFreezeStoryView() }
+        .fullScreenCover(isPresented: $showLifetime) { WhyTimepayStoryView() }
     }
 
     private func hubRow(

@@ -56,8 +56,8 @@ struct OnboardingWhatIsView: View {
                 .foregroundStyle(TimepayTheme.textSecondary)
                 .multilineTextAlignment(.center)
 
-            StoryStage(height: 168) {
-                OnboardingDemo.CardBalance(balance: 120, maxHeight: 112)
+            StoryStage(height: 132) {
+                OnboardingDemo.CardBalance(balance: 120, maxHeight: 78)
             }
 
             StoryHeadline(
@@ -69,14 +69,14 @@ struct OnboardingWhatIsView: View {
 
     private var sceneCurrency: some View {
         VStack(spacing: 14) {
-            StoryStage(height: 200) {
+            StoryStage(height: 150) {
                 if !clockToMinutes {
                     Image(systemName: "clock.fill")
-                        .font(.system(size: 64, weight: .medium))
+                        .font(.system(size: 52, weight: .medium))
                         .foregroundStyle(TimepayTheme.accentCyan)
                         .symbolEffect(.pulse, isActive: !reduceMotion)
                 } else {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 8) {
                         HStack(spacing: 6) {
                             ForEach(0..<5, id: \.self) { i in
                                 Text("1 Min")
@@ -88,7 +88,7 @@ struct OnboardingWhatIsView: View {
                                     .offset(y: reduceMotion ? 0 : CGFloat(i % 2 == 0 ? -4 : 4))
                             }
                         }
-                        OnboardingDemo.CardBalance(balance: 120, maxHeight: 100)
+                        OnboardingDemo.CardBalance(balance: 120, maxHeight: 72)
                     }
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 }
@@ -102,8 +102,8 @@ struct OnboardingWhatIsView: View {
 
     private var scenePay: some View {
         VStack(spacing: 14) {
-            StoryStage(height: 240) {
-                OnboardingDemo.PayFlow()
+            StoryStage(height: 168) {
+                OnboardingDemo.PayFlow(compact: true)
             }
             StoryHeadline(
                 title: "Bewusst bezahlen",
@@ -114,8 +114,8 @@ struct OnboardingWhatIsView: View {
 
     private var scenePrinciple: some View {
         VStack(spacing: 14) {
-            StoryStage(height: 168) {
-                OnboardingDemo.CardBalance(balance: 120, maxHeight: 112)
+            StoryStage(height: 128) {
+                OnboardingDemo.CardBalance(balance: 120, maxHeight: 72)
             }
             StoryHeadline(
                 title: "Das Prinzip",

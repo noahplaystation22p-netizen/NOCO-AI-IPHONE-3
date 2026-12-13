@@ -372,13 +372,13 @@ struct VirtualTimeCard: View {
             content()
 
             if winterAtmosphere {
-                // Icy wash + soft snowcap — part of the card face, moves with flip/tilt.
+                // Soft icy wash only — no snowcap bar over the card face.
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .fill(
                         LinearGradient(
                             colors: [
-                                Color.white.opacity(0.28),
-                                Color.cyan.opacity(0.08),
+                                Color.white.opacity(0.22),
+                                Color.cyan.opacity(0.06),
                                 Color.clear
                             ],
                             startPoint: .top,
@@ -386,13 +386,6 @@ struct VirtualTimeCard: View {
                         )
                     )
                     .blendMode(.screen)
-                Capsule()
-                    .fill(Color.white.opacity(0.4))
-                    .frame(height: 5)
-                    .blur(radius: 1.8)
-                    .padding(.horizontal, 28)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    .offset(y: 8)
                     .allowsHitTesting(false)
             }
 

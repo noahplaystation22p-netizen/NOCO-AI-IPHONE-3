@@ -92,7 +92,7 @@ struct NFCSetupView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("UID \(pendingUid)").font(.caption.monospaced())
                         TextField("Label", text: $label)
-                        Stepper("\(amount) Min", value: $amount, in: 1...60, step: 1)
+                        TimeWheels.IntWheel(title: "Betrag", value: $amount, range: 1...60, unit: "Min")
                         Button("Speichern") {
                             modelContext.insert(NFCTagBinding(tagUid: pendingUid, amountMinutes: amount, label: label))
                             try? modelContext.save()

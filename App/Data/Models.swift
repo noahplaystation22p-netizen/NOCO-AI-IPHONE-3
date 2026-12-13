@@ -525,10 +525,15 @@ final class DailyGoal {
     var detail: String
     var iconSF: String
     var rewardMinutes: Int
+    /// For group mode `.allRequired`: optional quests don't block the group reward.
     var isOptional: Bool
     var isEnabled: Bool
     var sortOrder: Int
     var createdAt: Date
+    /// Must be done today before any payout / debit is allowed.
+    var isPaymentGate: Bool = false
+    /// CSV of minute-of-day reminders (e.g. "720,1320" = 12:00 and 22:00).
+    var reminderMinutesCSV: String = ""
 
     init(
         id: UUID = UUID(),
@@ -540,7 +545,9 @@ final class DailyGoal {
         isOptional: Bool = false,
         isEnabled: Bool = true,
         sortOrder: Int = 0,
-        createdAt: Date = .now
+        createdAt: Date = .now,
+        isPaymentGate: Bool = false,
+        reminderMinutesCSV: String = ""
     ) {
         self.id = id
         self.groupId = groupId
@@ -552,6 +559,22 @@ final class DailyGoal {
         self.isEnabled = isEnabled
         self.sortOrder = sortOrder
         self.createdAt = createdAt
+        self.isPaymentGate = isPaymentGate
+        self.reminderMinutesCSV = reminderMinutesCSV
+    }
+
+    var reminderMinutesOfDay: [Int] {
+        get {
+            reminderMinutesCSV
+                .split(separator: ",")
+                .compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                .map { min(23 * 60 + 59, max(0, $0)) }
+                .sorted()
+        }
+        set {
+            let unique = Array(Set(newValue.map { min(23 * 60 + 59, max(0, $0)) })).sorted()
+            reminderMinutesCSV = unique.map(String.init).joined(separator: ",")
+        }
     }
 }
 

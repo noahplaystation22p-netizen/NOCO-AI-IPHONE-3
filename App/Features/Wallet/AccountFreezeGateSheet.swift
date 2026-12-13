@@ -123,16 +123,21 @@ struct AccountFreezeGateSheet: View {
             }
             .pickerStyle(.segmented)
 
-            Stepper("\(amount) \(unit.title)", value: $amount, in: 1...unit.maxAmount)
-                .foregroundStyle(.white)
+            TimeWheels.IntWheel(
+                title: "Dauer",
+                value: $amount,
+                range: 1...unit.maxAmount,
+                unit: unit.title
+            )
+            .onChange(of: unit) { _, _ in
+                amount = min(amount, unit.maxAmount)
+            }
 
             Text("Dauer: \(durationLabel)")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.accentCyan)
 
-            Text("Freeze Bonus nach Abschluss: +\(FreezeBonus.minutes(forDurationSeconds: Double(durationSeconds))) Min")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(TimepayTheme.success)
+            freezeBonusHint(forSeconds: durationSeconds)
 
             if durationSeconds <= 4 * 3600 {
                 Text("Live Activity zeigt den Countdown auf dem Sperrbildschirm.")
@@ -150,7 +155,7 @@ struct AccountFreezeGateSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             warningRow(0, "Keine Zahlungen und kein App-Unlock für \(durationLabel).")
             warningRow(1, "Du kannst den Freeze nicht abbrechen — auch nicht mit Face ID.")
-            warningRow(2, "Nach erfolgreichem Abschluss: +\(FreezeBonus.minutes(forDurationSeconds: Double(durationSeconds))) Min Freeze Bonus (5 %, max. 10).")
+            warningRow(2, freezeBonusWarningText)
         }
     }
 
@@ -162,9 +167,29 @@ struct AccountFreezeGateSheet: View {
             Text("Nur in TIMEPAY gesperrt: keine Zahlung, kein Unlock. Es wird kein Sperr-Kurzbefehl ausgelöst — der System-Zustand der Apps bleibt unverändert.")
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
-            Text("Nach Ablauf: +\(FreezeBonus.minutes(forDurationSeconds: Double(durationSeconds))) Min Bonus auf dein Wallet.")
+            freezeBonusHint(forSeconds: durationSeconds)
+        }
+    }
+
+    private var freezeBonusWarningText: String {
+        let bonus = FreezeBonus.minutes(forDurationSeconds: Double(durationSeconds))
+        if bonus > 0 {
+            return "Nach erfolgreichem Abschluss: +\(bonus) Min Freeze Bonus (5 %, max. 10 — erst ab voller Bonus-Minute)."
+        }
+        return "Freeze Bonus erst ab ca. \(FreezeBonus.minimumDurationForAnyBonusMinutes) Min Dauer (5 % abgerundet, max. 10)."
+    }
+
+    @ViewBuilder
+    private func freezeBonusHint(forSeconds seconds: Int) -> some View {
+        let bonus = FreezeBonus.minutes(forDurationSeconds: Double(seconds))
+        if bonus > 0 {
+            Text("Freeze Bonus nach Abschluss: +\(bonus) Min")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(TimepayTheme.success)
+        } else {
+            Text("Noch kein Bonus — 5 % abrunden braucht mind. ~\(FreezeBonus.minimumDurationForAnyBonusMinutes) Min Freeze.")
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
         }
     }
 

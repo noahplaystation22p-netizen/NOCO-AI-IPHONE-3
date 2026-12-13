@@ -141,6 +141,8 @@ final class QuestRewardEngine {
             awarded += streak.bonusMinutes
         }
 
+        TimepayNotifier.rescheduleAllQuestReminders(in: context)
+
         return QuestCompleteResult(
             success: true,
             message: messages.joined(separator: " · "),
@@ -201,6 +203,7 @@ final class QuestRewardEngine {
         }
 
         try? context.save()
+        TimepayNotifier.rescheduleAllQuestReminders(in: context)
         return QuestCompleteResult(
             success: true,
             message: clawed > 0 ? "Zurückgenommen (−\(clawed) Min)" : "Zurückgenommen",

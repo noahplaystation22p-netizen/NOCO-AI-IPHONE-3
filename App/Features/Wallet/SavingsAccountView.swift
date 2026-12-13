@@ -170,8 +170,14 @@ struct SavingsAccountView: View {
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .tracking(1.1)
                             .foregroundStyle(TimepayTheme.textSecondary)
-                        Stepper("Ziel: \(goalDraft == 0 ? "kein" : "\(goalDraft) Min")", value: $goalDraft, in: 0...5000, step: 50)
-                            .foregroundStyle(.white)
+                        TimeWheels.IntWheel(
+                            title: "Sparziel",
+                            value: $goalDraft,
+                            range: 0...5000,
+                            unit: "Min",
+                            step: 50,
+                            zeroLabel: "kein Ziel"
+                        )
                         Button("Ziel speichern") {
                             _ = PaymentService.shared.setSavingsGoal(goalDraft, in: modelContext)
                             PaymentHaptics.soft()
@@ -327,9 +333,13 @@ private struct SavingsTransferSheet: View {
                 .foregroundStyle(.white)
 
             if step == 0 {
-                Stepper("\(amount) Minuten", value: $amount, in: 1...max(1, maxAmount))
-                    .foregroundStyle(.white)
-                    .disabled(maxAmount < 1)
+                TimeWheels.IntWheel(
+                    title: "Betrag",
+                    value: $amount,
+                    range: 1...max(1, maxAmount),
+                    unit: "Min"
+                )
+                .disabled(maxAmount < 1)
                 Text(mode == .deposit
                      ? "Hauptkonto \(walletBal) → danach \(walletBal - amount)"
                      : "Sparkonto \(savingsBal) → danach \(savingsBal - amount)")

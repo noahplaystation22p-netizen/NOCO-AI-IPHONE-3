@@ -18,8 +18,7 @@ struct DailyLimitEditSheet: View {
                 .foregroundStyle(.white)
 
             if step == 0 {
-                Stepper("\(value) Minuten pro Tag", value: $value, in: 10...600, step: 10)
-                    .foregroundStyle(.white)
+                TimeWheels.IntWheel(title: "Tageslimit", value: $value, range: 10...600, unit: "Min", step: 10)
                 Text("Aktuell: \(current) Min")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
@@ -115,8 +114,7 @@ struct LimitLockEditSheet: View {
                 .pickerStyle(.wheel)
                 .frame(height: 140)
                 if preset == .custom {
-                    Stepper("Eigene Dauer: \(customHours) Std", value: $customHours, in: 1...720)
-                        .foregroundStyle(.white)
+                    TimeWheels.IntWheel(title: "Eigene Dauer", value: $customHours, range: 1...720, unit: "Std")
                 }
                 Text("Sobald aktiv: das aktuelle Tageslimit ist sofort gesperrt. Verkürzungen gelten erst nach Ablauf.")
                     .font(.system(size: 12, weight: .medium, design: .rounded))

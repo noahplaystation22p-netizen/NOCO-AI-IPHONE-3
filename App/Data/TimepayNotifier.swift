@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import UserNotifications
 
 enum TimepayNotifier {
@@ -130,4 +131,81 @@ enum TimepayNotifier {
     static func cancelSalaryReminder() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [salaryId])
     }
+
+    // MARK: - Quest reminders
+
+    private static let questReminderPrefix = "timepay.quest.reminder."
+
+    /// Rebuild all quest reminder notifications from current goals.
+    @MainActor
+    static func rescheduleAllQuestReminders(in context: ModelContext) {
+        requestPermissionIfNeeded()
+        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            let ids = pending.map(\.identifier).filter { $0.hasPrefix(questReminderPrefix) }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+            Task { @MainActor in
+                scheduleQuestRemindersNow(in: context)
+            }
+        }
+    }
+
+    @MainActor
+    private static func scheduleQuestRemindersNow(in context: ModelContext) {
+        let engine = QuestRewardEngine.shared
+        let day = QuestDay.key(in: context)
+        let groups = engine.activeGroups(in: context)
+        let activeIds = Set(groups.map(\.id))
+        let goals = ((try? context.fetch(FetchDescriptor<DailyGoal>())) ?? [])
+            .filter { $0.isEnabled && activeIds.contains($0.groupId) && !$0.reminderMinutesOfDay.isEmpty }
+
+        let cal = Calendar.current
+        let now = Date()
+
+        for goal in goals {
+            let doneToday = engine.isGoalDone(goal.id, dayKey: day, in: context)
+            for minutes in goal.reminderMinutesOfDay {
+                let hour = minutes / 60
+                let minute = minutes % 60
+                var comps = DateComponents()
+                comps.hour = hour
+                comps.minute = minute
+                guard var fire = cal.nextDate(
+                    after: now.addingTimeInterval(-60),
+                    matching: comps,
+                    matchingPolicy: .nextTime
+                ) else { continue }
+
+                // If already done today and next fire is still today, push to tomorrow.
+                if doneToday, cal.isDate(fire, inSameDayAs: now) {
+                    fire = cal.date(byAdding: .day, value: 1, to: fire) ?? fire
+                }
+
+                let interval = fire.timeIntervalSinceNow
+                guard interval > 15 else { continue }
+
+                let id = "\(questReminderPrefix)\(goal.id.uuidString).\(minutes)"
+                let content = UNMutableNotificationContent()
+                content.title = "Quest-Erinnerung"
+                content.body = "Zeit für „\(goal.title)“ — öffne TIMEPAY und hak ab."
+                content.sound = .default
+                content.userInfo = ["timepay": "quest", "goalId": goal.id.uuidString]
+
+                // One-shot; reschedule on next app open / quest edit.
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+                UNUserNotificationCenter.current().add(
+                    UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+                )
+            }
+        }
+    }
+
+    @MainActor
+    static func cancelQuestReminders(for goalId: UUID) {
+        let prefix = "\(questReminderPrefix)\(goalId.uuidString)."
+        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            let ids = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        }
+    }
 }
+

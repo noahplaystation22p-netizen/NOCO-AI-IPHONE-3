@@ -536,7 +536,8 @@ final class PaymentService {
         s.accountFreezeStartedAt = now
         s.accountFreezeId = freezeId
         let previewBonus = FreezeBonus.minutes(forDurationSeconds: Double(seconds))
-        context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds)) · Bonus bis \(previewBonus) Min"))
+        let bonusNote = previewBonus > 0 ? " · Bonus \(previewBonus) Min" : " · kein Bonus (zu kurz)"
+        context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds))\(bonusNote)"))
         try? context.save()
 
         // App-internal freeze only — never fire Lock/Unlock shortcuts.
@@ -549,7 +550,12 @@ final class PaymentService {
                 bonusMinutes: previewBonus
             )
         }
-        return (true, "Konto eingefroren · danach bis \(previewBonus) Min Bonus")
+        return (
+            true,
+            previewBonus > 0
+                ? "Konto eingefroren · danach \(previewBonus) Min Bonus"
+                : "Konto eingefroren · noch kein Bonus bei dieser Dauer"
+        )
     }
 
     /// Clears expired freeze and credits Freeze Bonus once (idempotent).

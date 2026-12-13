@@ -85,6 +85,7 @@ struct QuestEditorView: View {
                     let log = RuleChangeLog(summary: pendingSummary.joined(separator: " · "))
                     modelContext.insert(log)
                     try? modelContext.save()
+                    TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
                     await MainActor.run {
                         showGate = false
                         pendingApply = nil
@@ -155,6 +156,14 @@ struct QuestEditorView: View {
                                 .frame(width: 22)
                             Text(goal.title)
                                 .foregroundStyle(.white)
+                            if goal.isPaymentGate {
+                                Text("Unbedingt")
+                                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                                    .foregroundStyle(.black)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.9), in: Capsule())
+                            }
                             if goal.isOptional {
                                 Text("Optional")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
@@ -162,6 +171,11 @@ struct QuestEditorView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.white.opacity(0.08), in: Capsule())
+                            }
+                            if !goal.reminderMinutesOfDay.isEmpty {
+                                Image(systemName: "bell.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(TimepayTheme.accentCyan)
                             }
                             Spacer()
                             Text("+\(goal.rewardMinutes)")
@@ -289,7 +303,7 @@ private struct GroupEditSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     if mode != .perTask {
-                        Stepper("Gruppenbelohnung: \(groupReward) Min", value: $groupReward, in: 1...180)
+                        TimeWheels.IntWheel(title: "Gruppenbelohnung", value: $groupReward, range: 1...180, unit: "Min")
                         Text("Diese Minuten kommen einmal dazu, wenn die Bedingung erfüllt ist — nicht pro Quest.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -299,7 +313,7 @@ private struct GroupEditSheet: View {
                             .foregroundStyle(.secondary)
                     }
                     if mode == .minimumCount {
-                        Stepper("Mindestens \(requiredCount) Quests abhaken", value: $requiredCount, in: 1...20)
+                        TimeWheels.IntWheel(title: "Mindestanzahl", value: $requiredCount, range: 1...20, unit: "Quests")
                         Text("Egal welche Quests — sobald \(requiredCount) erledigt sind, gibt’s die Gruppenbelohnung.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -392,7 +406,10 @@ private struct GoalEditSheet: View {
     @State private var icon = "checkmark.circle"
     @State private var minutes = 5.0
     @State private var isOptional = false
+    @State private var isPaymentGate = false
     @State private var enabled = true
+    @State private var reminders: [Int] = []
+    @State private var draftReminder = 12 * 60
 
     private let icons = ["checkmark.circle", "book.fill", "hands.sparkles.fill", "figure.flexibility", "house.fill", "graduationcap.fill", "figure.run", "moon.stars.fill", "brain.head.profile", "heart.fill"]
 
@@ -402,7 +419,14 @@ private struct GoalEditSheet: View {
                 Section {
                     TextField("Name", text: $title)
                     TextField("Kurznotiz (optional)", text: $detail)
-                    Toggle("Optional (nicht Pflicht)", isOn: $isOptional)
+                    Toggle("Optional für Gruppenbelohnung", isOn: $isOptional)
+                    Text("Nur relevant bei „Alle fertig“: optionale Quests blockieren die Gruppenbelohnung nicht.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Toggle("Unbedingt zu erledigen", isOn: $isPaymentGate)
+                    Text("Ohne diese Quest heute erledigt: keine Auszahlung / kein Abbuchen möglich.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     Toggle("Aktiv", isOn: $enabled)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Belohnung dieser Quest: +\(Int(minutes)) Min")
@@ -414,6 +438,44 @@ private struct GoalEditSheet: View {
                 } header: {
                     Text("Quest")
                 }
+
+                Section {
+                    if reminders.isEmpty {
+                        Text("Keine Erinnerungen")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(reminders, id: \.self) { mins in
+                            HStack {
+                                Image(systemName: "bell.fill")
+                                    .foregroundStyle(TimepayTheme.accentCyan)
+                                Text(Self.formatMinutes(mins))
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Button(role: .destructive) {
+                                    reminders.removeAll { $0 == mins }
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    TimeWheels.HourMinute(title: "Neue Erinnerung", totalMinutes: $draftReminder)
+                    Button("Erinnerung hinzufügen") {
+                        let value = draftReminder
+                        if !reminders.contains(value) {
+                            reminders.append(value)
+                            reminders.sort()
+                        }
+                        PaymentHaptics.soft()
+                    }
+                    Text("Mehrere Zeiten möglich (z. B. 12:00 und 22:00). Erinnerung kommt nur, wenn die Quest heute noch offen ist.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Benachrichtigungen")
+                }
+
                 Section("Symbol") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 5), spacing: 12) {
                         ForEach(icons, id: \.self) { name in
@@ -443,10 +505,16 @@ private struct GoalEditSheet: View {
                 icon = goal.iconSF
                 minutes = Double(goal.rewardMinutes)
                 isOptional = goal.isOptional
+                isPaymentGate = goal.isPaymentGate
                 enabled = goal.isEnabled
+                reminders = goal.reminderMinutesOfDay
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    private static func formatMinutes(_ total: Int) -> String {
+        String(format: "%02d:%02d", total / 60, total % 60)
     }
 
     private func save() {
@@ -454,10 +522,16 @@ private struct GoalEditSheet: View {
         var lines: [String] = []
         if title != goal.title { lines.append("Titel: \(goal.title) → \(title)") }
         if m != goal.rewardMinutes { lines.append("Minuten: \(goal.rewardMinutes) → \(m)") }
-        if isOptional != goal.isOptional { lines.append(isOptional ? "Als optional markiert" : "Als Pflicht markiert") }
+        if isOptional != goal.isOptional { lines.append(isOptional ? "Optional für Gruppe" : "Zählt zur Gruppen-Pflicht") }
+        if isPaymentGate != goal.isPaymentGate {
+            lines.append(isPaymentGate ? "Unbedingt zu erledigen an" : "Unbedingt zu erledigen aus")
+        }
         if enabled != goal.isEnabled { lines.append(enabled ? "Ziel aktiviert" : "Ziel deaktiviert") }
         if icon != goal.iconSF { lines.append("Icon geändert") }
         if detail != goal.detail { lines.append("Beschreibung geändert") }
+        if reminders != goal.reminderMinutesOfDay {
+            lines.append("Erinnerungen: \(reminders.map(Self.formatMinutes).joined(separator: ", "))")
+        }
         if lines.isEmpty { dismiss(); return }
         onSave(lines) {
             goal.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? goal.title : title
@@ -465,7 +539,9 @@ private struct GoalEditSheet: View {
             goal.iconSF = icon
             goal.rewardMinutes = min(60, max(1, m))
             goal.isOptional = isOptional
+            goal.isPaymentGate = isPaymentGate
             goal.isEnabled = enabled
+            goal.reminderMinutesOfDay = reminders
             try? goal.modelContext?.save()
             dismiss()
         }

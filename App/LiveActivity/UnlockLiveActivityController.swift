@@ -21,9 +21,9 @@ final class UnlockLiveActivityController {
         }
     }
 
-    func start(minutes: Int) {
+    func start(minutes: Int, endDate: Date? = nil) {
         let mins = max(1, minutes)
-        let end = Date().addingTimeInterval(TimeInterval(mins * 60))
+        let end = endDate ?? Date().addingTimeInterval(TimeInterval(mins * 60) + ActiveSessionStore.startGraceSeconds)
 
         UnlockSessionNotifier.requestPermissionIfNeeded()
         UnlockSessionNotifier.scheduleThirtySecondWarning(minutes: mins, endDate: end)

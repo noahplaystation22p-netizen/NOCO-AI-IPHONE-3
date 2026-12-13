@@ -4,6 +4,7 @@ import SwiftData
 enum PayBlockReason: Equatable {
     case accountFrozen(String)
     case scheduleFrozen(String)
+    case mustDoQuests([String])
     case paymentCooldown(Date)
     case coolingRequired(waitSeconds: Int)
     case reservationActive
@@ -46,6 +47,11 @@ enum PaymentAuthorization {
 
         if let schedule = FreezeScheduleEngine.activeSchedule(in: context) {
             return .blocked(.scheduleFrozen(schedule.title), message: "Zeitplan „\(schedule.title)“ — keine Auszahlung")
+        }
+
+        let mustDo = QuestPaymentGate.titles(in: context)
+        if !mustDo.isEmpty {
+            return .blocked(.mustDoQuests(mustDo), message: QuestPaymentGate.blockMessage(in: context))
         }
 
         if settings.isPaymentCooldownActive, let until = settings.paymentCooldownEndDate {

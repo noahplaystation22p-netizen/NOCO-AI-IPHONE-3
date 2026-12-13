@@ -14,7 +14,7 @@ struct ActivitiesView: View {
                 List {
                     Section("Neue Aktivität") {
                         TextField("Name", text: $newName)
-                        Stepper("Belohnung: \(newReward) Min", value: $newReward, in: 5...120, step: 5)
+                        TimeWheels.IntWheel(title: "Belohnung", value: $newReward, range: 5...120, unit: "Min", step: 5)
                         Button("Hinzufügen") {
                             guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
                             modelContext.insert(ActivityDefinition(name: newName, rewardMinutes: newReward))

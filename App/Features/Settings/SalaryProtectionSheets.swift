@@ -42,8 +42,7 @@ struct SalaryEditSheet: View {
                 }
                 .tint(TimepayTheme.accentCyan)
                 if isOn {
-                    Stepper("\(value) Minuten", value: $value, in: 5...1000, step: 5)
-                        .foregroundStyle(.white)
+                    TimeWheels.IntWheel(title: "Gehalt", value: $value, range: 5...1000, unit: "Min", step: 5)
 
                     Picker("Rhythmus", selection: $freq) {
                         ForEach(SalaryFrequency.allCases) { f in

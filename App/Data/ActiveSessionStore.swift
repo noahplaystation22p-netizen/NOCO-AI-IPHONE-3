@@ -44,10 +44,13 @@ final class ActiveSessionStore: ObservableObject {
         )
     }
 
+    /// Extra seconds so the countdown doesn't feel "already nearly done" right after pay.
+    static let startGraceSeconds: TimeInterval = 4
+
     func start(minutes: Int) {
         let mins = max(1, minutes)
         let start = Date()
-        let end = start.addingTimeInterval(TimeInterval(mins * 60))
+        let end = start.addingTimeInterval(TimeInterval(mins * 60) + Self.startGraceSeconds)
         session = ActiveSession(endDate: end, minutesPaid: mins, startedAt: start)
         UserDefaults.standard.set(end.timeIntervalSince1970, forKey: endKey)
         UserDefaults.standard.set(mins, forKey: paidKey)
@@ -57,7 +60,7 @@ final class ActiveSessionStore: ObservableObject {
         TimepaySharedStore.sessionMinutesPaid = mins
         WidgetCenter.shared.reloadAllTimelines()
 
-        UnlockLiveActivityController.shared.start(minutes: mins)
+        UnlockLiveActivityController.shared.start(minutes: mins, endDate: end)
     }
 
     /// Session ended by timer — no refund.

@@ -33,13 +33,21 @@ struct QuestsHomeView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 18) {
                 header
+                mustDoBanner
                 if todayGroups.isEmpty {
                     emptyState
-                } else if viewMode == .overview {
-                    overviewList
                 } else {
-                    ForEach(todayGroups, id: \.id) { group in
-                        groupCard(group)
+                    switch viewMode {
+                    case .groups:
+                        ForEach(todayGroups, id: \.id) { group in
+                            groupCard(group)
+                        }
+                    case .overview:
+                        overviewList
+                    case .focus:
+                        focusList
+                    case .compact:
+                        compactList
                     }
                 }
             }
@@ -50,6 +58,12 @@ struct QuestsHomeView: View {
         .onAppear {
             appeared = false
             withAnimation(TimepayMotion.soft) { appeared = true }
+            TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
+        }
+        .onChange(of: showEditor) { _, open in
+            if !open {
+                TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
+            }
         }
         .overlay(alignment: .top) {
             if toastVisible {
@@ -80,13 +94,32 @@ struct QuestsHomeView: View {
         }
     }
 
+    @ViewBuilder
+    private var mustDoBanner: some View {
+        let pending = QuestPaymentGate.pendingMustDo(in: modelContext)
+        if !pending.isEmpty {
+            GlassCard(padding: 14, corner: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Zuerst erledigen — sonst kein Pay", systemImage: "exclamationmark.lock.fill")
+                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.orange)
+                    ForEach(pending, id: \.id) { goal in
+                        Text("• \(goal.title)")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(.white)
+                    }
+                }
+            }
+        }
+    }
+
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(greeting)
                     .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Text(viewMode == .overview ? "Große Übersicht · tippen zum Abhaken" : "Deine Ziele für heute")
+                Text(viewMode.subtitle)
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
             }
@@ -94,17 +127,17 @@ struct QuestsHomeView: View {
             Button {
                 PaymentHaptics.light()
                 withAnimation(TimepayMotion.snappy) {
-                    viewModeRaw = (viewMode == .groups ? QuestHomeViewMode.overview : .groups).rawValue
+                    viewModeRaw = viewMode.next.rawValue
                 }
             } label: {
-                Image(systemName: viewMode == .overview ? "rectangle.grid.1x2" : "list.bullet.rectangle")
+                Image(systemName: viewMode.icon)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(TimepayTheme.accentCyan)
                     .frame(width: 36, height: 36)
                     .modifier(LiquidGlassPanel(corner: 18, interactive: true))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(viewMode == .overview ? "Gruppenansicht" : "Große Übersicht")
+            .accessibilityLabel("Ansicht: \(viewMode.accessibilityName) — tippen zum Wechseln")
 
             Button {
                 PaymentHaptics.light()
@@ -178,14 +211,111 @@ struct QuestsHomeView: View {
         .opacity(appeared ? 1 : 0)
     }
 
+    // MARK: - Focus (open Pflicht + Unbedingt only)
+
+    private var focusGoals: [DailyGoal] {
+        let engine = QuestRewardEngine.shared
+        return todayGoals.filter { goal in
+            let done = engine.isGoalDone(goal.id, dayKey: dayKey, in: modelContext)
+            guard !done else { return false }
+            return !goal.isOptional || goal.isPaymentGate
+        }
+        .sorted { a, b in
+            if a.isPaymentGate != b.isPaymentGate { return a.isPaymentGate && !b.isPaymentGate }
+            return a.sortOrder < b.sortOrder
+        }
+    }
+
+    private var focusList: some View {
+        VStack(spacing: 12) {
+            if focusGoals.isEmpty {
+                GlassCard(padding: 18, corner: 20) {
+                    Text("Alles Pflicht erledigt")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.success)
+                }
+            } else {
+                ForEach(focusGoals, id: \.id) { goal in
+                    overviewRow(goal, done: false)
+                }
+            }
+        }
+        .opacity(appeared ? 1 : 0)
+    }
+
+    // MARK: - Compact dense list
+
+    private var compactList: some View {
+        VStack(spacing: 6) {
+            ForEach(todayGoals, id: \.id) { goal in
+                let done = QuestRewardEngine.shared.isGoalDone(goal.id, dayKey: dayKey, in: modelContext)
+                compactRow(goal, done: done)
+            }
+        }
+        .opacity(appeared ? 1 : 0)
+    }
+
+    private func compactRow(_ goal: DailyGoal, done: Bool) -> some View {
+        Button {
+            if done { uncomplete(goal) } else { complete(goal) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
+                    .frame(width: 22)
+
+                Text(goal.title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(done ? 0.45 : 1))
+                    .strikethrough(done, color: .white.opacity(0.3))
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                if goal.isPaymentGate {
+                    compactBadge("Unbedingt", color: Color.orange)
+                } else if goal.isOptional {
+                    compactBadge("Optional", color: TimepayTheme.textSecondary)
+                } else {
+                    compactBadge("Pflicht", color: TimepayTheme.accentCyan)
+                }
+                if !goal.reminderMinutesCSV.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Image(systemName: "bell.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(TimepayTheme.accentCyan.opacity(0.85))
+                }
+                Text("+\(goal.rewardMinutes)")
+                    .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(done ? TimepayTheme.success.opacity(0.65) : .white.opacity(0.7))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.white.opacity(done ? 0.04 : 0.07))
+            }
+        }
+        .buttonStyle(GlassPrimaryButtonStyle())
+    }
+
+    private func compactBadge(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .foregroundStyle(color == TimepayTheme.textSecondary ? color : .black.opacity(0.85))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(color.opacity(color == TimepayTheme.textSecondary ? 0.25 : 0.9), in: Capsule())
+    }
+
     private func overviewRow(_ goal: DailyGoal, done: Bool) -> some View {
         Button {
             if done { uncomplete(goal) } else { complete(goal) }
         } label: {
             HStack(spacing: 16) {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                Image(systemName: done ? "checkmark.circle.fill" : (goal.isPaymentGate ? "exclamationmark.circle" : "circle"))
                     .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
+                    .foregroundStyle(done ? TimepayTheme.success : (goal.isPaymentGate ? Color.orange : TimepayTheme.accentCyan))
                     .frame(width: 40)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -311,10 +441,20 @@ struct QuestsHomeView: View {
                     .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
                     .frame(width: 30)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(goal.title)
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white.opacity(done ? 0.55 : 1))
-                        .strikethrough(done, color: .white.opacity(0.35))
+                    HStack(spacing: 6) {
+                        Text(goal.title)
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(done ? 0.55 : 1))
+                            .strikethrough(done, color: .white.opacity(0.35))
+                        if goal.isPaymentGate {
+                            Text("Unbedingt")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(.black)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.95), in: Capsule())
+                        }
+                    }
                     if !goal.detail.isEmpty {
                         Text(goal.detail)
                             .font(.system(size: 12, weight: .regular, design: .rounded))
@@ -401,9 +541,47 @@ struct QuestsHomeView: View {
     }
 }
 
-private enum QuestHomeViewMode: String {
+private enum QuestHomeViewMode: String, CaseIterable {
     case groups
     case overview
+    case focus
+    case compact
+
+    var next: QuestHomeViewMode {
+        switch self {
+        case .groups: return .overview
+        case .overview: return .focus
+        case .focus: return .compact
+        case .compact: return .groups
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .groups: return "rectangle.grid.1x2"
+        case .overview: return "checklist"
+        case .focus: return "scope"
+        case .compact: return "list.bullet"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .groups: return "Deine Ziele für heute"
+        case .overview: return "Große Übersicht · tippen zum Abhaken"
+        case .focus: return "Nur offene Pflicht & Unbedingt"
+        case .compact: return "Kompakte Liste mit Badges"
+        }
+    }
+
+    var accessibilityName: String {
+        switch self {
+        case .groups: return "Gruppen"
+        case .overview: return "Übersicht"
+        case .focus: return "Fokus"
+        case .compact: return "Kompakt"
+        }
+    }
 }
 
 private struct GroupCelebrationBurst: View {

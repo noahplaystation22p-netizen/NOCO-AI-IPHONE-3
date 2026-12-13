@@ -120,6 +120,7 @@ struct RootView: View {
                     withAnimation { salaryToast = nil }
                 }
             }
+            TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
             maybePresentHowStory()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in

@@ -152,6 +152,23 @@ enum TimeWheels {
         @Binding var value: Int
         let range: ClosedRange<Int>
         var unit: String = ""
+        var step: Int = 1
+        var zeroLabel: String? = nil
+
+        private var values: [Int] {
+            let s = max(1, step)
+            let lo = range.lowerBound
+            let hi = range.upperBound
+            guard hi >= lo else { return [lo] }
+            var list = Array(stride(from: lo, through: hi, by: s))
+            if list.last != hi { list.append(hi) }
+            return list
+        }
+
+        private var display: String {
+            if value == 0, let zeroLabel { return zeroLabel }
+            return unit.isEmpty ? "\(value)" : "\(value) \(unit)"
+        }
 
         var body: some View {
             VStack(alignment: .leading, spacing: 6) {
@@ -160,17 +177,36 @@ enum TimeWheels {
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                     Spacer()
-                    Text(unit.isEmpty ? "\(value)" : "\(value) \(unit)")
+                    Text(display)
                         .font(.system(size: 15, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(TimepayTheme.accentCyan)
                 }
-                Picker(title, selection: $value) {
-                    ForEach(Array(range), id: \.self) { v in
-                        Text(unit.isEmpty ? "\(v)" : "\(v) \(unit)").tag(v)
+                Picker(title, selection: Binding(
+                    get: { value },
+                    set: { new in
+                        // Snap to nearest allowed value if needed.
+                        if values.contains(new) {
+                            value = new
+                        } else if let nearest = values.min(by: { abs($0 - new) < abs($1 - new) }) {
+                            value = nearest
+                        }
+                    }
+                )) {
+                    ForEach(values, id: \.self) { v in
+                        if v == 0, let zeroLabel {
+                            Text(zeroLabel).tag(v)
+                        } else {
+                            Text(unit.isEmpty ? "\(v)" : "\(v) \(unit)").tag(v)
+                        }
                     }
                 }
                 .pickerStyle(.wheel)
                 .frame(height: 120)
+                .onAppear {
+                    if !values.contains(value), let nearest = values.min(by: { abs($0 - value) < abs($1 - value) }) {
+                        value = nearest
+                    }
+                }
             }
         }
     }

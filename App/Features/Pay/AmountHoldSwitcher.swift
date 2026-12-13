@@ -4,6 +4,8 @@ import SwiftUI
 struct AmountHoldSwitcher: View {
     @Binding var minutes: Int
     var enabled: Bool = true
+    /// Compact chrome so the switcher doesn't compete with the main pay message.
+    var compact: Bool = false
 
     private let steps = [1, 5, 10]
     @Namespace private var selectionNS
@@ -11,14 +13,14 @@ struct AmountHoldSwitcher: View {
     @State private var lastStepIndex: Int = 0
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: compact ? 1 : 2) {
             ForEach(Array(steps.reversed().enumerated()), id: \.element) { _, step in
                 stepRow(step)
             }
         }
-        .padding(5)
-        .frame(width: 72)
-        .modifier(HoldSwitcherChrome(holding: holding))
+        .padding(compact ? 4 : 5)
+        .frame(width: compact ? 56 : 72)
+        .modifier(HoldSwitcherChrome(holding: holding, compact: compact))
         .scaleEffect(holding ? 1.04 : 1.0)
         .opacity(enabled ? 1 : 0.4)
         .animation(TimepayMotion.snappy, value: holding)
@@ -35,11 +37,14 @@ struct AmountHoldSwitcher: View {
 
     private func stepRow(_ step: Int) -> some View {
         let selected = minutes == step
+        let big: CGFloat = compact ? 16 : 20
+        let small: CGFloat = compact ? 12 : 15
+        let rowH: CGFloat = compact ? (selected || holding ? 26 : 22) : (selected || holding ? 34 : 28)
         return Text("\(step)")
-            .font(.system(size: selected ? 20 : 15, weight: selected ? .bold : .semibold, design: .rounded).monospacedDigit())
+            .font(.system(size: selected ? big : small, weight: selected ? .bold : .semibold, design: .rounded).monospacedDigit())
             .foregroundStyle(.white.opacity(selected ? 1 : (holding ? 0.55 : 0.35)))
             .frame(maxWidth: .infinity)
-            .frame(height: selected || holding ? 34 : 28)
+            .frame(height: rowH)
             .background {
                 if selected {
                     Capsule(style: .continuous)
@@ -91,27 +96,30 @@ struct AmountHoldSwitcher: View {
 
 private struct HoldSwitcherChrome: ViewModifier {
     var holding: Bool
+    var compact: Bool = false
+
+    private var corner: CGFloat { compact ? 16 : 22 }
 
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content
                 .glassEffect(
-                    .regular.tint(TimepayTheme.accentCyan.opacity(holding ? 0.32 : 0.16)).interactive(),
-                    in: .rect(cornerRadius: 22)
+                    .regular.tint(TimepayTheme.accentCyan.opacity(holding ? 0.28 : 0.12)).interactive(),
+                    in: .rect(cornerRadius: corner)
                 )
-                .shadow(color: Color.black.opacity(0.25), radius: holding ? 16 : 10, y: 8)
+                .shadow(color: Color.black.opacity(0.22), radius: holding ? 12 : 8, y: 6)
         } else {
             content
                 .background {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
                         .fill(.ultraThinMaterial)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            RoundedRectangle(cornerRadius: corner, style: .continuous)
                                 .fill(
                                     LinearGradient(
                                         colors: [
-                                            Color.white.opacity(holding ? 0.16 : 0.1),
-                                            TimepayTheme.accentBlue.opacity(holding ? 0.14 : 0.06)
+                                            Color.white.opacity(holding ? 0.14 : 0.08),
+                                            TimepayTheme.accentBlue.opacity(holding ? 0.12 : 0.05)
                                         ],
                                         startPoint: .top,
                                         endPoint: .bottom
@@ -119,10 +127,10 @@ private struct HoldSwitcherChrome: ViewModifier {
                                 )
                         }
                         .overlay {
-                            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                                .strokeBorder(Color.white.opacity(holding ? 0.38 : 0.18), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                                .strokeBorder(Color.white.opacity(holding ? 0.32 : 0.16), lineWidth: 1)
                         }
-                        .shadow(color: Color.black.opacity(0.28), radius: holding ? 18 : 12, y: 8)
+                        .shadow(color: Color.black.opacity(0.24), radius: holding ? 12 : 8, y: 6)
                 }
         }
     }

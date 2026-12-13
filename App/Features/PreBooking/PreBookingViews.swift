@@ -189,8 +189,13 @@ struct PreBookingCreateView: View {
                     Text("Plane deine Bildschirmzeit im Voraus und spare dabei TIMEPAY-Minuten.")
                         .font(.system(size: 14, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
-                    Stepper("\(minutes) Min Nutzungszeit", value: $minutes, in: PreBookingPricing.minMinutes...240, step: 10)
-                        .foregroundStyle(.white)
+                    TimeWheels.IntWheel(
+                        title: "Nutzungszeit",
+                        value: $minutes,
+                        range: PreBookingPricing.minMinutes...240,
+                        unit: "Min",
+                        step: 10
+                    )
                     DatePicker("Start", selection: $start, in: Date().addingTimeInterval(PreBookingPricing.minLeadSeconds)..., displayedComponents: [.date, .hourAndMinute])
                         .tint(TimepayTheme.accentCyan)
                         .foregroundStyle(.white)

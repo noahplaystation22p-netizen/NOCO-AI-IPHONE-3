@@ -33,9 +33,13 @@ struct DonateView: View {
                                 Text("Minuten wählen")
                                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                                     .foregroundStyle(TimepayTheme.textSecondary)
-                                Stepper("\(amount) Min", value: $amount, in: 1...max(1, balance))
-                                    .foregroundStyle(.white)
-                                    .disabled(balance < 1)
+                                TimeWheels.IntWheel(
+                                    title: "Betrag",
+                                    value: $amount,
+                                    range: 1...max(1, balance),
+                                    unit: "Min"
+                                )
+                                .disabled(balance < 1)
                                 summaryLines
                             } else {
                                 Text("Zusammenfassung")

@@ -27,7 +27,7 @@ struct WalletView: View {
                     }
 
                     Section("Aufstocken") {
-                        Stepper("Betrag: \(creditAmount) Min", value: $creditAmount, in: 5...120, step: 5)
+                        TimeWheels.IntWheel(title: "Betrag", value: $creditAmount, range: 5...120, unit: "Min", step: 5)
                         Button("Guthaben hinzufügen") {
                             _ = PaymentService.shared.credit(
                                 amountMinutes: creditAmount,

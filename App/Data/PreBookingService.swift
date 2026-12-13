@@ -61,6 +61,9 @@ enum PreBookingService {
         if settings.isAccountFrozen {
             return (false, "Konto eingefroren — keine Buchung möglich", nil)
         }
+        if QuestPaymentGate.isBlocked(in: context) {
+            return (false, QuestPaymentGate.blockMessage(in: context), nil)
+        }
         if FreezeScheduleEngine.isScheduleFrozen(in: context) {
             return (false, "Zeitplan aktiv — keine Buchung möglich", nil)
         }

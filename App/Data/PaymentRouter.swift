@@ -18,11 +18,35 @@ final class PaymentRouter: ObservableObject {
 
     @Published var pending: PendingDisplay?
     @Published var pendingVolumeMinutes: Int?
+    /// Dashboard presents `AccountFreezeGateSheet` while this is true, then calls `clearFreezeRequest()`.
+    /// RootView should select the home tab so that sheet is on screen.
+    @Published var wantsFreezeSheet = false
+    /// RootView switches to Quests when true (e.g. Unbedingt chip on Home).
+    @Published var wantsQuestsTab = false
 
     func attach(flow: PaymentFlowModel, context: ModelContext) {
         self.flow = flow
         self.modelContext = context
         flush()
+    }
+
+    /// Opens the app onto the freeze gate. Does not start a freeze — duration and reason stay in the sheet.
+    func requestFreeze() {
+        wantsFreezeSheet = true
+        NotificationCenter.default.post(name: .timepayPresentAccountFreeze, object: nil)
+    }
+
+    func clearFreezeRequest() {
+        wantsFreezeSheet = false
+    }
+
+    func requestQuestsTab() {
+        wantsQuestsTab = true
+        NotificationCenter.default.post(name: .timepayPresentQuestsTab, object: nil)
+    }
+
+    func clearQuestsTabRequest() {
+        wantsQuestsTab = false
     }
 
     /// Preferred NFC path: open confirm animation, wait for Volume↑↑ + Face ID.

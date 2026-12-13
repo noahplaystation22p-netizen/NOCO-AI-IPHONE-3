@@ -88,7 +88,9 @@ enum StreakService {
         )
         if result.success {
             s.streakLastPaidDayKey = day
+            appendStreakHistory(day, settings: s)
             try? context.save()
+            PaymentService.shared.syncSharedBalance(streak: s.streakCount, in: context)
             if result.amountMinutes > 0 {
                 NotificationCenter.default.post(
                     name: .timepayStreakCredited,
@@ -120,5 +122,98 @@ enum StreakService {
         guard let date = cal.date(from: comps),
               let prev = cal.date(byAdding: .day, value: -1, to: date) else { return "" }
         return AppDayClock.dayKey(for: prev, resetHour: resetHour, calendar: cal)
+    }
+
+    /// Keeps the last 60 unique successful quest-day keys, oldest dropped first.
+    static func appendStreakHistory(_ dayKey: String, settings: AppSettings) {
+        guard !dayKey.isEmpty else { return }
+        var keys = settings.streakHistoryCSV
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        if !keys.contains(dayKey) {
+            keys.append(dayKey)
+        }
+        if keys.count > 60 {
+            keys = Array(keys.suffix(60))
+        }
+        settings.streakHistoryCSV = keys.joined(separator: ",")
+    }
+
+    /// Last 7 quest-days, oldest first. `success` is a paid streak day.
+    static func weekTimeline(in context: ModelContext) -> [(dayLabel: String, dayKey: String, success: Bool, isToday: Bool)] {
+        let settings = PaymentService.shared.settings(in: context)
+        let today = QuestDay.key(in: context)
+        let history = Set(
+            settings.streakHistoryCSV
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        )
+        var keys: [String] = []
+        var cursor = today
+        for _ in 0..<7 {
+            if cursor.isEmpty { break }
+            keys.append(cursor)
+            cursor = previousDayKey(before: cursor, resetHour: settings.questDayResetHour)
+        }
+        return keys.reversed().map { key in
+            let success = history.contains(key) || key == settings.streakLastPaidDayKey
+            return (
+                dayLabel: shortWeekdayLabel(dayKey: key),
+                dayKey: key,
+                success: success,
+                isToday: key == today
+            )
+        }
+    }
+
+    /// Why today’s streak bonus is or isn’t protected.
+    enum TodayProtection: Equatable {
+        /// Bonus for this quest-day is already on the ledger.
+        case protectedAwarded
+        /// Required quests are still open.
+        case dutiesIncomplete
+        /// Daily spend is over the limit.
+        case limitBroken
+        /// Duties and limit are fine, but the bonus has not been credited yet.
+        case readyNotYetPaid
+    }
+
+    static func todayProtectionStatus(in context: ModelContext) -> TodayProtection {
+        let settings = PaymentService.shared.settings(in: context)
+        let day = QuestDay.key(in: context)
+        if settings.streakLastPaidDayKey == day {
+            return .protectedAwarded
+        }
+        if !allDutiesDone(in: context) {
+            return .dutiesIncomplete
+        }
+        if !limitRespected(in: context) {
+            return .limitBroken
+        }
+        return .readyNotYetPaid
+    }
+
+    /// German short weekday from a `yyyy-MM-dd` quest-day key (Mo Di Mi …).
+    static func shortWeekdayLabel(dayKey: String) -> String {
+        let parts = dayKey.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return "·" }
+        var comps = DateComponents()
+        comps.year = parts[0]
+        comps.month = parts[1]
+        comps.day = parts[2]
+        let calendar = Calendar.current
+        guard let date = calendar.date(from: comps) else { return "·" }
+        switch calendar.component(.weekday, from: date) {
+        case 1: return "So"
+        case 2: return "Mo"
+        case 3: return "Di"
+        case 4: return "Mi"
+        case 5: return "Do"
+        case 6: return "Fr"
+        case 7: return "Sa"
+        default: return "·"
+        }
     }
 }

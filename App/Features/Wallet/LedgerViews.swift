@@ -7,6 +7,11 @@ struct LedgerListView: View {
     @State private var selectedID: UUID?
     @State private var dragOffset: CGFloat = 0
     @State private var atTop = true
+    @State private var filter: LedgerFilter = .all
+
+    private var filteredTransactions: [LedgerTransaction] {
+        transactions.filter { LedgerLabels.matches(filter, tx: $0) }
+    }
 
     private var selectedTx: LedgerTransaction? {
         guard let selectedID else { return nil }
@@ -44,9 +49,17 @@ struct LedgerListView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 8)
 
+                filterChips
+
                 if transactions.isEmpty {
                     Spacer()
                     Text("Noch keine Buchungen")
+                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    Spacer()
+                } else if filteredTransactions.isEmpty {
+                    Spacer()
+                    Text("Keine Buchungen für \(filter.label)")
                         .font(.system(size: 16, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                     Spacer()
@@ -61,7 +74,7 @@ struct LedgerListView: View {
                             }
                             .frame(height: 0)
 
-                            ForEach(transactions, id: \.id) { tx in
+                            ForEach(filteredTransactions, id: \.id) { tx in
                                 Button {
                                     PaymentHaptics.light()
                                     selectedID = tx.id
@@ -119,6 +132,73 @@ struct LedgerListView: View {
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(28)
             }
+        }
+    }
+
+    private var filterChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(LedgerFilter.allCases) { item in
+                    Button {
+                        PaymentHaptics.soft()
+                        withAnimation(TimepayMotion.snappy) { filter = item }
+                    } label: {
+                        Text(item.label)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(filter == item ? Color.black : Color.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background {
+                                Capsule().fill(
+                                    filter == item
+                                        ? AnyShapeStyle(TimepayTheme.accentCyan)
+                                        : AnyShapeStyle(Color.white.opacity(0.1))
+                                )
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 4)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+enum LedgerFilter: String, CaseIterable, Identifiable {
+    case all, pay, quest, streak, credit, freeze, donate
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .all: return "Alle"
+        case .pay: return "Zahlung"
+        case .quest: return "Quest"
+        case .streak: return "Streak"
+        case .credit: return "Kredit"
+        case .freeze: return "Freeze"
+        case .donate: return "Spende"
+        }
+    }
+
+    func includes(title: String) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .pay:
+            return title == "Zahlung"
+        case .quest:
+            return title == "Quest"
+        case .streak:
+            return title == "Streak"
+        case .credit:
+            return title == "Kredit" || title == "Kreditrückzahlung"
+        case .freeze:
+            return title == "Freeze Bonus"
+        case .donate:
+            return title == "Spende"
         }
     }
 }
@@ -301,6 +381,10 @@ struct LedgerDetailView: View {
 }
 
 enum LedgerLabels {
+    static func matches(_ filter: LedgerFilter, tx: LedgerTransaction) -> Bool {
+        filter.includes(title: title(for: tx))
+    }
+
     static func title(for tx: LedgerTransaction) -> String {
         let note = tx.note ?? ""
         if note.localizedCaseInsensitiveContains("Storno") { return "Storno" }

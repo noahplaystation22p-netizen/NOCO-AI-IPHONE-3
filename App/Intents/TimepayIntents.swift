@@ -206,6 +206,56 @@ struct RunUnlockShortcutIntent: AppIntent {
     }
 }
 
+// MARK: 12) Freeze — opens the gate sheet (duration stays in the app)
+
+struct StartAccountFreezeIntent: AppIntent {
+    static var title: LocalizedStringResource = "TIMEPAY: Konto einfrieren"
+    static var description = IntentDescription("Öffnet TIMEPAY, damit du das Konto einfrieren kannst.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        PaymentRouter.shared.requestFreeze()
+        return .result(dialog: IntentDialog(stringLiteral: "Konto einfrieren — Dauer in TIMEPAY wählen."))
+    }
+}
+
+// MARK: 13) Complete first pending must-do quest
+
+struct CompleteMustDoQuestIntent: AppIntent {
+    static var title: LocalizedStringResource = "TIMEPAY: Pflicht-Quest erledigen"
+    static var description = IntentDescription("Hakt die erste offene Unbedingt-Quest für heute ab.")
+    static var openAppWhenRun: Bool = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let context = ModelContext(SharedModelContainer.shared)
+        PaymentService.shared.ensureSeedData(in: context)
+        guard let goal = QuestPaymentGate.pendingMustDo(in: context).first else {
+            return .result(dialog: IntentDialog(stringLiteral: "Keine offene Pflicht-Quest."))
+        }
+        let result = QuestRewardEngine.shared.completeGoal(goal, in: context)
+        return .result(dialog: IntentDialog(stringLiteral: result.message))
+    }
+}
+
+// MARK: 14) Streak
+
+struct GetStreakIntent: AppIntent {
+    static var title: LocalizedStringResource = "TIMEPAY: Streak abfragen"
+    static var description = IntentDescription("Gibt die aktuelle Streak in Tagen zurück.")
+    static var openAppWhenRun: Bool = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+        let context = ModelContext(SharedModelContainer.shared)
+        PaymentService.shared.ensureSeedData(in: context)
+        let days = PaymentService.shared.settings(in: context).streakCount
+        let unit = days == 1 ? "Tag" : "Tage"
+        return .result(value: days, dialog: IntentDialog(stringLiteral: "Streak: \(days) \(unit)."))
+    }
+}
+
 // MARK: App Shortcuts catalog (~10 building blocks)
 
 struct TIMEPAYAppShortcuts: AppShortcutsProvider {
@@ -247,10 +297,22 @@ struct TIMEPAYAppShortcuts: AppShortcutsProvider {
             systemImageName: "coloncurrencysign.circle"
         )
         AppShortcut(
-            intent: HasEnoughBalanceIntent(),
-            phrases: ["Genug Guthaben in \(.applicationName)"],
-            shortTitle: "Genug Guthaben?",
-            systemImageName: "checkmark.seal"
+            intent: GetStreakIntent(),
+            phrases: [
+                "Streak von \(.applicationName)",
+                "Wie lang ist meine Streak in \(.applicationName)"
+            ],
+            shortTitle: "Streak",
+            systemImageName: "flame.fill"
+        )
+        AppShortcut(
+            intent: StartAccountFreezeIntent(),
+            phrases: [
+                "Konto einfrieren mit \(.applicationName)",
+                "Freeze mit \(.applicationName)"
+            ],
+            shortTitle: "Einfrieren",
+            systemImageName: "snowflake"
         )
         AppShortcut(
             intent: AddCreditIntent(),

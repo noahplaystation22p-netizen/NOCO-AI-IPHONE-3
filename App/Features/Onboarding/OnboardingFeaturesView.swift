@@ -34,7 +34,7 @@ private struct FeatureScene: Identifiable {
 
     static let all: [FeatureScene] = [
         .init(id: "wallet", title: "TIMEPAY Wallet", subtitle: "Kontostand, verfügbare Minuten und letzte Buchungen auf deiner Karte.", kind: .wallet),
-        .init(id: "pay", title: "Bezahlen", subtitle: "1, 5 oder 10 Minuten wählen, bestätigen, Face ID — dann Freischaltung über Kurzbefehl.", kind: .pay),
+        .init(id: "pay", title: "Bezahlen", subtitle: "1, 5 oder 10 Minuten wählen, zweimal Lauter — dann Freischaltung über Kurzbefehl.", kind: .pay),
         .init(id: "quest", title: "Quests", subtitle: "Eigene Aufgaben mit Belohnung. Nach Abschluss werden Minuten gutgeschrieben.", kind: .quest),
         .init(id: "salary", title: "Monatsgehalt", subtitle: "Regelmäßiges Zeitbudget — mit Benachrichtigung, wenn es ankommt.", kind: .salary),
         .init(id: "savings", title: "Sparkonto", subtitle: "Minuten sicher zur Seite legen. Rückübertragung ist geschützt.", kind: .savings),

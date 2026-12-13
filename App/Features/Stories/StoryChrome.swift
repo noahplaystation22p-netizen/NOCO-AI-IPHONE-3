@@ -177,7 +177,8 @@ struct StoryStage<Content: View>: View {
 
             content
                 .padding(14)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .clipped()
         }
         .frame(maxWidth: .infinity)
         .frame(height: height)

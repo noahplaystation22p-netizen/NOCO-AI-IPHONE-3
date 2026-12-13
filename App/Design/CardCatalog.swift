@@ -79,6 +79,19 @@ enum CardCatalog {
             metallic: false
         ),
         CardSkin(
+            id: "mist",
+            name: "Nebel",
+            tagline: "Weicher Nebelschleier",
+            priceMinutes: 140,
+            gradient: [
+                Color(red: 0.72, green: 0.76, blue: 0.84),
+                Color(red: 0.34, green: 0.40, blue: 0.52),
+                Color(red: 0.16, green: 0.18, blue: 0.28)
+            ],
+            accent: Color(red: 0.86, green: 0.91, blue: 0.98),
+            metallic: false
+        ),
+        CardSkin(
             id: "aurora",
             name: "Aurora",
             tagline: "Nordlicht-Reflex",
@@ -90,6 +103,19 @@ enum CardCatalog {
             ],
             accent: TimepayTheme.success,
             metallic: false
+        ),
+        CardSkin(
+            id: "ember",
+            name: "Ember",
+            tagline: "Glut und warmes Licht",
+            priceMinutes: 180,
+            gradient: [
+                Color(red: 0.72, green: 0.22, blue: 0.08),
+                Color(red: 0.28, green: 0.06, blue: 0.04),
+                Color(red: 0.95, green: 0.42, blue: 0.12)
+            ],
+            accent: Color(red: 1.0, green: 0.64, blue: 0.28),
+            metallic: true
         ),
         CardSkin(
             id: "obsidian",

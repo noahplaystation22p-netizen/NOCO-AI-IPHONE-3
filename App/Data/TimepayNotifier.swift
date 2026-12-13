@@ -132,6 +132,29 @@ enum TimepayNotifier {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [salaryId])
     }
 
+    // MARK: - Credit due
+
+    private static let creditDueId = "timepay.credit.due"
+
+    static func scheduleCreditDue(at date: Date, repay: Int) {
+        requestPermissionIfNeeded()
+        cancelCreditDue()
+        let interval = date.timeIntervalSinceNow
+        guard interval > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "Kredit fällig"
+        content.body = "Noch \(max(0, repay)) Min zurückzahlen — öffne TIMEPAY."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: creditDueId, content: content, trigger: trigger)
+        )
+    }
+
+    static func cancelCreditDue() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [creditDueId])
+    }
+
     // MARK: - Quest reminders
 
     private static let questReminderPrefix = "timepay.quest.reminder."

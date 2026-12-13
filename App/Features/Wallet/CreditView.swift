@@ -53,7 +53,10 @@ struct CreditView: View {
                 }
             }
             .preferredColorScheme(.dark)
-            .onAppear { refresh(animated: true) }
+            .onAppear {
+                refresh(animated: true)
+                CreditService.rescheduleCreditIfNeeded(in: modelContext)
+            }
         }
     }
 

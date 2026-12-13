@@ -3,6 +3,8 @@ import SwiftData
 
 struct ActiveSessionBanner: View {
     var onStornoFeedback: ((String, Bool) -> Void)? = nil
+    /// Compact sticky variant for home priority alerts.
+    var compact: Bool = false
 
     @Environment(\.modelContext) private var modelContext
     @ObservedObject private var store = ActiveSessionStore.shared
@@ -16,26 +18,32 @@ struct ActiveSessionBanner: View {
     var body: some View {
         Group {
             if let session = store.session, session.isActive {
-                GlassCard(padding: 16, corner: 22) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
+                GlassCard(padding: compact ? 14 : 16, corner: compact ? 18 : 22) {
+                    VStack(alignment: .leading, spacing: compact ? 10 : 12) {
+                        HStack(alignment: .firstTextBaseline) {
                             Circle()
                                 .fill(TimepayTheme.success)
                                 .frame(width: 8, height: 8)
                                 .shadow(color: TimepayTheme.success.opacity(0.7), radius: 4)
-                            Text("Läuft gerade")
+                            Text(compact ? "Session" : "Läuft gerade")
                                 .font(.system(size: 13, weight: .bold, design: .rounded))
                                 .foregroundStyle(TimepayTheme.success)
                             Spacer()
                             Text(timerText(session))
-                                .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                                .font(.system(size: compact ? 20 : 22, weight: .bold, design: .rounded).monospacedDigit())
                                 .foregroundStyle(.white)
                                 .contentTransition(.numericText())
                         }
 
-                        Text(session.minutesPaid == 1 ? "1 Minute freigeschaltet" : "\(session.minutesPaid) Minuten freigeschaltet")
-                            .font(.system(size: 14, weight: .medium, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Text(statusLine(session))
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+
+                        if !compact {
+                            Text(session.minutesPaid == 1 ? "1 Minute freigeschaltet" : "\(session.minutesPaid) Minuten freigeschaltet")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
+                        }
 
                         if let stornoMessage {
                             Text(stornoMessage)
@@ -52,13 +60,13 @@ struct ActiveSessionBanner: View {
                                     ProgressView().tint(.white)
                                 } else {
                                     Image(systemName: "xmark.circle.fill")
-                                    Text("Stornieren")
+                                    Text(compact ? "Storno" : "Stornieren")
                                         .font(.system(size: 16, weight: .bold, design: .rounded))
                                 }
                             }
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 12)
+                            .padding(.vertical, compact ? 10 : 12)
                             .background {
                                 Capsule()
                                     .fill(TimepayTheme.danger.opacity(0.85))
@@ -68,9 +76,11 @@ struct ActiveSessionBanner: View {
                         .buttonStyle(.plain)
                         .disabled(busy)
 
-                        Text("Restzeit abrunden + Sperr-Kurzbefehl (unter Konto).")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(TimepayTheme.textSecondary.opacity(0.85))
+                        if !compact {
+                            Text("Restzeit abrunden + Sperr-Kurzbefehl (unter Konto).")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary.opacity(0.85))
+                        }
                     }
                 }
                 .onReceive(timer) { date in
@@ -80,6 +90,18 @@ struct ActiveSessionBanner: View {
             }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.82), value: store.session?.endDate)
+    }
+
+    private func statusLine(_ session: ActiveSession) -> String {
+        _ = tick
+        let remMin = max(0, Int(ceil(session.remaining / 60)))
+        if remMin <= 0 {
+            return "Gleich vorbei · Storno"
+        }
+        if remMin == 1 {
+            return "Noch 1 Min · Storno möglich"
+        }
+        return "Noch \(remMin) Min · Storno möglich"
     }
 
     private func timerText(_ session: ActiveSession) -> String {

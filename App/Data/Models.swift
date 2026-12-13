@@ -142,6 +142,13 @@ final class AppSettings {
     var dailyLimitMinutes: Int
     var defaultPayMinutes: Int
     var soundEnabled: Bool
+    /// Pay sound: `chime` | `ping` | `soft` | `cash`
+    var paySoundId: String = "chime"
+    /// Decline sound: `reject` | `thud` | `buzz` | `mute`
+    var declineSoundId: String = "reject"
+    /// Bundled payment-sound volume, 0...1.
+    var soundVolume: Double = 0.85
+    var hapticProfile: String = "premium" // off | minimal | premium
     /// 1-minute unlock shortcut (legacy field name kept for migration).
     var unlockShortcutName: String
     var unlockShortcut5Min: String = ""
@@ -231,6 +238,8 @@ final class AppSettings {
     var streakLastDayKey: String = ""
     /// Quest-day key already paid for (idempotency).
     var streakLastPaidDayKey: String = ""
+    /// Comma-separated quest-day keys of successful streak days (newest last, max 60).
+    var streakHistoryCSV: String = ""
 
     /// Open time-credit: minutes borrowed (principal).
     var creditPrincipalMinutes: Int = 0

@@ -6,19 +6,31 @@ struct DashboardView: View {
     @Environment(\.winterAtmosphere) private var winterAtmosphere
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var flow: PaymentFlowModel
+    @ObservedObject private var paymentRouter = PaymentRouter.shared
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
+    @AppStorage(HomeLayoutStore.storageKey) private var homeLayoutRaw = ""
     @State private var showLedger = false
     @State private var showLearnHub = false
     @State private var showCardShop = false
     @State private var showFreeze = false
     @State private var showDonate = false
     @State private var showStreakMenu = false
+    @State private var showCustomize = false
+    @State private var showCredit = false
+    @State private var showPreBooking = false
+    @State private var showSavings = false
+    @State private var showSavingsIntro = false
     @State private var appeared = false
     @State private var streakHoldExpand = false
     @State private var streakCelebrate = false
     @State private var lastSeenStreak = 0
     @State private var toast = ""
     @State private var toastVisible = false
+
+    private var homeWidgets: [HomeWidgetKind] {
+        _ = homeLayoutRaw
+        return HomeLayoutStore.enabledOrdered
+    }
 
     private var balance: Int {
         PaymentService.shared.balance(in: modelContext)
@@ -48,157 +60,53 @@ struct DashboardView: View {
         PaymentService.shared.settings(in: modelContext).streakCount
     }
 
+    private var openMustDoCount: Int {
+        QuestPaymentGate.pendingMustDo(in: modelContext).count
+    }
+
+    private var openDebt: (principal: Int, repay: Int, due: Date)? {
+        CreditService.openDebt(in: modelContext)
+    }
+
+    private var redeemablePrebook: PreBooking? {
+        ((try? modelContext.fetch(FetchDescriptor<PreBooking>())) ?? [])
+            .first(where: { $0.status == .redeemable })
+    }
+
+    private var hasActiveSession: Bool {
+        ActiveSessionStore.shared.session?.isActive == true
+    }
+
+    private var creditDueToday: Bool {
+        guard let debt = openDebt else { return false }
+        return Calendar.current.isDateInToday(debt.due) || debt.due < Date()
+    }
+
+    private var bannerPriority: HomeBannerPriority {
+        HomeBannerPriority.resolve(
+            hasSession: hasActiveSession,
+            creditDueToday: creditDueToday,
+            hasPrebook: redeemablePrebook != nil,
+            hasCreditOpen: openDebt != nil
+        )
+    }
+
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack {
-                    HStack(spacing: 8) {
-                        Text("TIMEPAY")
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
-                        if streakEnabled {
-                            streakFlame
-                        }
-                    }
-                    Spacer()
-                    headerIconButton("questionmark", label: "TIMEPAY kennenlernen") {
-                        showLearnHub = true
-                    }
-                    headerIconButton("snowflake", label: "Konto einfrieren") {
-                        showFreeze = true
-                    }
-                    headerIconButton("heart.fill", label: "Spenden") {
-                        showDonate = true
-                    }
+            VStack(alignment: .leading, spacing: 18) {
+                header
+
+                if openMustDoCount > 0 {
+                    mustDoChip
                 }
 
-                VirtualTimeCard(
-                    balance: balance,
-                    cardNumber: cardNumber,
-                    skinId: PaymentService.shared.selectedCardId(in: modelContext),
-                    onTap: { showCardShop = true }
-                )
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 14)
-                .animation(TimepayMotion.soft.delay(0.04), value: appeared)
+                priorityAlertIfNeeded
 
-                if let debt = CreditService.openDebt(in: modelContext) {
-                    GlassCard(padding: 14, corner: 18) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Offener Kredit")
-                                    .font(.system(size: 13, weight: .bold, design: .rounded))
-                                    .foregroundStyle(Color.orange)
-                                Text("Noch \(debt.repay) Min zurück")
-                                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                                    .foregroundStyle(.white)
-                            }
-                            Spacer()
-                            Image(systemName: "banknote")
-                                .foregroundStyle(TimepayTheme.accentCyan)
-                        }
-                    }
+                ForEach(homeWidgets) { kind in
+                    widgetBlock(kind)
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 10)
                 }
-
-                ActiveSessionBanner(onStornoFeedback: { text, ok in
-                    flash(text, success: ok)
-                })
-                .animation(TimepayMotion.settle, value: ActiveSessionStore.shared.session?.endDate)
-
-                if let redeemable = ((try? modelContext.fetch(FetchDescriptor<PreBooking>())) ?? [])
-                    .first(where: { $0.status == .redeemable }) {
-                    GlassCard(padding: 14, corner: 18) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("PRE-BOOKING einlösbar")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundStyle(TimepayTheme.accentCyan)
-                            Text("\(redeemable.minutesBooked) Min · unter Konto einlösen")
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
-                        }
-                    }
-                }
-
-                GlassCard(padding: 14, corner: 20) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("HEUTE")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .tracking(1.2)
-                                .foregroundStyle(TimepayTheme.textSecondary)
-                            Text("\(todaySpent) / \(dailyLimit) Min")
-                                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .contentTransition(.numericText())
-                        }
-                        Spacer()
-                        Text("\(dailyRemaining) übrig")
-                            .font(.system(size: 13, weight: .semibold, design: .rounded))
-                            .foregroundStyle(dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan)
-                            .contentTransition(.numericText())
-                    }
-                }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 10)
-                .animation(TimepayMotion.soft.delay(0.1), value: appeared)
-
-                Text("Bezahlen")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
-
-                HStack(spacing: 10) {
-                    payChip(1)
-                    payChip(5)
-                    payChip(10)
-                }
-                .opacity(appeared ? 1 : 0)
-                .offset(y: appeared ? 0 : 12)
-                .animation(TimepayMotion.soft.delay(0.16), value: appeared)
-
-                // Entire card opens ledger — not only the header label.
-                Button {
-                    PaymentHaptics.light()
-                    showLedger = true
-                } label: {
-                    GlassCard {
-                        VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                Text(transactions.isEmpty ? "Kontoauszug" : "Zuletzt")
-                                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(TimepayTheme.textSecondary)
-                                Spacer()
-                                Text("Öffnen")
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(TimepayTheme.accentCyan)
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
-                            }
-                            if transactions.isEmpty {
-                                Text("Noch keine Buchungen — tippen zum Öffnen")
-                                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                                    .foregroundStyle(TimepayTheme.textSecondary)
-                            } else {
-                                ForEach(transactions.prefix(4), id: \.id) { tx in
-                                    HStack {
-                                        Text(LedgerLabels.title(for: tx))
-                                            .foregroundStyle(TimepayTheme.textPrimary)
-                                            .lineLimit(1)
-                                        Spacer(minLength: 8)
-                                        Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
-                                            .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
-                                    }
-                                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                                    .allowsHitTesting(false)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                }
-                .buttonStyle(.plain)
-                .contentShape(Rectangle())
             }
             .padding(.horizontal, 18)
             .padding(.top, 12)
@@ -221,26 +129,7 @@ struct DashboardView: View {
                     .allowsHitTesting(false)
             }
         }
-        .onAppear {
-            ActiveSessionStore.shared.reloadFromDefaults()
-            PaymentService.shared.syncSharedBalance(in: modelContext)
-            _ = CreditService.collectAvailable(in: modelContext)
-            let before = streakCount
-            _ = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
-            let after = PaymentService.shared.settings(in: modelContext).streakCount
-            lastSeenStreak = UserDefaults.standard.integer(forKey: "timepay.streak.seen")
-            if after > lastSeenStreak, after > 0 {
-                UserDefaults.standard.set(after, forKey: "timepay.streak.seen")
-                celebrateStreak()
-            } else if after != before, after > 0, after > lastSeenStreak {
-                UserDefaults.standard.set(after, forKey: "timepay.streak.seen")
-                celebrateStreak()
-            }
-            appeared = false
-            withAnimation(TimepayMotion.soft) {
-                appeared = true
-            }
-        }
+        .onAppear(perform: onAppearHome)
         .fullScreenCover(isPresented: $showLedger) {
             LedgerListView()
         }
@@ -265,33 +154,447 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showStreakMenu) {
             StreakDetailSheet()
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showCustomize) {
+            HomeCustomizeSheet()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showCredit) {
+            CreditView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showPreBooking) {
+            PreBookingHubView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showSavingsIntro) {
+            SavingsIntroView {
+                _ = PaymentService.shared.openSavingsAccount(in: modelContext)
+                showSavingsIntro = false
+                showSavings = true
+                flash("Sparkonto eröffnet", success: true)
+            } onCancel: {
+                showSavingsIntro = false
+            }
+            .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showSavings) {
+            SavingsAccountView()
+                .presentationDetents([.large])
+        }
+        .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
+            if wants { presentFreezeIfRequested() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentAccountFreeze)) { _ in
+            presentFreezeIfRequested()
+        }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Text("TIMEPAY")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                if streakEnabled {
+                    streakFlame
+                }
+            }
+            Spacer(minLength: 4)
+            headerIconButton("slider.horizontal.3", label: "Home anpassen") {
+                showCustomize = true
+            }
+            headerIconButton("questionmark", label: "TIMEPAY kennenlernen") {
+                showLearnHub = true
+            }
+        }
+    }
+
+    private var mustDoChip: some View {
+        Button {
+            PaymentHaptics.warning()
+            PaymentRouter.shared.requestQuestsTab()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.lock.fill")
+                    .font(.system(size: 13, weight: .bold))
+                Text(openMustDoCount == 1 ? "1× Unbedingt offen" : "\(openMustDoCount)× Unbedingt offen")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                Spacer(minLength: 4)
+                Text("Zu Quests")
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .opacity(0.85)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(
+                LinearGradient(
+                    colors: [Color.orange.opacity(0.85), Color.red.opacity(0.65)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                ),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Unbedingt offene Quests")
+        .accessibilityHint("Öffnet den Quests-Tab")
+    }
+
+    @ViewBuilder
+    private var priorityAlertIfNeeded: some View {
+        // Sticky alert when the matching widget is hidden, so urgent info never disappears.
+        switch bannerPriority {
+        case .session:
+            if !HomeLayoutStore.isEnabled(.session) {
+                ActiveSessionBanner(onStornoFeedback: { text, ok in flash(text, success: ok) }, compact: true)
+            }
+        case .creditDue:
+            if !HomeLayoutStore.isEnabled(.credit), let debt = openDebt {
+                creditCard(debt, dueHighlight: true)
+            }
+        case .prebook:
+            if !HomeLayoutStore.isEnabled(.prebook), let booking = redeemablePrebook {
+                prebookCard(booking)
+            }
+        case .creditOpen:
+            if !HomeLayoutStore.isEnabled(.credit), let debt = openDebt {
+                creditCard(debt, dueHighlight: false)
+            }
+        case .none:
+            EmptyView()
+        }
+    }
+
+    // MARK: - Widgets
+
+    @ViewBuilder
+    private func widgetBlock(_ kind: HomeWidgetKind) -> some View {
+        switch kind {
+        case .card:
+            VirtualTimeCard(
+                balance: balance,
+                cardNumber: cardNumber,
+                skinId: PaymentService.shared.selectedCardId(in: modelContext),
+                onTap: { showCardShop = true }
+            )
+        case .pay:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Bezahlen")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+                HStack(spacing: 10) {
+                    payChip(1)
+                    payChip(5)
+                    payChip(10)
+                }
+            }
+        case .ledger:
+            ledgerPreview
+        case .today:
+            GlassCard(padding: 14, corner: 20) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("HEUTE")
+                            .font(.system(size: 10, weight: .bold, design: .rounded))
+                            .tracking(1.2)
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Text("\(todaySpent) / \(dailyLimit) Min")
+                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .contentTransition(.numericText())
+                    }
+                    Spacer()
+                    Text("\(dailyRemaining) übrig")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan)
+                        .contentTransition(.numericText())
+                }
+            }
+        case .session:
+            ActiveSessionBanner(onStornoFeedback: { text, ok in flash(text, success: ok) })
+                .animation(TimepayMotion.settle, value: ActiveSessionStore.shared.session?.endDate)
+        case .credit:
+            if let debt = openDebt {
+                Button {
+                    PaymentHaptics.light()
+                    showCredit = true
+                } label: {
+                    creditCard(debt, dueHighlight: creditDueToday)
+                }
+                .buttonStyle(.plain)
+            }
+        case .prebook:
+            if let booking = redeemablePrebook {
+                Button {
+                    PaymentHaptics.light()
+                    showPreBooking = true
+                } label: {
+                    prebookCard(booking)
+                }
+                .buttonStyle(.plain)
+            }
+        case .freeze:
+            toolRow(
+                icon: "snowflake",
+                title: "Konto einfrieren",
+                subtitle: "Auszahlungen vorübergehend sperren",
+                action: { showFreeze = true }
+            )
+        case .savings:
+            toolRow(
+                icon: "building.columns.fill",
+                title: "Sparkonto",
+                subtitle: savingsSubtitle,
+                action: openSavings
+            )
+        case .donate:
+            toolRow(
+                icon: "heart.fill",
+                title: "Spenden",
+                subtitle: "Minuten bewusst abgeben",
+                action: { showDonate = true }
+            )
+        case .tools:
+            toolsGrid
+        }
+    }
+
+    private var savingsSubtitle: String {
+        let sav = PaymentService.shared.savingsBalance(in: modelContext)
+        if PaymentService.shared.isSavingsOpen(in: modelContext) {
+            return "\(sav) Min zurückgelegt"
+        }
+        return "Minuten zur Seite legen"
+    }
+
+    private var toolsGrid: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Zeit-Tools")
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                toolTile("snowflake", "Einfrieren") { showFreeze = true }
+                toolTile("calendar.badge.clock", "PRE-BOOK") { showPreBooking = true }
+                toolTile("building.columns.fill", "Sparen") { openSavings() }
+                toolTile("heart.fill", "Spenden") { showDonate = true }
+                toolTile("banknote", "Kredit") { showCredit = true }
+                toolTile("list.bullet.rectangle", "Auszug") { showLedger = true }
+            }
+        }
+    }
+
+    private func toolTile(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            PaymentHaptics.light()
+            action()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 14)
+            .modifier(LiquidGlassPanel(corner: 16, interactive: true))
+        }
+        .buttonStyle(GlassPrimaryButtonStyle())
+    }
+
+    private func toolRow(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button {
+            PaymentHaptics.light()
+            action()
+        } label: {
+            GlassCard(padding: 14, corner: 18) {
+                HStack(spacing: 12) {
+                    Image(systemName: icon)
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func creditCard(_ debt: (principal: Int, repay: Int, due: Date), dueHighlight: Bool) -> some View {
+        GlassCard(padding: 14, corner: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(dueHighlight ? "Kredit fällig" : "Offener Kredit")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(dueHighlight ? TimepayTheme.danger : Color.orange)
+                    Text("Noch \(debt.repay) Min zurück")
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text(dueHighlight ? "Heute / überfällig — tippen zum Tilgen" : "Tippen für Kredit")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "banknote")
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            }
+        }
+    }
+
+    private func prebookCard(_ booking: PreBooking) -> some View {
+        GlassCard(padding: 14, corner: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("PRE-BOOKING einlösbar")
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                Text("\(booking.minutesBooked) Min · tippen zum Einlösen")
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var ledgerPreview: some View {
+        Button {
+            PaymentHaptics.light()
+            showLedger = true
+        } label: {
+            GlassCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(transactions.isEmpty ? "Kontoauszug" : "Zuletzt")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Spacer()
+                        Text("Öffnen")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
+                    }
+                    if transactions.isEmpty {
+                        Text("Noch keine Buchungen — tippen zum Öffnen")
+                            .font(.system(size: 14, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    } else {
+                        ForEach(transactions.prefix(4), id: \.id) { tx in
+                            HStack {
+                                Text(LedgerLabels.title(for: tx))
+                                    .foregroundStyle(TimepayTheme.textPrimary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text("\(tx.kindValue == .credit ? "+" : "-")\(tx.amountMinutes)")
+                                    .foregroundStyle(tx.kindValue == .credit ? TimepayTheme.success : TimepayTheme.textPrimary)
+                            }
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .allowsHitTesting(false)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Helpers
+
+    private func openSavings() {
+        if PaymentService.shared.isSavingsOpen(in: modelContext) {
+            showSavings = true
+        } else {
+            showSavingsIntro = true
+        }
+    }
+
+    private func onAppearHome() {
+        ActiveSessionStore.shared.reloadFromDefaults()
+        PaymentService.shared.syncSharedBalance(in: modelContext)
+        _ = CreditService.collectAvailable(in: modelContext)
+        CreditService.rescheduleCreditIfNeeded(in: modelContext)
+        presentFreezeIfRequested()
+        let before = streakCount
+        _ = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
+        let after = PaymentService.shared.settings(in: modelContext).streakCount
+        lastSeenStreak = UserDefaults.standard.integer(forKey: "timepay.streak.seen")
+        if after > lastSeenStreak, after > 0 {
+            UserDefaults.standard.set(after, forKey: "timepay.streak.seen")
+            celebrateStreak()
+        } else if after != before, after > 0, after > lastSeenStreak {
+            UserDefaults.standard.set(after, forKey: "timepay.streak.seen")
+            celebrateStreak()
+        }
+        appeared = false
+        withAnimation(TimepayMotion.soft) {
+            appeared = true
+        }
+    }
+
+    private func presentFreezeIfRequested() {
+        guard paymentRouter.wantsFreezeSheet else { return }
+        paymentRouter.clearFreezeRequest()
+        showFreeze = true
     }
 
     private var streakFlame: some View {
         ZStack {
             Image(systemName: "flame.fill")
-                .font(.system(size: streakHoldExpand ? 34 : 26, weight: .bold))
+                .font(.system(size: streakHoldExpand ? 36 : 30, weight: .bold))
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [Color.orange, Color.red.opacity(0.9)],
+                        colors: [Color(red: 1, green: 0.45, blue: 0.1), Color.red],
                         startPoint: .bottom,
                         endPoint: .top
                     )
                 )
                 .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reduceMotion && streakCount > 0)
-                .scaleEffect(streakCelebrate ? 1.25 : 1)
+                .scaleEffect(streakCelebrate ? 1.22 : 1)
 
-            Text("\(max(streakCount, 0))")
-                .font(.system(size: streakHoldExpand ? 14 : 11, weight: .heavy, design: .rounded).monospacedDigit())
+            Text("\(streakCount)")
+                .font(.system(size: streakHoldExpand ? 15 : 12, weight: .black, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.45), radius: 1, y: 1)
-                .offset(y: streakHoldExpand ? 2 : 3)
-                .scaleEffect(streakHoldExpand ? 1.15 : 1)
+                .shadow(color: .black.opacity(0.9), radius: 0, x: 0, y: 1)
+                .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                .padding(.horizontal, streakHoldExpand ? 7 : 5)
+                .padding(.vertical, streakHoldExpand ? 3 : 2)
+                .background(
+                    Capsule()
+                        .fill(Color.black.opacity(0.72))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.4), lineWidth: 0.9))
+                )
+                .offset(y: streakHoldExpand ? 3 : 5)
+                .scaleEffect(streakHoldExpand ? 1.2 : 1.0)
+                .animation(TimepayMotion.snappy, value: streakHoldExpand)
+                .animation(TimepayMotion.snappy, value: streakCount)
         }
-        .frame(width: streakHoldExpand ? 44 : 36, height: streakHoldExpand ? 44 : 36)
+        .frame(width: streakHoldExpand ? 48 : 40, height: streakHoldExpand ? 48 : 42)
         .contentShape(Rectangle())
         .onTapGesture {
             PaymentHaptics.light()
@@ -363,6 +666,8 @@ struct DashboardView: View {
 
     private func celebrateStreak() {
         guard !reduceMotion else { return }
+        // Don't stack streak toast on top of other toasts.
+        guard !toastVisible else { return }
         PaymentHaptics.successCascade()
         withAnimation(TimepayMotion.bloom) { streakCelebrate = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
@@ -379,6 +684,8 @@ struct DashboardView: View {
         }
     }
 }
+
+// MARK: - Streak detail
 
 private struct StreakDetailSheet: View {
     @Environment(\.modelContext) private var modelContext
@@ -403,6 +710,28 @@ private struct StreakDetailSheet: View {
         QuestPaymentGate.pendingMustDo(in: modelContext).count
     }
 
+    private var protectionTitle: String {
+        switch StreakService.todayProtectionStatus(in: modelContext) {
+        case .protectedAwarded: return "Ja — heute geschützt"
+        case .dutiesIncomplete: return "Noch nicht — Pflichten offen"
+        case .limitBroken: return "Nein — Tageslimit überschritten"
+        case .readyNotYetPaid: return "Bereit — Bonus folgt"
+        }
+    }
+
+    private var protectionDetail: String {
+        switch StreakService.todayProtectionStatus(in: modelContext) {
+        case .protectedAwarded:
+            return "Alle Pflicht-Quests erledigt und Limit eingehalten. Streak-Bonus ist gutgeschrieben."
+        case .dutiesIncomplete:
+            return "Erledige zuerst alle Pflicht-Quests (und Unbedingt), damit der Tag zählt."
+        case .limitBroken:
+            return "Du hast mehr als dein Tageslimit ausgegeben — heute kein Streak-Schutz."
+        case .readyNotYetPaid:
+            return "Pflichten und Limit sind ok. Öffne die App erneut oder hak die letzte Quest ab."
+        }
+    }
+
     var body: some View {
         ZStack {
             LiquidGlassBackground()
@@ -425,6 +754,48 @@ private struct StreakDetailSheet: View {
                 }
 
                 GlassCard(padding: 14, corner: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Heute schon geschützt?")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Text(protectionTitle)
+                            .font(.system(size: 17, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(protectionDetail)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+
+                GlassCard(padding: 14, corner: 18) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Diese Woche")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        HStack(spacing: 6) {
+                            ForEach(Array(StreakService.weekTimeline(in: modelContext).enumerated()), id: \.offset) { _, day in
+                                VStack(spacing: 6) {
+                                    Text(day.dayLabel)
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                                        .foregroundStyle(day.isToday ? Color.white : TimepayTheme.textSecondary)
+                                    ZStack {
+                                        Circle()
+                                            .fill(day.success ? Color.orange : Color.white.opacity(0.12))
+                                            .frame(width: 14, height: 14)
+                                        if day.isToday {
+                                            Circle().strokeBorder(TimepayTheme.accentCyan, lineWidth: 1.5)
+                                                .frame(width: 18, height: 18)
+                                        }
+                                    }
+                                    .frame(height: 18)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    }
+                }
+
+                GlassCard(padding: 14, corner: 18) {
                     VStack(alignment: .leading, spacing: 10) {
                         statRow("Offene Pflicht-Quests", "\(openRequired)")
                         statRow("Unbedingt (Pay-Gate)", "\(openMustDo)")
@@ -432,11 +803,7 @@ private struct StreakDetailSheet: View {
                     }
                 }
 
-                Text("Tippe die Flamme für dieses Menü. Halte sie gedrückt, um die Zahl zu vergrößern.")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
-
-                Spacer()
+                Spacer(minLength: 8)
                 Button("Schließen") { dismiss() }
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)

@@ -5,4 +5,8 @@ extension Notification.Name {
     static let timepayFreezeBonusCredited = Notification.Name("timepay.freezeBonusCredited")
     /// Posted after a daily streak bonus is credited (userInfo minutes + days).
     static let timepayStreakCredited = Notification.Name("timepay.streakCredited")
+    /// Posted when an App Intent asks the UI to present the account-freeze sheet.
+    static let timepayPresentAccountFreeze = Notification.Name("timepay.presentAccountFreeze")
+    /// Posted when Home/Unbedingt asks to switch to the Quests tab.
+    static let timepayPresentQuestsTab = Notification.Name("timepay.presentQuestsTab")
 }

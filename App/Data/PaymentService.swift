@@ -143,7 +143,7 @@ final class PaymentService {
         s.winterThemeOwned = true
         s.winterThemeEnabled = true
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return PaymentResult(success: true, message: "Winter Edition freigeschaltet", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: price)
     }
 
@@ -186,7 +186,7 @@ final class PaymentService {
             wallet.addOwnedCard(id)
             wallet.selectedCardId = id
             try? context.save()
-            syncSharedBalance(wallet.balanceMinutes)
+            syncSharedBalance(wallet.balanceMinutes, in: context)
             return PaymentResult(
                 success: true,
                 message: "\(skin.name) freigeschaltet",
@@ -258,7 +258,7 @@ final class PaymentService {
         wallet.savingsBalanceMinutes += amount
         wallet.updatedAt = .now
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return PaymentResult(success: true, message: "Eingezahlt", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
     }
 
@@ -291,7 +291,7 @@ final class PaymentService {
         wallet.balanceMinutes += amount
         wallet.updatedAt = .now
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return PaymentResult(success: true, message: "Ausgezahlt", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
     }
 
@@ -317,7 +317,7 @@ final class PaymentService {
         wallet.balanceMinutes -= take
         wallet.updatedAt = .now
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return PaymentResult(success: true, message: "−\(take) Min", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: take)
     }
 
@@ -346,7 +346,7 @@ final class PaymentService {
         wallet.balanceMinutes -= amount
         wallet.updatedAt = .now
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return PaymentResult(success: true, message: "Gespendet", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
     }
 
@@ -735,7 +735,7 @@ final class PaymentService {
         }
         try? context.save()
         rememberDebounce(request)
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
 
         return PaymentResult(
             success: true,
@@ -905,7 +905,7 @@ final class PaymentService {
         wallet.balanceMinutes += amountMinutes
         wallet.updatedAt = .now
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
 
         // Incoming minutes first service any open time-credit debt (skip the credit-loan itself).
         if !(note.hasPrefix("Kredit +")) {
@@ -938,6 +938,7 @@ final class PaymentService {
             settings.creditPrincipalMinutes = 0
             settings.creditOpenedAt = 0
             settings.creditDueAt = 0
+            TimepayNotifier.cancelCreditDue()
         }
         context.insert(LedgerTransaction(
             kind: .debit,
@@ -947,7 +948,7 @@ final class PaymentService {
             note: "Kreditrückzahlung (\(take) Min)"
         ))
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return take
     }
 
@@ -971,7 +972,7 @@ final class PaymentService {
         wallet.updatedAt = .now
         settings.dailySpentMinutes = max(0, settings.dailySpentMinutes - amountMinutes)
         try? context.save()
-        syncSharedBalance(wallet.balanceMinutes)
+        syncSharedBalance(wallet.balanceMinutes, in: context)
         return PaymentResult(
             success: true,
             message: "Storno +\(amountMinutes) Min",
@@ -981,9 +982,15 @@ final class PaymentService {
         )
     }
 
-    func syncSharedBalance(_ minutes: Int? = nil, in context: ModelContext? = nil) {
+    /// Writes the widget balance. Pass `streak` or a `context` to also publish the current streak.
+    func syncSharedBalance(_ minutes: Int? = nil, streak: Int? = nil, in context: ModelContext? = nil) {
         let value = minutes ?? (context.map { balance(in: $0) } ?? TimepaySharedStore.balanceMinutes)
         TimepaySharedStore.balanceMinutes = value
+        if let streak {
+            TimepaySharedStore.streakCount = streak
+        } else if let context {
+            TimepaySharedStore.streakCount = settings(in: context).streakCount
+        }
         WidgetCenter.shared.reloadAllTimelines()
     }
 

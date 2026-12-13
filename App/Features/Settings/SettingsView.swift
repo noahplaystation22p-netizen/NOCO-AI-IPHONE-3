@@ -6,6 +6,10 @@ struct SettingsView: View {
     @State private var dailyLimit = 180
     @State private var defaultPay = 1
     @State private var soundEnabled = true
+    @State private var soundVolume = 0.85
+    @State private var paySoundId = "chime"
+    @State private var declineSoundId = "reject"
+    @State private var hapticProfile = "premium"
     @State private var unlock1 = ""
     @State private var unlock5 = ""
     @State private var unlock10 = ""
@@ -45,6 +49,7 @@ struct SettingsView: View {
     @State private var showGlobalGuard = false
     @State private var showPreBooking = false
     @State private var showCredit = false
+    @State private var showBackup = false
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -290,7 +295,7 @@ struct SettingsView: View {
 
                 CollapsibleSettingsSection(
                     title: "Zahlungstechnik",
-                    subtitle: "Debounce, Volume, Sounds",
+                    subtitle: "Debounce, Sounds, Haptik",
                     icon: "slider.horizontal.3",
                     storageKey: "timepay.konto.paytech"
                 ) {
@@ -313,6 +318,68 @@ struct SettingsView: View {
                             Text("Sounds").foregroundStyle(.white)
                         }
                         .tint(TimepayTheme.accentCyan)
+                    }
+                    if soundEnabled {
+                        softDivider
+                        helpable("Lautstärke der Zahlungs-Sounds.") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Lautstärke")
+                                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(.white)
+                                    Spacer(minLength: 8)
+                                    Text("\(Int((soundVolume * 100).rounded())) %")
+                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(TimepayTheme.accentCyan)
+                                        .monospacedDigit()
+                                }
+                                Slider(value: $soundVolume, in: 0...1)
+                                    .tint(TimepayTheme.accentCyan)
+                            }
+                        }
+                        softDivider
+                        helpable("Klang bei erfolgreicher Zahlung.") {
+                            soundPackPicker(
+                                title: "Bezahl-Sound",
+                                selection: $paySoundId,
+                                options: [
+                                    SoundPackOption(id: "chime", label: "Chime"),
+                                    SoundPackOption(id: "ping", label: "Ping"),
+                                    SoundPackOption(id: "soft", label: "Soft"),
+                                    SoundPackOption(id: "cash", label: "Cash")
+                                ],
+                                preview: { previewPaySound() }
+                            )
+                        }
+                        softDivider
+                        helpable("Klang bei Ablehnung. Stumm spielt nichts.") {
+                            soundPackPicker(
+                                title: "Ablehn-Sound",
+                                selection: $declineSoundId,
+                                options: [
+                                    SoundPackOption(id: "reject", label: "Reject"),
+                                    SoundPackOption(id: "thud", label: "Thud"),
+                                    SoundPackOption(id: "buzz", label: "Buzz"),
+                                    SoundPackOption(id: "mute", label: "Stumm")
+                                ],
+                                preview: { previewDeclineSound() }
+                            )
+                        }
+                    }
+                    softDivider
+                    helpable("Vibration bei Tippen und Zahlung: aus, reduziert oder voll.") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Haptik")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Picker("Haptik", selection: $hapticProfile) {
+                                Text("Aus").tag("off")
+                                Text("Minimal").tag("minimal")
+                                Text("Premium").tag("premium")
+                            }
+                            .pickerStyle(.segmented)
+                            .tint(TimepayTheme.accentCyan)
+                        }
                     }
                 }
 
@@ -346,6 +413,22 @@ struct SettingsView: View {
                             .background(Color.white.opacity(0.08), in: Capsule())
                     }
                     .buttonStyle(GlassPrimaryButtonStyle())
+                }
+
+                CollapsibleSettingsSection(
+                    title: "Daten",
+                    subtitle: "Sicherung des Kontos",
+                    icon: "externaldrive.fill",
+                    storageKey: "timepay.konto.data"
+                ) {
+                    Button { showBackup = true } label: {
+                        settingsNavRow(
+                            icon: "arrow.triangle.2.circlepath",
+                            title: "Backup & Wiederherstellen",
+                            subtitle: "Exportieren oder einspielen"
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 CollapsibleSettingsSection(
@@ -450,6 +533,10 @@ struct SettingsView: View {
         }
         .onAppear { load() }
         .onChange(of: soundEnabled) { _, _ in autosave() }
+        .onChange(of: soundVolume) { _, _ in autosave() }
+        .onChange(of: paySoundId) { _, _ in autosave() }
+        .onChange(of: declineSoundId) { _, _ in autosave() }
+        .onChange(of: hapticProfile) { _, _ in autosave() }
         .onChange(of: debounce) { _, _ in autosave() }
         .onChange(of: volumeWindow) { _, _ in autosave() }
         .onChange(of: unlock1) { _, _ in autosave() }
@@ -498,6 +585,10 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showCredit) {
             CreditView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showBackup) {
+            BackupSheet()
                 .presentationDetents([.large])
         }
         .sheet(isPresented: $showDonate) {
@@ -934,6 +1025,63 @@ struct SettingsView: View {
             }
     }
 
+    private struct SoundPackOption: Identifiable {
+        let id: String
+        let label: String
+    }
+
+    private func soundPackPicker(
+        title: String,
+        selection: Binding<String>,
+        options: [SoundPackOption],
+        preview: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white)
+            Picker(title, selection: selection) {
+                ForEach(options) { option in
+                    Text(option.label).tag(option.id)
+                }
+            }
+            .pickerStyle(.segmented)
+            .tint(TimepayTheme.accentCyan)
+            Button(action: preview) {
+                Text("Vorschau")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Vorschau \(title)")
+        }
+    }
+
+    private func previewPaySound() {
+        autosave()
+        PaymentSoundPlayer.shared.playSuccess()
+    }
+
+    private func previewDeclineSound() {
+        autosave()
+        PaymentSoundPlayer.shared.playDecline()
+    }
+
+    private static func allowedPaySound(_ id: String) -> String {
+        ["chime", "ping", "soft", "cash"].contains(id) ? id : "chime"
+    }
+
+    private static func allowedDeclineSound(_ id: String) -> String {
+        ["reject", "thud", "buzz", "mute"].contains(id) ? id : "reject"
+    }
+
+    private static func allowedHaptic(_ id: String) -> String {
+        ["off", "minimal", "premium"].contains(id) ? id : "premium"
+    }
+
     private func showHelpBanner(_ text: String, seconds: Double) {
         PaymentHaptics.soft()
         helpText = text
@@ -952,6 +1100,10 @@ struct SettingsView: View {
         dailyLimit = s.dailyLimitMinutes
         defaultPay = s.defaultPayMinutes
         soundEnabled = s.soundEnabled
+        soundVolume = min(1, max(0, s.soundVolume))
+        paySoundId = Self.allowedPaySound(s.paySoundId)
+        declineSoundId = Self.allowedDeclineSound(s.declineSoundId)
+        hapticProfile = Self.allowedHaptic(s.hapticProfile)
         unlock1 = s.unlockShortcutName == "TIMEPAY-Unlock" ? "" : s.unlockShortcutName
         unlock5 = s.unlockShortcut5Min
         unlock10 = s.unlockShortcut10Min
@@ -972,6 +1124,10 @@ struct SettingsView: View {
         // dailyLimit / salary only via protected APIs
         s.defaultPayMinutes = [1, 5, 10].contains(defaultPay) ? defaultPay : 1
         s.soundEnabled = soundEnabled
+        s.soundVolume = min(1, max(0, soundVolume))
+        s.paySoundId = Self.allowedPaySound(paySoundId)
+        s.declineSoundId = Self.allowedDeclineSound(declineSoundId)
+        s.hapticProfile = Self.allowedHaptic(hapticProfile)
         if !guardOn {
             s.unlockShortcutName = PaymentService.resolveShortcutName(from: unlock1)
             s.unlockShortcut5Min = PaymentService.resolveShortcutName(from: unlock5)
@@ -984,6 +1140,8 @@ struct SettingsView: View {
         s.postPayDestination = postPayDestination.rawValue
         s.showHowStoryOnLaunch = showHowOnLaunch
         try? modelContext.save()
+        PaymentSoundPlayer.syncFromSettings(s)
+        PaymentHaptics.syncFromSettings(s)
         unlock1 = s.unlockShortcutName
         unlock5 = s.unlockShortcut5Min
         unlock10 = s.unlockShortcut10Min

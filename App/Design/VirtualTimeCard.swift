@@ -9,6 +9,8 @@ struct VirtualTimeCard: View {
     var enablesMotion: Bool = true
     /// Pause shine TimelineView (shop lists) to keep scroll/taps snappy.
     var animatesShine: Bool = true
+    /// Cap card height (onboarding uses ~64–90; home uses default 176).
+    var maxLayoutHeight: CGFloat = 176
     var onTap: (() -> Void)? = nil
 
     /// Slightly wider than ISO ID-1 for phone layout (same height budget).
@@ -68,8 +70,8 @@ struct VirtualTimeCard: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .aspectRatio(cardAspect, contentMode: .fit)
-        .frame(maxHeight: 176)
-        .frame(maxWidth: .infinity)
+        .frame(maxHeight: maxLayoutHeight)
+        .frame(maxWidth: maxLayoutHeight >= 150 ? .infinity : maxLayoutHeight * cardAspect)
         .onAppear {
             baseDegrees = 0
             dragDegrees = 0

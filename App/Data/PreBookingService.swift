@@ -88,7 +88,7 @@ enum PreBookingService {
         context.insert(tx)
         wallet.balanceMinutes -= paid
         wallet.updatedAt = .now
-        PaymentService.shared.syncSharedBalance(wallet.balanceMinutes)
+        PaymentService.shared.syncSharedBalance(wallet.balanceMinutes, in: context)
 
         let booking = PreBooking(
             minutesBooked: minutesBooked,

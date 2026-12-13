@@ -14,6 +14,8 @@ struct CardShopSheet: View {
     @State private var winterOwned = false
     @State private var cardNumber = ""
     @State private var contentReady = false
+    @State private var selectedPulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var wallet: WalletState? { wallets.first }
 
@@ -101,6 +103,10 @@ struct CardShopSheet: View {
             // Defer heavy list until after the sheet presentation animation.
             DispatchQueue.main.async {
                 contentReady = true
+            }
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.35).repeatForever(autoreverses: true)) {
+                selectedPulse = true
             }
         }
         .onDisappear {
@@ -219,6 +225,7 @@ struct CardShopSheet: View {
             // Only frost the active skin preview — list stays light (no hang).
             shopCardPreview(skinId: skin.id, frosted: winterOn && selected)
                 .frame(height: 140)
+                .scaleEffect(selected && !reduceMotion ? (selectedPulse ? 1.028 : 0.992) : 1)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -228,6 +235,32 @@ struct CardShopSheet: View {
                         )
                 }
                 .allowsHitTesting(false)
+
+            HStack(spacing: 8) {
+                if selected {
+                    Text("Aktiv")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(TimepayTheme.accentCyan, in: Capsule())
+                } else if owned {
+                    Text("Besitzt")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.14), in: Capsule())
+                } else {
+                    Text(skin.priceMinutes == 0 ? "Kostenlos" : "\(skin.priceMinutes) Min")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .foregroundStyle(canAfford ? TimepayTheme.accentCyan : TimepayTheme.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.08), in: Capsule())
+                }
+                Spacer()
+            }
 
             VStack(spacing: 4) {
                 Text(skin.name)

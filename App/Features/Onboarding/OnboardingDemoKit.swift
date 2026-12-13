@@ -3,6 +3,40 @@ import SwiftUI
 /// Shared mini-demos for onboarding scenes (non-interactive, visual only).
 enum OnboardingDemo {
 
+    /// Compact wallet hint — never blocks pay/clock animations in intros.
+    struct WalletGlance: View {
+        var balance: Int
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @State private var shown = 0
+
+        var body: some View {
+            VStack(spacing: 12) {
+                Image(systemName: "wallet.pass.fill")
+                    .font(.system(size: 38, weight: .semibold))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [TimepayTheme.accentCyan, TimepayTheme.accentBlueSoft],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .symbolEffect(.pulse, options: .repeating.speed(0.35), isActive: !reduceMotion)
+
+                Text("\(shown) Min")
+                    .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .contentTransition(.numericText())
+            }
+            .onAppear {
+                shown = 0
+                withAnimation(.easeOut(duration: 0.9)) { shown = balance }
+            }
+            .onChange(of: balance) { _, v in
+                withAnimation(.easeOut(duration: 0.5)) { shown = v }
+            }
+        }
+    }
+
     struct CardBalance: View {
         var balance: Int
         var winter: Bool = false
@@ -17,10 +51,11 @@ enum OnboardingDemo {
                 skinId: "classic",
                 allowsFlip: false,
                 enablesMotion: false,
-                animatesShine: true
+                animatesShine: true,
+                maxLayoutHeight: maxHeight
             )
-            .frame(maxWidth: 280)
-            .frame(maxHeight: maxHeight)
+            .frame(width: max(120, maxHeight * 1.84), height: maxHeight)
+            .clipped()
             .environment(\.winterAtmosphere, winter)
             .onAppear {
                 shown = 0
@@ -39,34 +74,55 @@ enum OnboardingDemo {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
-            VStack(spacing: compact ? 10 : 14) {
-                CardBalance(balance: balance, maxHeight: compact ? 68 : 86)
-                HStack(spacing: 8) {
-                    ForEach([1, 5, 10], id: \.self) { m in
-                        Text("\(m)")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .foregroundStyle(step >= 1 && m == 5 ? .black : .white)
-                            .frame(width: 44, height: 36)
-                            .background(
-                                (step >= 1 && m == 5 ? TimepayTheme.accentCyan : Color.white.opacity(0.12)),
-                                in: Capsule()
-                            )
-                    }
+            ZStack {
+                if compact {
+                    CardBalance(balance: balance, maxHeight: 52)
+                        .opacity(0.28)
+                        .offset(y: 36)
+                        .allowsHitTesting(false)
                 }
-                Group {
-                    if step < 2 {
-                        Label("Volume ↑↑", systemImage: "speaker.wave.2.fill")
-                    } else if step < 3 {
-                        Label("Face ID", systemImage: "faceid")
-                    } else {
-                        Label("Erfolg", systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(TimepayTheme.success)
+
+                VStack(spacing: compact ? 12 : 14) {
+                    if !compact {
+                        CardBalance(balance: balance, maxHeight: 86)
                     }
+                    HStack(spacing: 8) {
+                        ForEach([1, 5, 10], id: \.self) { m in
+                            Text("\(m)")
+                                .font(.system(size: compact ? 13 : 14, weight: .bold, design: .rounded))
+                                .foregroundStyle(step >= 1 && m == 5 ? .black : .white)
+                                .frame(width: 44, height: compact ? 32 : 36)
+                                .background(
+                                    (step >= 1 && m == 5 ? TimepayTheme.accentCyan : Color.white.opacity(0.12)),
+                                    in: Capsule()
+                                )
+                        }
+                    }
+                    payPhaseLabel
+                        .font(.system(size: compact ? 15 : 14, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.top, compact ? 4 : 0)
+                        .animation(TimepayMotion.hero, value: step)
                 }
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.85))
+                .zIndex(1)
             }
+            .frame(maxWidth: .infinity)
             .onAppear { run() }
+        }
+
+        @ViewBuilder
+        private var payPhaseLabel: some View {
+            Group {
+                if step < 2 {
+                    Label("Volume ↑↑", systemImage: "speaker.wave.2.fill")
+                } else if step < 3 {
+                    Label("Face ID", systemImage: "faceid")
+                } else {
+                    Label("Erfolg", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(TimepayTheme.success)
+                }
+            }
+            .contentTransition(.symbolEffect(.replace))
         }
 
         private func run() {

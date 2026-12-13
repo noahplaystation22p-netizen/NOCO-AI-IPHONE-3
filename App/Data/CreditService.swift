@@ -206,6 +206,7 @@ enum CreditService {
         settings.creditOpenedAt = Date().timeIntervalSince1970
         settings.creditDueAt = q.dueAt.timeIntervalSince1970
         try? context.save()
+        TimepayNotifier.scheduleCreditDue(at: q.dueAt, repay: q.repay)
 
         return PaymentResult(
             success: true,
@@ -227,6 +228,26 @@ enum CreditService {
     static func collectAvailable(in context: ModelContext) -> Int {
         let bal = PaymentService.shared.balance(in: context)
         return collectFromIncoming(amountMinutes: bal, in: context)
+    }
+
+    /// Refreshes the due-date notification when a debt is open, or cancels it when the debt is gone.
+    /// An overdue debt is pinged once per process so repeated onAppear calls don't keep postponing it.
+    private static var overdueCreditPingArmed = false
+
+    static func rescheduleCreditIfNeeded(in context: ModelContext) {
+        guard let debt = openDebt(in: context), debt.repay > 0 else {
+            overdueCreditPingArmed = false
+            TimepayNotifier.cancelCreditDue()
+            return
+        }
+        let remaining = debt.due.timeIntervalSinceNow
+        if remaining > 5 {
+            overdueCreditPingArmed = false
+            TimepayNotifier.scheduleCreditDue(at: debt.due, repay: debt.repay)
+        } else if !overdueCreditPingArmed {
+            overdueCreditPingArmed = true
+            TimepayNotifier.scheduleCreditDue(at: Date().addingTimeInterval(3), repay: debt.repay)
+        }
     }
 
     static func openDebt(in context: ModelContext) -> (principal: Int, repay: Int, due: Date)? {

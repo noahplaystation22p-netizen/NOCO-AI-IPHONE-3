@@ -13,6 +13,7 @@ struct RootView: View {
     @Query private var settingsRows: [AppSettings]
     @StateObject private var flow = PaymentFlowModel()
     @StateObject private var nfcScanner = CoreNFCPaymentScanner()
+    @ObservedObject private var paymentRouter = PaymentRouter.shared
     @State private var tab: AppTab = .home
     @State private var showHowOnLaunch = false
     @State private var shortcutErrorMessage: String?
@@ -85,6 +86,9 @@ struct RootView: View {
         }
         .onAppear {
             PaymentService.shared.ensureSeedData(in: modelContext)
+            let prefs = PaymentService.shared.settings(in: modelContext)
+            PaymentSoundPlayer.syncFromSettings(prefs)
+            PaymentHaptics.syncFromSettings(prefs)
             if let s = settingsRows.first {
                 WinterThemeStore.syncOwnership(
                     from: {
@@ -122,6 +126,25 @@ struct RootView: View {
             }
             TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
             maybePresentHowStory()
+            if paymentRouter.wantsFreezeSheet {
+                tab = .home
+            }
+        }
+        .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
+            if wants { tab = .home }
+        }
+        .onChange(of: paymentRouter.wantsQuestsTab) { _, wants in
+            if wants {
+                tab = .quests
+                paymentRouter.clearQuestsTabRequest()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentAccountFreeze)) { _ in
+            tab = .home
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentQuestsTab)) { _ in
+            tab = .quests
+            paymentRouter.clearQuestsTabRequest()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
             freezeTick = date

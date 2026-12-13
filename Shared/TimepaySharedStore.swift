@@ -13,6 +13,11 @@ enum TimepaySharedStore {
         set { defaults.set(newValue, forKey: "balanceMinutes"); defaults.synchronize() }
     }
 
+    static var streakCount: Int {
+        get { defaults.integer(forKey: "streakCount") }
+        set { defaults.set(max(0, newValue), forKey: "streakCount"); defaults.synchronize() }
+    }
+
     static var sessionEndDate: Date? {
         get {
             let t = defaults.double(forKey: "sessionEnd")

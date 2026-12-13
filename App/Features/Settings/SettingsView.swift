@@ -52,6 +52,10 @@ struct SettingsView: View {
     @State private var showBackup = false
 
     var body: some View {
+        settingsRoot
+    }
+
+    private var settingsRoot: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -293,95 +297,7 @@ struct SettingsView: View {
                     }
                 }
 
-                CollapsibleSettingsSection(
-                    title: "Zahlungstechnik",
-                    subtitle: "Debounce, Sounds, Haptik",
-                    icon: "slider.horizontal.3",
-                    storageKey: "timepay.konto.paytech"
-                ) {
-                    helpable("Gleiche NFC-/URL-Zahlung nur einmal in dieser Zeit — nicht Face ID.") {
-                        TimeWheels.IntWheel(title: "Doppel-Scan-Schutz", value: $debounce, range: 1...30, unit: "s")
-                    }
-                    softDivider
-                    helpable("Zeitfenster für doppeltes Lauter/Leiser bei der Zahlung.") {
-                        Picker("Volume-Fenster", selection: $volumeWindow) {
-                            ForEach([0.5, 0.7, 0.9, 1.1, 1.4], id: \.self) { v in
-                                Text(String(format: "%.1f s", v)).tag(v)
-                            }
-                        }
-                        .pickerStyle(.wheel)
-                        .frame(height: 100)
-                    }
-                    softDivider
-                    helpable("Zahlungs-Sounds ein oder aus.") {
-                        Toggle(isOn: $soundEnabled) {
-                            Text("Sounds").foregroundStyle(.white)
-                        }
-                        .tint(TimepayTheme.accentCyan)
-                    }
-                    if soundEnabled {
-                        softDivider
-                        helpable("Lautstärke der Zahlungs-Sounds.") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text("Lautstärke")
-                                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(.white)
-                                    Spacer(minLength: 8)
-                                    Text("\(Int((soundVolume * 100).rounded())) %")
-                                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                                        .foregroundStyle(TimepayTheme.accentCyan)
-                                        .monospacedDigit()
-                                }
-                                Slider(value: $soundVolume, in: 0...1)
-                                    .tint(TimepayTheme.accentCyan)
-                            }
-                        }
-                        softDivider
-                        helpable("Klang bei erfolgreicher Zahlung.") {
-                            soundPackPicker(
-                                title: "Bezahl-Sound",
-                                selection: $paySoundId,
-                                options: [
-                                    SoundPackOption(id: "chime", label: "Chime"),
-                                    SoundPackOption(id: "ping", label: "Ping"),
-                                    SoundPackOption(id: "soft", label: "Soft"),
-                                    SoundPackOption(id: "cash", label: "Cash")
-                                ],
-                                preview: { previewPaySound() }
-                            )
-                        }
-                        softDivider
-                        helpable("Klang bei Ablehnung. Stumm spielt nichts.") {
-                            soundPackPicker(
-                                title: "Ablehn-Sound",
-                                selection: $declineSoundId,
-                                options: [
-                                    SoundPackOption(id: "reject", label: "Reject"),
-                                    SoundPackOption(id: "thud", label: "Thud"),
-                                    SoundPackOption(id: "buzz", label: "Buzz"),
-                                    SoundPackOption(id: "mute", label: "Stumm")
-                                ],
-                                preview: { previewDeclineSound() }
-                            )
-                        }
-                    }
-                    softDivider
-                    helpable("Vibration bei Tippen und Zahlung: aus, reduziert oder voll.") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Haptik")
-                                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white)
-                            Picker("Haptik", selection: $hapticProfile) {
-                                Text("Aus").tag("off")
-                                Text("Minimal").tag("minimal")
-                                Text("Premium").tag("premium")
-                            }
-                            .pickerStyle(.segmented)
-                            .tint(TimepayTheme.accentCyan)
-                        }
-                    }
-                }
+                payTechSection
 
                 CollapsibleSettingsSection(
                     title: "Kurzbefehle",
@@ -746,6 +662,80 @@ struct SettingsView: View {
         }
     }
 
+    /// Extracted so SettingsView body type-checks in reasonable time.
+    private var payTechSection: some View {
+        CollapsibleSettingsSection(
+            title: "Zahlungstechnik",
+            subtitle: "Debounce, Sounds, Haptik",
+            icon: "slider.horizontal.3",
+            storageKey: "timepay.konto.paytech"
+        ) {
+            helpable("Gleiche NFC-/URL-Zahlung nur einmal in dieser Zeit — nicht Face ID.") {
+                TimeWheels.IntWheel(title: "Doppel-Scan-Schutz", value: $debounce, range: 1...30, unit: "s")
+            }
+            softDivider
+            helpable("Zeitfenster für doppeltes Lauter/Leiser bei der Zahlung.") {
+                Picker("Volume-Fenster", selection: $volumeWindow) {
+                    Text("0.5 s").tag(0.5)
+                    Text("0.7 s").tag(0.7)
+                    Text("0.9 s").tag(0.9)
+                    Text("1.1 s").tag(1.1)
+                    Text("1.4 s").tag(1.4)
+                }
+                .pickerStyle(.segmented)
+            }
+            softDivider
+            helpable("Zahlungs-Sounds ein oder aus.") {
+                Toggle(isOn: $soundEnabled) {
+                    Text("Sounds").foregroundStyle(.white)
+                }
+                .tint(TimepayTheme.accentCyan)
+            }
+            if soundEnabled {
+                softDivider
+                helpable("Lautstärke der Zahlungs-Sounds.") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("Lautstärke")
+                                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                            Spacer(minLength: 8)
+                            Text("\(Int((soundVolume * 100).rounded())) %")
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .foregroundStyle(TimepayTheme.accentCyan)
+                                .monospacedDigit()
+                        }
+                        Slider(value: $soundVolume, in: 0...1)
+                            .tint(TimepayTheme.accentCyan)
+                    }
+                }
+                softDivider
+                helpable("Klang bei erfolgreicher Zahlung.") {
+                    soundPackPicker(title: "Bezahl-Sound", selection: $paySoundId, kind: .pay)
+                }
+                softDivider
+                helpable("Klang bei Ablehnung. Stumm spielt nichts.") {
+                    soundPackPicker(title: "Ablehn-Sound", selection: $declineSoundId, kind: .decline)
+                }
+            }
+            softDivider
+            helpable("Vibration bei Tippen und Zahlung: aus, reduziert oder voll.") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Haptik")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Picker("Haptik", selection: $hapticProfile) {
+                        Text("Aus").tag("off")
+                        Text("Minimal").tag("minimal")
+                        Text("Premium").tag("premium")
+                    }
+                    .pickerStyle(.segmented)
+                    .tint(TimepayTheme.accentCyan)
+                }
+            }
+        }
+    }
+
     private func overviewChip(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
@@ -1025,29 +1015,46 @@ struct SettingsView: View {
             }
     }
 
-    private struct SoundPackOption: Identifiable {
-        let id: String
-        let label: String
+    private enum SoundPackKind {
+        case pay
+        case decline
     }
 
     private func soundPackPicker(
         title: String,
         selection: Binding<String>,
-        options: [SoundPackOption],
-        preview: @escaping () -> Void
+        kind: SoundPackKind
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
-            Picker(title, selection: selection) {
-                ForEach(options) { option in
-                    Text(option.label).tag(option.id)
+            Group {
+                switch kind {
+                case .pay:
+                    Picker(title, selection: selection) {
+                        Text("Chime").tag("chime")
+                        Text("Ping").tag("ping")
+                        Text("Soft").tag("soft")
+                        Text("Cash").tag("cash")
+                    }
+                case .decline:
+                    Picker(title, selection: selection) {
+                        Text("Reject").tag("reject")
+                        Text("Thud").tag("thud")
+                        Text("Buzz").tag("buzz")
+                        Text("Stumm").tag("mute")
+                    }
                 }
             }
             .pickerStyle(.segmented)
             .tint(TimepayTheme.accentCyan)
-            Button(action: preview) {
+            Button {
+                switch kind {
+                case .pay: previewPaySound()
+                case .decline: previewDeclineSound()
+                }
+            } label: {
                 Text("Vorschau")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)

@@ -11,21 +11,13 @@ struct VolumeConfirmPayView: View {
     @StateObject private var volume = VolumeButtonMonitor()
     @State private var minutes: Int
     @State private var phase: Phase = .preparing
-    @State private var pulse = false
-    @State private var ring = false
-    @State private var successBurst = false
-    @State private var checkScale: CGFloat = 0.2
-    @State private var checkOpacity: Double = 0
-    @State private var ringExpand: CGFloat = 0.6
-    @State private var ringOpacity: Double = 0
-    @State private var sparkle = false
     @State private var cancelFlash = false
     @State private var dismissTask: Task<Void, Never>?
     @State private var dragOffset: CGFloat = 0
     @State private var coolingPending: PendingCoolingPayment?
     @State private var coolingTick = Date()
-    @State private var faceIDOpacity: Double = 1
-    @State private var faceIDScale: CGFloat = 1
+    @State private var titleBounce: CGFloat = 1
+    @State private var contentOpacity: Double = 1
 
     init(minutes: Int, onFinished: @escaping () -> Void) {
         self.initialMinutes = minutes
@@ -67,23 +59,22 @@ struct VolumeConfirmPayView: View {
     var body: some View {
         ZStack {
             ZStack {
-                (phase == .cancelled ? TimepayTheme.danger.opacity(0.55) : Color.black)
+                backgroundWash
                     .ignoresSafeArea()
-                    .animation(.easeOut(duration: 0.12), value: phase)
+                    .animation(reduceMotion ? nil : TimepayMotion.phase, value: phase)
                 Rectangle()
                     .fill(.ultraThinMaterial)
                     .ignoresSafeArea()
-                    .opacity(phase == .cancelled ? 0.15 : 0.4)
+                    .opacity(phase == .cancelled ? 0.12 : 0.32)
             }
 
-            ambientGlow
-
-            VStack(spacing: 24) {
+            VStack(spacing: 22) {
                 Capsule()
                     .fill(Color.white.opacity(0.28))
                     .frame(width: 40, height: 5)
                     .padding(.top, 10)
                     .opacity(canInteractAmount ? 1 : 0)
+                    .animation(reduceMotion ? nil : TimepayMotion.snappy, value: canInteractAmount)
 
                 HStack {
                     Spacer()
@@ -104,19 +95,28 @@ struct VolumeConfirmPayView: View {
 
                 Spacer()
 
-                heroOrb
+                PayMorphOrb(kind: orbKind, reduceMotion: reduceMotion)
+                    .animation(reduceMotion ? nil : TimepayMotion.hero, value: orbKind)
 
                 Text(titleText)
-                    .font(.system(size: phase == .success ? 26 : 30, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: phase == .success ? 28 : 30, weight: .bold, design: .rounded))
+                    .foregroundStyle(titleGradient)
                     .multilineTextAlignment(.center)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: phase)
+                    .contentTransition(.opacity)
+                    .scaleEffect(titleBounce)
+                    .animation(reduceMotion ? nil : TimepayMotion.phase, value: phase)
 
                 if phase == .awaitVolume {
                     VStack(spacing: 14) {
                         Text("\(minutes) Min")
-                            .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(TimepayTheme.accentCyan)
+                            .font(.system(size: 44, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [TimepayTheme.accentCyan, TimepayTheme.accentBlueSoft],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
                             .contentTransition(.numericText())
                             .animation(reduceMotion ? nil : TimepayMotion.snappy, value: minutes)
                         Text("danach \(balanceAfterPay) Min")
@@ -130,7 +130,11 @@ struct VolumeConfirmPayView: View {
                         }
                         .padding(.top, 4)
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .opacity(contentOpacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.94)).combined(with: .move(edge: .bottom)),
+                        removal: .opacity.combined(with: .scale(scale: 0.96))
+                    ))
                 }
 
                 if phase == .cooling, let pending = coolingPending {
@@ -182,15 +186,22 @@ struct VolumeConfirmPayView: View {
                 if phase == .success {
                     Text("\(minutes) Min freigeschaltet")
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.success)
-                        .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [TimepayTheme.success, TimepayTheme.accentCyan],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.9)).combined(with: .offset(y: 8)))
                 }
 
                 if phase == .cancelled {
                     Text("Abgebrochen")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundStyle(TimepayTheme.danger)
-                        .scaleEffect(cancelFlash ? 1.08 : 0.92)
+                        .scaleEffect(cancelFlash ? 1.1 : 0.9)
+                        .animation(reduceMotion ? nil : TimepayMotion.press, value: cancelFlash)
                 }
 
                 if case .failed(let msg) = phase {
@@ -230,15 +241,6 @@ struct VolumeConfirmPayView: View {
         }
         .simultaneousGesture(dismissDrag)
         .onAppear {
-            if !reduceMotion {
-                withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
-                    pulse = true
-                    ring = true
-                }
-            } else {
-                pulse = true
-                ring = true
-            }
             PaymentHaptics.soft()
             PaymentService.shared.reconcileCoolingReservations(in: modelContext)
             if let active = PaymentAuthorization.activeReservation(in: modelContext) {
@@ -249,10 +251,86 @@ struct VolumeConfirmPayView: View {
                 Task { await runPreparing() }
             }
         }
+        .onChange(of: phase) { _, new in
+            bounceTitle()
+            if case .failed = new { return }
+            if new != .cancelled { PaymentHaptics.morph() }
+        }
         .onDisappear {
             dismissTask?.cancel()
             volume.stop()
         }
+    }
+
+    private var backgroundWash: some View {
+        LinearGradient(
+            colors: {
+                switch phase {
+                case .success:
+                    return [
+                        Color.black,
+                        TimepayTheme.success.opacity(0.22),
+                        Color.black
+                    ]
+                case .cancelled, .failed:
+                    return [
+                        TimepayTheme.danger.opacity(0.45),
+                        Color.black,
+                        Color.black
+                    ]
+                case .authenticating, .processing:
+                    return [
+                        Color.black,
+                        TimepayTheme.accentBlue.opacity(0.28),
+                        Color.black
+                    ]
+                case .cooling, .coolingReady:
+                    return [
+                        Color.black,
+                        TimepayTheme.accentCyan.opacity(0.18),
+                        Color.black
+                    ]
+                default:
+                    return [Color.black, Color.black.opacity(0.92), Color.black]
+                }
+            }(),
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    private var orbKind: PayMorphOrb.Kind {
+        switch phase {
+        case .preparing: return .preparing
+        case .awaitVolume: return .ready
+        case .cooling: return .cooling
+        case .coolingReady: return .coolingReady
+        case .authenticating, .processing: return .faceID
+        case .success: return .success
+        case .cancelled: return .cancelled
+        case .failed: return .failed
+        }
+    }
+
+    private var titleGradient: AnyShapeStyle {
+        switch phase {
+        case .success:
+            return AnyShapeStyle(LinearGradient(
+                colors: [TimepayTheme.success, TimepayTheme.accentCyan],
+                startPoint: .leading,
+                endPoint: .trailing
+            ))
+        case .cancelled, .failed:
+            return AnyShapeStyle(TimepayTheme.danger)
+        default:
+            return AnyShapeStyle(Color.white)
+        }
+    }
+
+    private func bounceTitle() {
+        guard !reduceMotion else { return }
+        withAnimation(TimepayMotion.press) { titleBounce = 1.06 }
+        withAnimation(TimepayMotion.settle) { titleBounce = 1.0 }
     }
 
     private var dismissDrag: some Gesture {
@@ -280,112 +358,6 @@ struct VolumeConfirmPayView: View {
             }
     }
 
-    private var ambientGlow: some View {
-        ZStack {
-            Circle()
-                .fill(glowColor.opacity(0.28))
-                .frame(width: 300, height: 300)
-                .blur(radius: 70)
-                .scaleEffect(pulse ? 1.18 : 0.88)
-                .offset(y: -30)
-
-            if phase == .success {
-                Circle()
-                    .fill(TimepayTheme.success.opacity(0.18))
-                    .frame(width: 420, height: 420)
-                    .blur(radius: 50)
-                    .scaleEffect(successBurst ? 1.2 : 0.4)
-                    .opacity(successBurst ? 0.35 : 0.8)
-            }
-
-            if phase == .cancelled {
-                Circle()
-                    .fill(TimepayTheme.danger.opacity(cancelFlash ? 0.45 : 0.2))
-                    .frame(width: 380, height: 380)
-                    .blur(radius: 40)
-                    .scaleEffect(cancelFlash ? 1.25 : 0.7)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private var glowColor: Color {
-        switch phase {
-        case .success: return TimepayTheme.success
-        case .cancelled, .failed: return TimepayTheme.danger
-        default: return TimepayTheme.accentBlue
-        }
-    }
-
-    private var heroOrb: some View {
-        ZStack {
-            if phase == .success {
-                ForEach(0..<3, id: \.self) { i in
-                    Circle()
-                        .strokeBorder(TimepayTheme.success.opacity(0.45 - Double(i) * 0.12), lineWidth: 2)
-                        .frame(width: 150, height: 150)
-                        .scaleEffect(ringExpand + CGFloat(i) * 0.22)
-                        .opacity(ringOpacity * (1 - Double(i) * 0.25))
-                }
-
-                ForEach(0..<8, id: \.self) { i in
-                    Circle()
-                        .fill(TimepayTheme.success.opacity(sparkle ? 0.9 : 0.2))
-                        .frame(width: 6, height: 6)
-                        .offset(y: sparkle ? -110 : -50)
-                        .rotationEffect(.degrees(Double(i) * 45))
-                        .opacity(sparkle ? 0 : 1)
-                }
-            }
-
-            if phase != .success {
-                Circle()
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                    .frame(width: 168, height: 168)
-                    .scaleEffect(ring ? 1.06 : 0.94)
-                    .opacity(ring ? 0.3 : 0.75)
-            }
-
-            Circle()
-                .fill(.ultraThinMaterial)
-                .frame(width: 136, height: 136)
-                .overlay {
-                    Circle()
-                        .strokeBorder(orbStroke, lineWidth: 1.4)
-                }
-                .shadow(color: orbShadow.opacity(0.55), radius: phase == .success || phase == .cancelled ? 28 : 16)
-
-            ZStack {
-                if phase == .success {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 52, weight: .bold))
-                        .foregroundStyle(TimepayTheme.success)
-                        .scaleEffect(checkScale)
-                        .opacity(checkOpacity)
-                } else if phase == .cancelled {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 48, weight: .bold))
-                        .foregroundStyle(TimepayTheme.danger)
-                        .scaleEffect(cancelFlash ? 1.15 : 0.7)
-                        .opacity(cancelFlash ? 1 : 0.4)
-                } else if phase == .authenticating || phase == .processing {
-                    Image(systemName: "faceid")
-                        .font(.system(size: 48, weight: .medium))
-                        .foregroundStyle(.white)
-                        .scaleEffect(faceIDScale)
-                        .opacity(faceIDOpacity)
-                        .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && phase == .authenticating)
-                } else {
-                    Image(systemName: phaseIcon)
-                        .font(.system(size: 44, weight: .medium))
-                        .foregroundStyle(.white)
-                        .symbolEffect(.pulse, isActive: !reduceMotion && (phase == .awaitVolume || phase == .preparing))
-                }
-            }
-        }
-        .frame(height: 220)
-    }
-
     private var titleText: String {
         switch phase {
         case .preparing: return "TIMEPAY"
@@ -399,35 +371,6 @@ struct VolumeConfirmPayView: View {
         }
     }
 
-    private var phaseIcon: String {
-        switch phase {
-        case .preparing: return "creditcard.fill"
-        case .awaitVolume: return "wave.3.right"
-        case .cooling: return "hourglass"
-        case .coolingReady: return "checkmark.circle"
-        case .authenticating, .processing: return "faceid"
-        case .success: return "checkmark"
-        case .cancelled: return "xmark"
-        case .failed: return "exclamationmark.triangle"
-        }
-    }
-
-    private var orbStroke: AnyShapeStyle {
-        switch phase {
-        case .success: return AnyShapeStyle(TimepayTheme.success.opacity(0.75))
-        case .cancelled, .failed: return AnyShapeStyle(TimepayTheme.danger.opacity(0.85))
-        default: return AnyShapeStyle(TimepayTheme.glassStrokeGradient)
-        }
-    }
-
-    private var orbShadow: Color {
-        switch phase {
-        case .success: return TimepayTheme.success
-        case .cancelled, .failed: return TimepayTheme.danger
-        default: return TimepayTheme.accentBlue
-        }
-    }
-
     private func volumeHint(symbol: String, label: String) -> some View {
         HStack(spacing: 6) {
             Text(symbol)
@@ -435,11 +378,20 @@ struct VolumeConfirmPayView: View {
             Text(label)
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
         }
-        .foregroundStyle(.white.opacity(0.85))
+        .foregroundStyle(.white.opacity(0.88))
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .overlay(
+            Capsule().strokeBorder(
+                LinearGradient(
+                    colors: [Color.white.opacity(0.28), Color.white.opacity(0.06)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1
+            )
+        )
     }
 
     private func bindVolume() {
@@ -447,7 +399,7 @@ struct VolumeConfirmPayView: View {
             guard phase == .awaitVolume else { return }
             switch event {
             case .doubleVolumeUp:
-                PaymentHaptics.rigid()
+                PaymentHaptics.confirmTap()
                 Task { await confirmPay() }
             case .doubleVolumeDown:
                 cancelPay()
@@ -458,8 +410,8 @@ struct VolumeConfirmPayView: View {
     @MainActor
     private func runPreparing() async {
         phase = .preparing
-        try? await Task.sleep(nanoseconds: 700_000_000)
-        withAnimation(TimepayMotion.soft) {
+        try? await Task.sleep(nanoseconds: reduceMotion ? 250_000_000 : 550_000_000)
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .awaitVolume
         }
         bindVolume()
@@ -471,6 +423,9 @@ struct VolumeConfirmPayView: View {
     private func confirmPay() async {
         PaymentHaptics.medium()
         volume.stop()
+        withAnimation(reduceMotion ? nil : TimepayMotion.snappy) {
+            contentOpacity = 0.35
+        }
         let payMinutes = minutes
 
         // Resume an existing reservation for this amount (e.g. after crash / reopen).
@@ -540,8 +495,9 @@ struct VolumeConfirmPayView: View {
     private func enterCoolingPhase(waitSeconds: Int) {
         dismissTask?.cancel()
         volume.stop()
-        withAnimation(TimepayMotion.soft) {
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = waitSeconds <= 0 ? .coolingReady : .cooling
+            contentOpacity = 1
         }
         if waitSeconds <= 0 {
             PaymentHaptics.success()
@@ -559,10 +515,10 @@ struct VolumeConfirmPayView: View {
             pending.status = "ready"
             try? modelContext.save()
         }
-        withAnimation(TimepayMotion.soft) {
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .coolingReady
         }
-        PaymentHaptics.success()
+        PaymentHaptics.successCascade()
     }
 
     @MainActor
@@ -578,17 +534,17 @@ struct VolumeConfirmPayView: View {
 
     @MainActor
     private func authorizeAndSettle(payMinutes: Int, cooled: Bool) async {
-        faceIDOpacity = 1
-        faceIDScale = 1
-        withAnimation(reduceMotion ? nil : TimepayMotion.snappy) { phase = .authenticating }
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) { phase = .authenticating }
         let ok = await BiometricAuth.authorizePayment()
         guard ok else {
             PaymentHaptics.error()
-            phase = .failed("Face ID abgebrochen")
+            withAnimation(reduceMotion ? nil : TimepayMotion.snappy) {
+                phase = .failed("Face ID abgebrochen")
+            }
             return
         }
         PaymentHaptics.light()
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+        withAnimation(reduceMotion ? nil : TimepayMotion.phase) {
             phase = .processing
         }
 
@@ -608,8 +564,7 @@ struct VolumeConfirmPayView: View {
         if result.success {
             ActiveSessionStore.shared.start(minutes: payMinutes)
             await playSuccessSequence()
-            try? await Task.sleep(nanoseconds: reduceMotion ? 400_000_000 : 750_000_000)
-            PaymentHaptics.soft()
+            try? await Task.sleep(nanoseconds: reduceMotion ? 350_000_000 : 900_000_000)
             let settings = PaymentService.shared.settings(in: modelContext)
             let opensUnlock = settings.opensUnlockShortcut
             if opensUnlock {
@@ -619,11 +574,11 @@ struct VolumeConfirmPayView: View {
                     PaymentHaptics.error()
                     return
                 }
-                scheduleAutoClose(after: 1.4)
+                scheduleAutoClose(after: 1.35)
             } else {
                 let dest = PostPayDestination(rawValue: settings.postPayDestination) ?? .stay
                 if dest == .stay || cooled {
-                    scheduleAutoClose(after: 1.0)
+                    scheduleAutoClose(after: 1.05)
                 } else {
                     scheduleExitToHome(after: 0.45)
                 }
@@ -633,54 +588,27 @@ struct VolumeConfirmPayView: View {
             if PaymentService.shared.settings(in: modelContext).soundEnabled {
                 PaymentSoundPlayer.shared.playDecline()
             }
-            phase = .failed(result.message)
+            withAnimation(reduceMotion ? nil : TimepayMotion.snappy) {
+                phase = .failed(result.message)
+            }
         }
     }
 
     @MainActor
     private func playSuccessSequence() async {
-        PaymentHaptics.medium()
-        if reduceMotion {
-            phase = .success
-            faceIDOpacity = 0
-            checkScale = 1
-            checkOpacity = 1
-            successBurst = true
-            ringExpand = 1.2
-            ringOpacity = 0.7
-        } else {
-            // Face ID → check morph
-            withAnimation(.easeIn(duration: 0.16)) {
-                faceIDScale = 0.72
-                faceIDOpacity = 0
-            }
-            try? await Task.sleep(nanoseconds: 90_000_000)
-            withAnimation(TimepayMotion.soft) {
-                phase = .success
-                successBurst = true
-                ringExpand = 1.15
-                ringOpacity = 0.9
-            }
-            try? await Task.sleep(nanoseconds: 80_000_000)
-            withAnimation(TimepayMotion.snappy) {
-                checkScale = 1.08
-                checkOpacity = 1
-                sparkle = true
-                ringExpand = 1.55
-            }
+        // Brief hold on Face ID so the replace morph feels intentional.
+        if !reduceMotion {
             try? await Task.sleep(nanoseconds: 120_000_000)
-            withAnimation(TimepayMotion.settle) {
-                checkScale = 1.0
-            }
         }
-        PaymentHaptics.success()
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
+            phase = .success
+        }
+        PaymentHaptics.successCascade()
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playSuccess()
         }
         if !reduceMotion {
-            try? await Task.sleep(nanoseconds: 180_000_000)
-            PaymentHaptics.soft()
-            try? await Task.sleep(nanoseconds: 700_000_000)
+            try? await Task.sleep(nanoseconds: 650_000_000)
         }
     }
 
@@ -690,11 +618,11 @@ struct VolumeConfirmPayView: View {
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playCancel()
         }
-        withAnimation(.easeOut(duration: 0.08)) {
+        withAnimation(reduceMotion ? nil : TimepayMotion.press) {
             phase = .cancelled
             cancelFlash = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             PaymentHaptics.rigid()
         }
         scheduleAutoClose(after: 0.42)
@@ -702,16 +630,10 @@ struct VolumeConfirmPayView: View {
 
     private func restartAwait() {
         dismissTask?.cancel()
-        withAnimation {
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .awaitVolume
-            successBurst = false
-            checkScale = 0.2
-            checkOpacity = 0
-            ringExpand = 0.6
-            ringOpacity = 0
-            sparkle = false
-            faceIDOpacity = 1
-            faceIDScale = 1
+            cancelFlash = false
+            contentOpacity = 1
         }
         bindVolume()
         let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
@@ -779,17 +701,13 @@ private struct CoolingCountdownPanel: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("Cooling Period")
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-            Text("\(pending.amountMinutes) Min reserviert — danach „Jetzt bezahlen“")
-                .font(.system(size: 14, weight: .medium, design: .rounded))
-                .foregroundStyle(TimepayTheme.textSecondary)
-                .multilineTextAlignment(.center)
+            Text("\(pending.amountMinutes) Min reserviert")
+                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.9))
 
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 10)
+                    .stroke(Color.white.opacity(0.1), lineWidth: 10)
                     .frame(width: 168, height: 168)
 
                 Circle()
@@ -799,6 +717,7 @@ private struct CoolingCountdownPanel: View {
                             colors: [
                                 TimepayTheme.accentCyan,
                                 TimepayTheme.accentBlue,
+                                TimepayTheme.accentBlueSoft,
                                 TimepayTheme.accentCyan
                             ],
                             center: .center
@@ -807,19 +726,25 @@ private struct CoolingCountdownPanel: View {
                     )
                     .frame(width: 168, height: 168)
                     .rotationEffect(.degrees(-90))
+                    .shadow(color: TimepayTheme.accentCyan.opacity(0.35), radius: 8)
                     .animation(reduceMotion ? nil : .linear(duration: 0.05), value: progress)
 
                 VStack(spacing: 4) {
                     Text(timeLabel)
                         .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [TimepayTheme.accentCyan, TimepayTheme.accentBlueSoft],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
                         .contentTransition(.numericText())
-                    Text("warten")
-                        .font(.system(size: 12, weight: .semibold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
+                    MorphingSymbol(systemName: "hourglass", size: 14, tint: TimepayTheme.textSecondary, bounce: false)
                 }
             }
             .padding(.vertical, 4)
+            .scaleEffect(reduceMotion ? 1 : 1 + (1 - progress) * 0.02)
 
             Button("Zahlung abbrechen", action: onCancel)
                 .font(.system(size: 14, weight: .semibold, design: .rounded))

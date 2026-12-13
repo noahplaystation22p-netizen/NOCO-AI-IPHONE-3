@@ -260,10 +260,13 @@ struct QuestsHomeView: View {
             if done { uncomplete(goal) } else { complete(goal) }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
-                    .frame(width: 22)
+                MorphingSymbol(
+                    systemName: done ? "checkmark.circle.fill" : "circle",
+                    size: 18,
+                    tint: done ? TimepayTheme.success : TimepayTheme.accentCyan
+                )
+                .frame(width: 22)
+                .animation(TimepayMotion.snappy, value: done)
 
                 Text(goal.title)
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -313,10 +316,13 @@ struct QuestsHomeView: View {
             if done { uncomplete(goal) } else { complete(goal) }
         } label: {
             HStack(spacing: 16) {
-                Image(systemName: done ? "checkmark.circle.fill" : (goal.isPaymentGate ? "exclamationmark.circle" : "circle"))
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(done ? TimepayTheme.success : (goal.isPaymentGate ? Color.orange : TimepayTheme.accentCyan))
-                    .frame(width: 40)
+                MorphingSymbol(
+                    systemName: done ? "checkmark.circle.fill" : (goal.isPaymentGate ? "exclamationmark.circle" : "circle"),
+                    size: 34,
+                    tint: done ? TimepayTheme.success : (goal.isPaymentGate ? Color.orange : TimepayTheme.accentCyan)
+                )
+                .frame(width: 40)
+                .animation(TimepayMotion.hero, value: done)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(goal.title)
@@ -436,10 +442,13 @@ struct QuestsHomeView: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: done ? "checkmark.circle.fill" : goal.iconSF)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(done ? TimepayTheme.success : TimepayTheme.accentCyan)
-                    .frame(width: 30)
+                MorphingSymbol(
+                    systemName: done ? "checkmark.circle.fill" : goal.iconSF,
+                    size: 20,
+                    tint: done ? TimepayTheme.success : TimepayTheme.accentCyan
+                )
+                .frame(width: 30)
+                .animation(TimepayMotion.hero, value: done)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(goal.title)

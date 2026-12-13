@@ -199,8 +199,12 @@ struct AccountFreezeGateSheet: View {
             PaymentHaptics.soft()
         } label: {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: confirmChecks[index] ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(confirmChecks[index] ? TimepayTheme.accentCyan : TimepayTheme.textSecondary)
+                MorphingSymbol(
+                    systemName: confirmChecks[index] ? "checkmark.circle.fill" : "circle",
+                    size: 22,
+                    tint: confirmChecks[index] ? TimepayTheme.success : TimepayTheme.textSecondary
+                )
+                .animation(TimepayMotion.snappy, value: confirmChecks[index])
                 Text(text)
                     .font(.system(size: 14, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)

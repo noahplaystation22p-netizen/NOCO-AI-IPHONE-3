@@ -48,6 +48,12 @@ enum TimepayMotion {
     static let soft = Animation.spring(response: 0.48, dampingFraction: 0.88)
     static let settle = Animation.spring(response: 0.42, dampingFraction: 0.9)
     static let press = Animation.spring(response: 0.26, dampingFraction: 0.78)
+    /// Pay hero / symbol morph — slightly bouncier than soft.
+    static let hero = Animation.spring(response: 0.42, dampingFraction: 0.72)
+    /// Success bloom / ripple expand.
+    static let bloom = Animation.spring(response: 0.55, dampingFraction: 0.78)
+    /// Phase cross-fade for titles and secondary copy.
+    static let phase = Animation.spring(response: 0.38, dampingFraction: 0.9)
 }
 
 struct LiquidGlassBackground: View {
@@ -225,8 +231,26 @@ struct LiquidGlassPanel: ViewModifier {
 struct GlassPrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(TimepayMotion.press, value: configuration.isPressed)
+    }
+}
+
+/// Shared SF Symbol morph helper for Apple-like icon transitions.
+struct MorphingSymbol: View {
+    let systemName: String
+    var size: CGFloat = 22
+    var weight: Font.Weight = .semibold
+    var tint: Color = .white
+    var bounce: Bool = true
+
+    var body: some View {
+        Image(systemName: systemName)
+            .font(.system(size: size, weight: weight))
+            .foregroundStyle(tint)
+            .symbolRenderingMode(.hierarchical)
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffect(.bounce, value: bounce ? systemName : "")
     }
 }

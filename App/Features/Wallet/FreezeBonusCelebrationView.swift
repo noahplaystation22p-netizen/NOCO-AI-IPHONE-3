@@ -75,11 +75,12 @@ struct FreezeBonusCelebrationView: View {
                     .padding(.horizontal, 8)
 
                     if showCheck {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 44, weight: .semibold))
-                            .foregroundStyle(TimepayTheme.success)
-                            .symbolEffect(.bounce, value: showCheck)
-                            .transition(.scale.combined(with: .opacity))
+                        MorphingSymbol(
+                            systemName: "checkmark.circle.fill",
+                            size: 44,
+                            tint: TimepayTheme.success
+                        )
+                        .transition(.scale.combined(with: .opacity))
                     }
 
                     HStack(spacing: 8) {

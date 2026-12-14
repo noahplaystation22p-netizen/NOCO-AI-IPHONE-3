@@ -8,10 +8,13 @@ on:
 
 jobs:
   build-ipa:
-    runs-on: macos-15
+    # macos-15 arm64 often cancels after ~15m with no runner (GitHub capacity).
+    # Intel pool is usually less contended and still ships Xcode 26 images.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     concurrency:
       group: build-timepay-ipa-${{ github.ref }}
-      cancel-in-progress: false
+      cancel-in-progress: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,8 +35,14 @@ jobs:
           elif [ -d /Applications/Xcode_26.0.app ]; then
             sudo xcode-select -s /Applications/Xcode_26.0.app
           else
-            echo "Xcode 26+ required for Liquid Glass TabView (iOS 26 SDK)"
-            exit 1
+            # Pick highest installed Xcode_* if labeled 26 builds are missing.
+            CAND=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+            if [ -n "$CAND" ]; then
+              sudo xcode-select -s "$CAND"
+            else
+              echo "Xcode 26+ required for Liquid Glass TabView (iOS 26 SDK)"
+              exit 1
+            fi
           fi
           xcodebuild -version
           xcrun --show-sdk-version --sdk iphoneos || true

@@ -109,6 +109,7 @@ enum SalaryService {
         _ = PaymentService.shared.credit(
             amountMinutes: amount,
             note: "Gehalt (\(freq.title)) +\(amount) Min",
+            autoSplit: .salary,
             in: context
         )
         settings.salaryLastPaidKey = key

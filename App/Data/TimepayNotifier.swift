@@ -92,6 +92,22 @@ enum TimepayNotifier {
         )
     }
 
+    static func notifyAutoDonate(minutes: Int) {
+        requestPermissionIfNeeded()
+        let content = UNMutableNotificationContent()
+        content.title = "Tägliche Zeitspende"
+        content.body = "Deine tägliche Zeitspende wurde durchgeführt. Du hast heute \(max(1, minutes)) Minuten für dich und dein echtes Leben zurückgewonnen."
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(
+                identifier: "timepay.autodonate.\(UUID().uuidString)",
+                content: content,
+                trigger: trigger
+            )
+        )
+    }
+
     /// Immediate local notice when salary was just credited.
     static func notifySalaryReceived(amount: Int, frequencyTitle: String) {
         requestPermissionIfNeeded()
@@ -132,27 +148,71 @@ enum TimepayNotifier {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [salaryId])
     }
 
-    // MARK: - Credit due
+    // MARK: - Credit reminders
 
+    private static let creditWarnId = "timepay.credit.warn"
     private static let creditDueId = "timepay.credit.due"
+    private static let creditOverdueId = "timepay.credit.overdue"
 
-    static func scheduleCreditDue(at date: Date, repay: Int) {
+    static func scheduleCreditReminders(dueAt date: Date, repay: Int) {
         requestPermissionIfNeeded()
-        cancelCreditDue()
-        let interval = date.timeIntervalSinceNow
-        guard interval > 1 else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Kredit fällig"
-        content.body = "Noch \(max(0, repay)) Min zurückzahlen — öffne TIMEPAY."
-        content.sound = .default
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: creditDueId, content: content, trigger: trigger)
+        cancelCreditReminders()
+        let owed = max(0, repay)
+
+        if let warnDate = Calendar.current.date(byAdding: .day, value: -1, to: date) {
+            scheduleCreditNotification(
+                id: creditWarnId,
+                at: warnDate,
+                title: "Kredit morgen fällig",
+                body: "Bis morgen \(owed) Min zurückzahlen — früher tilgen spart Verzugszinsen."
+            )
+        }
+
+        scheduleCreditNotification(
+            id: creditDueId,
+            at: date,
+            title: "Kredit heute fällig",
+            body: "Noch \(owed) Min offen — öffne TIMEPAY zum Tilgen."
+        )
+    }
+
+    /// Legacy name used by older call sites.
+    static func scheduleCreditDue(at date: Date, repay: Int) {
+        scheduleCreditReminders(dueAt: date, repay: repay)
+    }
+
+    static func cancelCreditReminders() {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(
+            withIdentifiers: [creditWarnId, creditDueId, creditOverdueId]
         )
     }
 
     static func cancelCreditDue() {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [creditDueId])
+        cancelCreditReminders()
+    }
+
+    static func notifyCreditOverdue(repay: Int) {
+        requestPermissionIfNeeded()
+        let content = UNMutableNotificationContent()
+        content.title = "Kredit überfällig"
+        content.body = "Noch \(max(0, repay)) Min — täglich steigen Verzugszinsen. Nach \(CreditService.enforcementGraceDays) Tagen Zwangsvollstreckung."
+        content.sound = .default
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: creditOverdueId, content: content, trigger: nil)
+        )
+    }
+
+    private static func scheduleCreditNotification(id: String, at date: Date, title: String, body: String) {
+        let interval = date.timeIntervalSinceNow
+        guard interval > 1 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+        )
     }
 
     // MARK: - Quest reminders
@@ -160,16 +220,30 @@ enum TimepayNotifier {
     private static let questReminderPrefix = "timepay.quest.reminder."
 
     /// Rebuild all quest reminder notifications from current goals.
+    /// Never captures a caller's `ModelContext` across UNUserNotificationCenter callbacks (crash risk on tap/launch).
     @MainActor
-    static func rescheduleAllQuestReminders(in context: ModelContext) {
+    static func rescheduleAllQuestReminders(in context: ModelContext? = nil) {
         requestPermissionIfNeeded()
-        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
-            let ids = pending.map(\.identifier).filter { $0.hasPrefix(questReminderPrefix) }
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
-            Task { @MainActor in
-                scheduleQuestRemindersNow(in: context)
+        _ = context // Call sites may pass UI context; we always reschedule via a fresh MainActor context.
+        Task { @MainActor in
+            await rescheduleAllQuestRemindersIsolated()
+        }
+    }
+
+    @MainActor
+    private static func rescheduleAllQuestRemindersIsolated() async {
+        let pending = await withCheckedContinuation { (cont: CheckedContinuation<[UNNotificationRequest], Never>) in
+            UNUserNotificationCenter.current().getPendingNotificationRequests { reqs in
+                cont.resume(returning: reqs)
             }
         }
+        let ids = pending.map(\.identifier).filter { $0.hasPrefix(questReminderPrefix) }
+        if !ids.isEmpty {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        }
+        let context = ModelContext(SharedModelContainer.shared)
+        PaymentService.shared.ensureSeedData(in: context)
+        scheduleQuestRemindersNow(in: context)
     }
 
     @MainActor
@@ -185,8 +259,11 @@ enum TimepayNotifier {
         let now = Date()
 
         for goal in goals {
-            let doneToday = engine.isGoalDone(goal.id, dayKey: day, in: context)
-            for minutes in goal.reminderMinutesOfDay {
+            let goalId = goal.id
+            let title = goal.title
+            let reminderSlots = goal.reminderMinutesOfDay
+            let doneToday = engine.isGoalDone(goalId, dayKey: day, in: context)
+            for minutes in reminderSlots {
                 let hour = minutes / 60
                 let minute = minutes % 60
                 var comps = DateComponents()
@@ -206,12 +283,13 @@ enum TimepayNotifier {
                 let interval = fire.timeIntervalSinceNow
                 guard interval > 15 else { continue }
 
-                let id = "\(questReminderPrefix)\(goal.id.uuidString).\(minutes)"
+                let id = "\(questReminderPrefix)\(goalId.uuidString).\(minutes)"
                 let content = UNMutableNotificationContent()
                 content.title = "Quest-Erinnerung"
-                content.body = "Zeit für „\(goal.title)“ — öffne TIMEPAY und hak ab."
+                content.body = "Zeit für „\(title)“ — öffne TIMEPAY und hak ab."
                 content.sound = .default
-                content.userInfo = ["timepay": "quest", "goalId": goal.id.uuidString]
+                content.userInfo = ["timepay": "quest", "goalId": goalId.uuidString]
+                content.threadIdentifier = "timepay.quests"
 
                 // One-shot; reschedule on next app open / quest edit.
                 let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
@@ -225,9 +303,16 @@ enum TimepayNotifier {
     @MainActor
     static func cancelQuestReminders(for goalId: UUID) {
         let prefix = "\(questReminderPrefix)\(goalId.uuidString)."
-        UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+        Task { @MainActor in
+            let pending = await withCheckedContinuation { (cont: CheckedContinuation<[UNNotificationRequest], Never>) in
+                UNUserNotificationCenter.current().getPendingNotificationRequests { reqs in
+                    cont.resume(returning: reqs)
+                }
+            }
             let ids = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
-            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+            if !ids.isEmpty {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+            }
         }
     }
 }

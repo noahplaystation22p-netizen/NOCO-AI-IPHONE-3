@@ -187,6 +187,12 @@ struct DashboardView: View {
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { presentFreezeIfRequested() }
         }
+        .onChange(of: paymentRouter.wantsCreditSheet) { _, wants in
+            if wants { presentCreditIfRequested() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentCredit)) { _ in
+            showCredit = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentAccountFreeze)) { _ in
             presentFreezeIfRequested()
         }
@@ -538,6 +544,7 @@ struct DashboardView: View {
         ActiveSessionStore.shared.reloadFromDefaults()
         PaymentService.shared.syncSharedBalance(in: modelContext)
         _ = CreditService.collectAvailable(in: modelContext)
+        _ = CreditService.processDailyState(in: modelContext)
         CreditService.rescheduleCreditIfNeeded(in: modelContext)
         presentFreezeIfRequested()
         let before = streakCount
@@ -561,6 +568,12 @@ struct DashboardView: View {
         guard paymentRouter.wantsFreezeSheet else { return }
         paymentRouter.clearFreezeRequest()
         showFreeze = true
+    }
+
+    private func presentCreditIfRequested() {
+        guard paymentRouter.wantsCreditSheet else { return }
+        paymentRouter.clearCreditRequest()
+        showCredit = true
     }
 
     private var streakFlame: some View {

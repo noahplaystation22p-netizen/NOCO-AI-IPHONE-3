@@ -234,7 +234,12 @@ final class PaymentService {
 
     /// Move minutes from spendable wallet → savings (atomic).
     @discardableResult
-    func depositToSavings(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {
+    func depositToSavings(
+        amountMinutes: Int,
+        requestId: String,
+        note: String? = nil,
+        in context: ModelContext
+    ) -> PaymentResult {
         let amount = amountMinutes
         guard amount > 0, let wallet = fetchWallet(in: context), wallet.savingsOpened else {
             return PaymentResult(success: false, message: "Einzahlung fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
@@ -251,7 +256,7 @@ final class PaymentService {
             status: .posted,
             requestId: requestId,
             source: .manual,
-            note: "Sparkonto Einzahlung \(amount) Min"
+            note: note ?? "Sparkonto Einzahlung \(amount) Min"
         )
         context.insert(tx)
         wallet.balanceMinutes -= amount
@@ -323,7 +328,12 @@ final class PaymentService {
 
     /// Permanent symbolic donation — minutes leave the wallet forever.
     @discardableResult
-    func donateMinutes(amountMinutes: Int, requestId: String, in context: ModelContext) -> PaymentResult {
+    func donateMinutes(
+        amountMinutes: Int,
+        requestId: String,
+        note: String? = nil,
+        in context: ModelContext
+    ) -> PaymentResult {
         let amount = amountMinutes
         guard amount > 0, let wallet = fetchWallet(in: context) else {
             return PaymentResult(success: false, message: "Spende fehlgeschlagen", transactionId: nil, balanceAfter: balance(in: context), amountMinutes: amount)
@@ -331,23 +341,24 @@ final class PaymentService {
         if recentHasRequestId(requestId, in: context) {
             return PaymentResult(success: false, message: "Bereits verbucht", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
         }
-        guard wallet.balanceMinutes >= amount else {
+        let take = min(amount, max(0, wallet.balanceMinutes))
+        guard take > 0 else {
             return PaymentResult(success: false, message: "Nicht genügend Guthaben", transactionId: nil, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
         }
         let tx = LedgerTransaction(
             kind: .debit,
-            amountMinutes: amount,
+            amountMinutes: take,
             status: .posted,
             requestId: requestId,
             source: .manual,
-            note: "Zeitspende \(amount) Min"
+            note: note ?? "Zeitspende \(take) Min"
         )
         context.insert(tx)
-        wallet.balanceMinutes -= amount
+        wallet.balanceMinutes -= take
         wallet.updatedAt = .now
         try? context.save()
         syncSharedBalance(wallet.balanceMinutes, in: context)
-        return PaymentResult(success: true, message: "Gespendet", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: amount)
+        return PaymentResult(success: true, message: "Gespendet", transactionId: tx.id, balanceAfter: wallet.balanceMinutes, amountMinutes: take)
     }
 
     func donatedThisMonth(in context: ModelContext) -> Int {
@@ -356,6 +367,14 @@ final class PaymentService {
         return recentTransactions(in: context, limit: 200)
             .filter { ($0.note ?? "").hasPrefix("Zeitspende") && $0.createdAt >= start && $0.kindValue == .debit }
             .reduce(0) { $0 + $1.amountMinutes }
+    }
+
+    func donatedLifetime(in context: ModelContext) -> Int {
+        let settings = settings(in: context)
+        let fromLedger = recentTransactions(in: context, limit: 400)
+            .filter { ($0.note ?? "").hasPrefix("Zeitspende") && $0.kindValue == .debit }
+            .reduce(0) { $0 + $1.amountMinutes }
+        return max(settings.autoDonateLifetimeMinutes, fromLedger)
     }
 
     /// Change daily limit when unlocked; starts change lock.
@@ -535,8 +554,12 @@ final class PaymentService {
         s.accountFreezeReason = String(trimmed.prefix(80))
         s.accountFreezeStartedAt = now
         s.accountFreezeId = freezeId
-        let previewBonus = FreezeBonus.minutes(forDurationSeconds: Double(seconds))
-        let bonusNote = previewBonus > 0 ? " · Bonus \(previewBonus) Min" : " · kein Bonus (zu kurz)"
+        let previewBonus = FreezeBonus.minutes(
+            startedAtUnix: now,
+            untilUnix: now + Double(seconds),
+            alreadyCreditedByDay: FreezeBonus.parseDayLedger(s.freezeBonusDayLedgerCSV)
+        ).total
+        let bonusNote = previewBonus > 0 ? " · Bonus bis \(previewBonus) Min" : " · kein Bonus (zu kurz / Tageslimit)"
         context.insert(LimitChangeLog(summary: "Konto eingefroren: \(s.accountFreezeReason) · \(Self.lockLabel(seconds))\(bonusNote)"))
         try? context.save()
 
@@ -553,7 +576,7 @@ final class PaymentService {
         return (
             true,
             previewBonus > 0
-                ? "Konto eingefroren · danach \(previewBonus) Min Bonus"
+                ? "Konto eingefroren · danach bis \(previewBonus) Min Bonus"
                 : "Konto eingefroren · noch kein Bonus bei dieser Dauer"
         )
     }
@@ -566,8 +589,12 @@ final class PaymentService {
         try? context.save()
         Task { await FreezeLiveActivityController.shared.stop(immediate: true) }
 
-        let duration = max(0, snap.until - snap.startedAt)
-        let bonus = FreezeBonus.minutes(forDurationSeconds: duration)
+        let allocation = FreezeBonus.minutes(
+            startedAtUnix: snap.startedAt,
+            untilUnix: snap.until,
+            alreadyCreditedByDay: FreezeBonus.parseDayLedger(s.freezeBonusDayLedgerCSV)
+        )
+        let bonus = allocation.total
         guard bonus > 0 else {
             return FreezeSettlement(cleared: true, bonusMinutes: 0, credited: false, message: "Freeze beendet")
         }
@@ -584,12 +611,14 @@ final class PaymentService {
 
         let result = credit(
             amountMinutes: bonus,
-            note: "Freeze Bonus (+\(bonus) Min)",
+            note: "Freeze Bonus (+\(bonus) Min · 10 %, max \(FreezeBonus.maxMinutesPerDay)/Tag)",
             requestId: req,
+            autoSplit: .freezeBonus,
             in: context
         )
         if result.success {
             s.lastFreezeBonusId = snap.freezeId
+            s.freezeBonusDayLedgerCSV = FreezeBonus.mergeDayLedger(s.freezeBonusDayLedgerCSV, adding: allocation.byDay)
             context.insert(LimitChangeLog(summary: "Freeze Bonus +\(bonus) Min"))
             try? context.save()
             let newlyCredited = result.amountMinutes > 0
@@ -730,9 +759,11 @@ final class PaymentService {
         wallet.updatedAt = .now
         settings.dailySpentMinutes += amount
         tx.status = TransactionStatus.posted.rawValue
+        let now = Date()
         if settings.paymentCooldownSeconds > 0 {
-            settings.paymentCooldownUntil = Date().timeIntervalSince1970 + Double(settings.paymentCooldownSeconds)
+            settings.paymentCooldownUntil = now.timeIntervalSince1970 + Double(settings.paymentCooldownSeconds)
         }
+        AdaptivePayLock.recordSuccessfulPay(settings: settings, now: now)
         try? context.save()
         rememberDebounce(request)
         syncSharedBalance(wallet.balanceMinutes, in: context)
@@ -879,6 +910,7 @@ final class PaymentService {
         amountMinutes: Int,
         note: String,
         requestId: String? = nil,
+        autoSplit: AutoSplitIncome? = nil,
         in context: ModelContext
     ) -> PaymentResult {
         guard amountMinutes > 0, let wallet = fetchWallet(in: context) else {
@@ -907,9 +939,15 @@ final class PaymentService {
         try? context.save()
         syncSharedBalance(wallet.balanceMinutes, in: context)
 
-        // Incoming minutes first service any open time-credit debt (skip the credit-loan itself).
+        // Split to savings before debt collection so savings get their share of new earnings.
+        if let autoSplit {
+            _ = TimepayAutomation.applyAutoSplit(source: autoSplit, earnedMinutes: amountMinutes, in: context)
+        }
+
+        // Remaining main-wallet minutes can service open time-credit debt (skip the credit-loan itself).
         if !(note.hasPrefix("Kredit +")) {
-            _ = collectCreditRepayment(upTo: amountMinutes, in: context)
+            let left = balance(in: context)
+            _ = collectCreditRepayment(upTo: left, in: context)
         }
 
         return PaymentResult(
@@ -934,11 +972,8 @@ final class PaymentService {
         wallet.updatedAt = .now
         settings.creditRepayMinutes = owed - take
         if settings.creditRepayMinutes <= 0 {
-            settings.creditRepayMinutes = 0
-            settings.creditPrincipalMinutes = 0
-            settings.creditOpenedAt = 0
-            settings.creditDueAt = 0
-            TimepayNotifier.cancelCreditDue()
+            CreditService.clearCreditMetadata(settings)
+            TimepayNotifier.cancelCreditReminders()
         }
         context.insert(LedgerTransaction(
             kind: .debit,
@@ -946,6 +981,36 @@ final class PaymentService {
             status: .posted,
             source: .manual,
             note: "Kreditrückzahlung (\(take) Min)"
+        ))
+        try? context.save()
+        syncSharedBalance(wallet.balanceMinutes, in: context)
+        return take
+    }
+
+    /// Daily enforcement: debit wallet toward credit debt while leaving `walletFloor` minutes on the account.
+    @discardableResult
+    func enforceCreditCollection(walletFloor: Int, in context: ModelContext) -> Int {
+        let settings = settings(in: context)
+        let owed = settings.creditRepayMinutes
+        guard owed > 0, let wallet = fetchWallet(in: context) else { return 0 }
+        let floor = max(0, walletFloor)
+        let available = max(0, wallet.balanceMinutes - floor)
+        let take = min(owed, available)
+        guard take > 0 else { return 0 }
+
+        wallet.balanceMinutes -= take
+        wallet.updatedAt = .now
+        settings.creditRepayMinutes = owed - take
+        if settings.creditRepayMinutes <= 0 {
+            CreditService.clearCreditMetadata(settings)
+            TimepayNotifier.cancelCreditReminders()
+        }
+        context.insert(LedgerTransaction(
+            kind: .debit,
+            amountMinutes: take,
+            status: .posted,
+            source: .manual,
+            note: "Kredit Zwangsvollstreckung (\(take) Min, Reserve \(floor))"
         ))
         try? context.save()
         syncSharedBalance(wallet.balanceMinutes, in: context)

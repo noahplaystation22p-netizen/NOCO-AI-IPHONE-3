@@ -113,7 +113,7 @@ struct AccountFreezeStoryView: View {
             Text("Raum für das, was zählt")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
-            Text("Live Activity erinnert dich (bis 4 Std.). Nach erfolgreichem Abschluss: Freeze Bonus = 5 % der Zeit (abgerundet), nur wenn daraus mindestens 1 Minute wird — maximal 10.")
+            Text("Live Activity erinnert dich (bis 4 Std.). Nach Abschluss: Freeze Bonus = 10 % der Zeit (abgerundet), max. 10 Min pro Tag — mehrtägige Freezes können mehr ergeben.")
                 .font(.system(size: 15, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
                 .multilineTextAlignment(.center)

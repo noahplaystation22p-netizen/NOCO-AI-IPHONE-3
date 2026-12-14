@@ -42,6 +42,27 @@ struct TimepayBackup: Codable {
         var creditRepayMinutes: Int
         var creditOpenedAt: Double
         var creditDueAt: Double
+        var creditTermDays: Int?
+        var creditBaseRepayMinutes: Int?
+        var creditEnforcementActive: Bool?
+        var creditLastPenaltyDayKey: String?
+        var creditLastEnforcementDayKey: String?
+        var freezeBonusDayLedgerCSV: String?
+        var requireNFCForPayment: Bool?
+        var paymentCooldownSeconds: Int?
+        var adaptivePayLockEnabled: Bool?
+        var adaptivePayWindowSeconds: Int?
+        var adaptivePayEscalationCSV: String?
+        var autoSplitSalaryPercent: Int?
+        var autoSplitQuestPercent: Int?
+        var autoSplitFreezePercent: Int?
+        var autoDonateEnabled: Bool?
+        var autoDonatePaused: Bool?
+        var autoDonateMode: String?
+        var autoDonatePercent: Int?
+        var autoDonateFixedMinutes: Int?
+        var autoDonateHour: Int?
+        var autoDonateLifetimeMinutes: Int?
     }
 
     struct TransactionSnapshot: Codable {
@@ -233,10 +254,49 @@ enum BackupService {
         s.creditRepayMinutes = max(0, snap.creditRepayMinutes)
         s.creditOpenedAt = snap.creditOpenedAt
         s.creditDueAt = snap.creditDueAt
+        s.creditTermDays = max(1, snap.creditTermDays ?? 1)
+        s.creditBaseRepayMinutes = max(0, snap.creditBaseRepayMinutes ?? s.creditRepayMinutes)
+        s.creditEnforcementActive = snap.creditEnforcementActive ?? false
+        s.creditLastPenaltyDayKey = snap.creditLastPenaltyDayKey ?? ""
+        s.creditLastEnforcementDayKey = snap.creditLastEnforcementDayKey ?? ""
         if s.creditRepayMinutes == 0 {
-            s.creditPrincipalMinutes = 0
-            s.creditOpenedAt = 0
-            s.creditDueAt = 0
+            CreditService.clearCreditMetadata(s)
+        }
+        s.freezeBonusDayLedgerCSV = snap.freezeBonusDayLedgerCSV ?? s.freezeBonusDayLedgerCSV
+        s.requireNFCForPayment = snap.requireNFCForPayment ?? false
+        if let cooldown = snap.paymentCooldownSeconds {
+            s.paymentCooldownSeconds = max(0, cooldown)
+        }
+        s.adaptivePayLockEnabled = snap.adaptivePayLockEnabled ?? false
+        if let window = snap.adaptivePayWindowSeconds {
+            s.adaptivePayWindowSeconds = AdaptivePayLock.clampWindow(window)
+        }
+        if let csv = snap.adaptivePayEscalationCSV, !csv.isEmpty {
+            s.adaptivePayEscalationCSV = AdaptivePayLock.encodeSteps(AdaptivePayLock.parseSteps(csv))
+        }
+        if !s.adaptivePayLockEnabled {
+            s.adaptivePayLockUntil = 0
+            s.adaptivePayStrikeCount = 0
+        }
+        s.autoSplitSalaryPercent = TimepayAutomation.clampPercent(snap.autoSplitSalaryPercent ?? s.autoSplitSalaryPercent)
+        s.autoSplitQuestPercent = TimepayAutomation.clampPercent(snap.autoSplitQuestPercent ?? s.autoSplitQuestPercent)
+        s.autoSplitFreezePercent = TimepayAutomation.clampPercent(snap.autoSplitFreezePercent ?? s.autoSplitFreezePercent)
+        s.autoDonateEnabled = snap.autoDonateEnabled ?? false
+        s.autoDonatePaused = snap.autoDonatePaused ?? false
+        if let mode = snap.autoDonateMode, ["percent", "fixed"].contains(mode) {
+            s.autoDonateMode = mode
+        }
+        if let p = snap.autoDonatePercent {
+            s.autoDonatePercent = TimepayAutomation.clampPercent(p)
+        }
+        if let f = snap.autoDonateFixedMinutes {
+            s.autoDonateFixedMinutes = max(0, f)
+        }
+        if let h = snap.autoDonateHour {
+            s.autoDonateHour = min(23, max(0, h))
+        }
+        if let life = snap.autoDonateLifetimeMinutes {
+            s.autoDonateLifetimeMinutes = max(0, life)
         }
         return notes
     }
@@ -323,7 +383,28 @@ private extension TimepayBackup.SettingsSnapshot {
             creditPrincipalMinutes: s.creditPrincipalMinutes,
             creditRepayMinutes: s.creditRepayMinutes,
             creditOpenedAt: s.creditOpenedAt,
-            creditDueAt: s.creditDueAt
+            creditDueAt: s.creditDueAt,
+            creditTermDays: s.creditTermDays,
+            creditBaseRepayMinutes: s.creditBaseRepayMinutes,
+            creditEnforcementActive: s.creditEnforcementActive,
+            creditLastPenaltyDayKey: s.creditLastPenaltyDayKey,
+            creditLastEnforcementDayKey: s.creditLastEnforcementDayKey,
+            freezeBonusDayLedgerCSV: s.freezeBonusDayLedgerCSV,
+            requireNFCForPayment: s.requireNFCForPayment,
+            paymentCooldownSeconds: s.paymentCooldownSeconds,
+            adaptivePayLockEnabled: s.adaptivePayLockEnabled,
+            adaptivePayWindowSeconds: s.adaptivePayWindowSeconds,
+            adaptivePayEscalationCSV: s.adaptivePayEscalationCSV,
+            autoSplitSalaryPercent: s.autoSplitSalaryPercent,
+            autoSplitQuestPercent: s.autoSplitQuestPercent,
+            autoSplitFreezePercent: s.autoSplitFreezePercent,
+            autoDonateEnabled: s.autoDonateEnabled,
+            autoDonatePaused: s.autoDonatePaused,
+            autoDonateMode: s.autoDonateMode,
+            autoDonatePercent: s.autoDonatePercent,
+            autoDonateFixedMinutes: s.autoDonateFixedMinutes,
+            autoDonateHour: s.autoDonateHour,
+            autoDonateLifetimeMinutes: s.autoDonateLifetimeMinutes
         )
     }
 }

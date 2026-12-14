@@ -172,25 +172,35 @@ struct AccountFreezeGateSheet: View {
     }
 
     private var freezeBonusWarningText: String {
-        let bonus = FreezeBonus.minutes(forDurationSeconds: Double(durationSeconds))
+        let bonus = previewFreezeBonus(forSeconds: durationSeconds)
         if bonus > 0 {
-            return "Nach erfolgreichem Abschluss: +\(bonus) Min Freeze Bonus (5 %, max. 10 — erst ab voller Bonus-Minute)."
+            return "Nach Abschluss: bis +\(bonus) Min Freeze Bonus (10 %, max. \(FreezeBonus.maxMinutesPerDay) Min pro Tag)."
         }
-        return "Freeze Bonus erst ab ca. \(FreezeBonus.minimumDurationForAnyBonusMinutes) Min Dauer (5 % abgerundet, max. 10)."
+        return "Freeze Bonus: 10 % der Dauer, max. \(FreezeBonus.maxMinutesPerDay) Min/Tag — mind. ~\(FreezeBonus.minimumDurationForAnyBonusMinutes) Min oder Tageslimit schon voll."
     }
 
     @ViewBuilder
     private func freezeBonusHint(forSeconds seconds: Int) -> some View {
-        let bonus = FreezeBonus.minutes(forDurationSeconds: Double(seconds))
+        let bonus = previewFreezeBonus(forSeconds: seconds)
         if bonus > 0 {
-            Text("Freeze Bonus nach Abschluss: +\(bonus) Min")
+            Text("Freeze Bonus nach Abschluss: bis +\(bonus) Min (10 %, max. \(FreezeBonus.maxMinutesPerDay)/Tag)")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(TimepayTheme.success)
         } else {
-            Text("Noch kein Bonus — 5 % abrunden braucht mind. ~\(FreezeBonus.minimumDurationForAnyBonusMinutes) Min Freeze.")
+            Text("Noch kein Bonus — 10 % abrunden braucht mind. ~\(FreezeBonus.minimumDurationForAnyBonusMinutes) Min, und max. \(FreezeBonus.maxMinutesPerDay) Min/Tag.")
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
         }
+    }
+
+    private func previewFreezeBonus(forSeconds seconds: Int) -> Int {
+        let now = Date().timeIntervalSince1970
+        let ledger = PaymentService.shared.settings(in: modelContext).freezeBonusDayLedgerCSV
+        return FreezeBonus.minutes(
+            startedAtUnix: now,
+            untilUnix: now + Double(max(0, seconds)),
+            alreadyCreditedByDay: FreezeBonus.parseDayLedger(ledger)
+        ).total
     }
 
     private func warningRow(_ index: Int, _ text: String) -> some View {

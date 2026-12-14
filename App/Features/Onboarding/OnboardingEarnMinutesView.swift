@@ -65,7 +65,7 @@ struct OnboardingEarnMinutesView: View {
             }
             StoryHeadline(
                 title: "Durch Konto einfrieren",
-                subtitle: "Friere dein Konto ein und verzichte auf Auszahlungen. Belohnung: 5 % der Zeit (abgerundet) — erst ab einer vollen Bonus-Minute, maximal 10."
+                subtitle: "Friere dein Konto ein und verzichte auf Auszahlungen. Belohnung: 10 % der Zeit (abgerundet), max. 10 Min pro Tag."
             )
         }
     }

@@ -1,13 +1,14 @@
 import SwiftUI
 import SwiftData
 
-/// Konto → Kredit: borrow minutes when liquid is low, repay ≥2× based on creditworthiness.
+/// Konto → Kredit: borrow minutes when liquid is low, choose term, repay with interest + overdue rules.
 struct CreditView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var principal = 10
+    @State private var termDays = 1
     @State private var assessment = CreditService.Assessment(
         score: 0, tier: .ineligible, savings: 0, balance: 0, lowBalanceDaysApprox: 0, explanation: []
     )
@@ -25,8 +26,8 @@ struct CreditView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
                         hero
-                        if let debt = CreditService.openDebt(in: modelContext) {
-                            debtCard(debt)
+                        if CreditService.debtStatus(in: modelContext) != nil {
+                            debtCard
                         } else {
                             scoreCard
                             if assessment.eligible {
@@ -55,6 +56,7 @@ struct CreditView: View {
             .preferredColorScheme(.dark)
             .onAppear {
                 refresh(animated: true)
+                _ = CreditService.processDailyState(in: modelContext)
                 CreditService.rescheduleCreditIfNeeded(in: modelContext)
             }
         }
@@ -128,11 +130,11 @@ struct CreditView: View {
                 .foregroundStyle(.white.opacity(0.9))
 
                 if assessment.eligible {
-                    Text("Zins ab \(assessment.tier.interestPercent) % · mind. 100 %")
+                    Text("Ab \(assessment.tier.interestPercent) % Zins (1 Tag) — längere Frist = Aufschlag")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(TimepayTheme.accentCyan)
                 } else {
-                    Text("Kein Kredit möglich")
+                    Text("Erst offenen Kredit tilgen")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(TimepayTheme.danger)
                 }
@@ -155,19 +157,35 @@ struct CreditView: View {
                     step: 5
                 )
                 .onChange(of: principal) { _, _ in
-                    quote = CreditService.quote(principal: principal, in: modelContext)
+                    updateQuote()
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Rückzahlung bis")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(CreditService.offeredTermDays, id: \.self) { days in
+                                termChip(days)
+                            }
+                        }
+                    }
+                    Text("Du entscheidest, wann fällig — je später, desto höher der effektive Zins (Bonität).")
+                        .font(.footnote)
+                        .foregroundStyle(TimepayTheme.textSecondary)
                 }
 
                 if let quote {
                     VStack(alignment: .leading, spacing: 8) {
                         row("Heute erhalten", "+\(quote.principal) Min")
                         row("Zurückzahlen", "\(quote.repay) Min")
-                        row("Zinsen", "\(quote.interest) Min (\(quote.tier.interestPercent) %)")
-                        row("Fällig", quote.dueAt.formatted(date: .abbreviated, time: .omitted))
+                        row("Zinsen", "\(quote.interest) Min (~\(quote.effectiveInterestPercent) %)")
+                        row("Fällig am", quote.dueAt.formatted(date: .abbreviated, time: .omitted))
                     }
                     .padding(.top, 4)
 
-                    Text("Rückzahlung wird automatisch von eingehenden Minuten (Gehalt, Quests, …) abgezogen — mindestens das Doppelte.")
+                    Text("Tilgung jederzeit möglich. Eingehende Minuten (Gehalt, Quests, …) gehen zuerst an den Kredit. Nach Fälligkeit steigt die Schuld jeden Tag. Nach \(CreditService.enforcementGraceDays) Tagen überfällig: tägliche Abbuchung, es bleiben \(CreditService.enforcementWalletFloor) Min.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
                 }
@@ -175,7 +193,7 @@ struct CreditView: View {
                 Button {
                     take()
                 } label: {
-                    Text(quote.map { "\($0.principal) Min Kredit nehmen" } ?? "Kredit nehmen")
+                    Text(quote.map { "\($0.principal) Min für \(termDays) Tag(e)" } ?? "Kredit nehmen")
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .foregroundStyle(.black)
                         .frame(maxWidth: .infinity)
@@ -186,6 +204,26 @@ struct CreditView: View {
                 .disabled(quote == nil)
             }
         }
+    }
+
+    private func termChip(_ days: Int) -> some View {
+        Button {
+            termDays = days
+            updateQuote()
+            PaymentHaptics.soft()
+        } label: {
+            VStack(spacing: 2) {
+                Text("\(days)")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                Text(days == 1 ? "Tag" : "Tage")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+            }
+            .foregroundStyle(termDays == days ? .black : .white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(termDays == days ? TimepayTheme.accentCyan : Color.white.opacity(0.1), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     private var explainCard: some View {
@@ -206,7 +244,7 @@ struct CreditView: View {
                             .foregroundStyle(.white.opacity(0.9))
                     }
                 }
-                Text("Immer mindestens 100 % Zinsen (2× zurück). Schlechtere Bonität = höherer Aufschlag.")
+                Text("Mindestens doppelte Rückzahlung bei 1 Tag — schlechtere Bonität und längere Laufzeit erhöhen den Prozentsatz.")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)
                     .padding(.top, 4)
@@ -214,24 +252,54 @@ struct CreditView: View {
         }
     }
 
-    private func debtCard(_ debt: (principal: Int, repay: Int, due: Date)) -> some View {
-        GlassCard(padding: 16, corner: 22) {
-            VStack(alignment: .leading, spacing: 10) {
+    private var debtCard: some View {
+        let status = CreditService.debtStatus(in: modelContext)
+        let timeline = CreditService.timeline(in: modelContext)
+        return GlassCard(padding: 16, corner: 22) {
+            VStack(alignment: .leading, spacing: 12) {
                 Label("Offener Kredit", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 16, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.orange)
-                row("Noch offen", "\(debt.repay) Min")
-                row("Ursprünglich", "\(debt.principal) Min")
-                row("Fällig seit/am", debt.due.formatted(date: .abbreviated, time: .omitted))
-                Text("Eingehende Minuten werden zuerst zur Rückzahlung genutzt.")
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
+
+                if let status {
+                    row("Noch offen", "\(status.repay) Min")
+                    if status.repay > status.baseRepay {
+                        row("Ursprünglich vereinbart", "\(status.baseRepay) Min")
+                    }
+                    row("Aufgenommen", "\(status.principal) Min")
+                    row(
+                        status.daysOverdue > 0 ? "Überfällig seit" : "Fällig am",
+                        status.due.formatted(date: .abbreviated, time: .omitted)
+                    )
+                    if status.daysOverdue > 0 {
+                        Text("+\(status.daysOverdue) Tag(e) überfällig — Schuld steigt täglich.")
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.danger)
+                    }
+                    if status.enforcementActive {
+                        Text("Zwangsvollstreckung aktiv: täglich Abbuchung, mindestens \(CreditService.enforcementWalletFloor) Min bleiben.")
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(Color.orange)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("TIMELINE")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .tracking(1.1)
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    ForEach(timeline) { step in
+                        timelineRow(step)
+                    }
+                }
+                .padding(.top, 4)
+
                 Button {
                     let n = CreditService.collectAvailable(in: modelContext)
                     PaymentHaptics.medium()
                     message = n > 0 ? "\(n) Min zurückgezahlt" : "Kein Guthaben zum Tilgen"
                     successFlash = n > 0
-                    refresh(animated: true)
+                    refresh(animated: false)
                 } label: {
                     Text("Jetzt tilgen soweit möglich")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
@@ -242,6 +310,29 @@ struct CreditView: View {
                 }
                 .buttonStyle(GlassPrimaryButtonStyle())
             }
+        }
+    }
+
+    private func timelineRow(_ step: CreditService.TimelineStep) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Circle()
+                .fill(step.completed ? TimepayTheme.success : (step.warning ? Color.orange : Color.white.opacity(0.2)))
+                .frame(width: 10, height: 10)
+                .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(step.title)
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(step.subtitle)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+                if let date = step.date {
+                    Text(date.formatted(date: .abbreviated, time: .omitted))
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary.opacity(0.8))
+                }
+            }
+            Spacer()
         }
     }
 
@@ -259,7 +350,7 @@ struct CreditView: View {
 
     private func refresh(animated: Bool) {
         assessment = CreditService.assessment(in: modelContext)
-        quote = assessment.eligible ? CreditService.quote(principal: principal, in: modelContext) : nil
+        updateQuote()
         let target = CGFloat(assessment.score) / 100
         if animated, !reduceMotion {
             withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { ringSpin = true }
@@ -269,9 +360,15 @@ struct CreditView: View {
         }
     }
 
+    private func updateQuote() {
+        quote = assessment.eligible
+            ? CreditService.quote(principal: principal, termDays: termDays, in: modelContext)
+            : nil
+    }
+
     private func take() {
         PaymentHaptics.confirmTap()
-        let result = CreditService.takeCredit(principal: principal, in: modelContext)
+        let result = CreditService.takeCredit(principal: principal, termDays: termDays, in: modelContext)
         message = result.message
         successFlash = result.success
         if result.success {

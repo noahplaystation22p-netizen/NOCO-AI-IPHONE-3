@@ -44,7 +44,7 @@ struct GlobalGuardSettingsView: View {
                         }
                     }
 
-                    Text("Geschützt u. a.: Gehalt, Tageslimit, Zeitpläne, Cooling Period, Payment Cooldown, Freeze-Einstellungen, zahlungsbezogene Kurzbefehle.")
+                    Text("Geschützt u. a.: Gehalt, Tageslimit, Zeitpläne, Cooling Period, Zahlungssperren, Freeze-Einstellungen, zahlungsbezogene Kurzbefehle.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
 
@@ -142,7 +142,7 @@ struct GlobalGuardActivateSheet: View {
                 case 1:
                     VStack(alignment: .leading, spacing: 8) {
                         bullet("Gehalt & Tageslimit")
-                        bullet("Zeitpläne, Cooling Period, Payment Cooldown")
+                        bullet("Zeitpläne, Cooling Period, Zahlungssperren")
                         bullet("Freeze- und zahlungsbezogene Shortcut-Einstellungen")
                     }
                 case 2:

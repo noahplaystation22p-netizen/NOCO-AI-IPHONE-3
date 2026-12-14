@@ -212,6 +212,12 @@ final class AppSettings {
     var accountFreezeId: String = ""
     /// Last freeze id that already received a Freeze Bonus.
     var lastFreezeBonusId: String = ""
+    /// Per-day Freeze Bonus ledger: `yyyy-MM-dd:mins,...` (cap 10 Min/Tag).
+    var freezeBonusDayLedgerCSV: String = ""
+
+    /// When true, in-app Pay buttons require an NFC scan before volume/Face ID confirm.
+    /// Shortcuts / URL remain an alternate trigger (e.g. Shortcuts-NFC automation).
+    var requireNFCForPayment: Bool = false
 
     /// Minutes reserved for an in-flight cooling payment (not spendable).
     var reservedMinutes: Int = 0
@@ -219,6 +225,43 @@ final class AppSettings {
     /// After a successful pay, block further pays until this unix time.
     var paymentCooldownSeconds: Int = 0
     var paymentCooldownUntil: Double = 0
+
+    /// Adaptive payment lock — escalate waits when paying repeatedly inside a window.
+    var adaptivePayLockEnabled: Bool = false
+    /// Rolling window (seconds): pays farther apart than this reset the strike.
+    var adaptivePayWindowSeconds: Int = 300
+    /// Escalation waits in seconds, CSV (1st, 2nd, 3rd…); last value repeats.
+    var adaptivePayEscalationCSV: String = "0,120,300,900,1800"
+    /// Successful pays counted in the current window.
+    var adaptivePayStrikeCount: Int = 0
+    /// Unix time of last successful pay (for window reset).
+    var adaptivePayLastPayAt: Double = 0
+    /// Block further pays until this unix time (adaptive).
+    var adaptivePayLockUntil: Double = 0
+
+    // MARK: - Automation: auto-split to savings (0…100 %)
+
+    /// Percent of salary credits moved to savings (0 = off for this source).
+    var autoSplitSalaryPercent: Int = 0
+    /// Percent of quest credits moved to savings.
+    var autoSplitQuestPercent: Int = 0
+    /// Percent of Freeze Bonus credits moved to savings.
+    var autoSplitFreezePercent: Int = 0
+
+    // MARK: - Automation: daily symbolic time donation
+
+    var autoDonateEnabled: Bool = false
+    var autoDonatePaused: Bool = false
+    /// `percent` | `fixed`
+    var autoDonateMode: String = "fixed"
+    var autoDonatePercent: Int = 5
+    var autoDonateFixedMinutes: Int = 5
+    /// Local hour 0…23 when the daily donate may run.
+    var autoDonateHour: Int = 21
+    /// Day key of last successful auto-donate (idempotent).
+    var autoDonateLastDayKey: String = ""
+    /// Lifetime minutes removed by auto-donate.
+    var autoDonateLifetimeMinutes: Int = 0
 
     /// Global change-protection for payout-related settings.
     var globalGuardActive: Bool = false
@@ -249,6 +292,16 @@ final class AppSettings {
     var creditOpenedAt: Double = 0
     /// Unix time when repayment is due (typically next calendar day morning).
     var creditDueAt: Double = 0
+    /// Chosen repayment window in days when the loan was taken (1…14).
+    var creditTermDays: Int = 1
+    /// Agreed repay total at loan start (before overdue surcharges).
+    var creditBaseRepayMinutes: Int = 0
+    /// After ~7 days overdue: daily auto-collection (wallet floor 5 Min).
+    var creditEnforcementActive: Bool = false
+    /// Last calendar day key when overdue interest was applied.
+    var creditLastPenaltyDayKey: String = ""
+    /// Last calendar day key when enforcement debit ran.
+    var creditLastEnforcementDayKey: String = ""
 
     init(
         dailyLimitMinutes: Int = 180,
@@ -393,6 +446,21 @@ final class AppSettings {
     var paymentCooldownEndDate: Date? {
         guard isPaymentCooldownActive else { return nil }
         return Date(timeIntervalSince1970: paymentCooldownUntil)
+    }
+
+    var isAdaptivePayLockActive: Bool {
+        adaptivePayLockEnabled && adaptivePayLockUntil > Date().timeIntervalSince1970
+    }
+
+    var adaptivePayLockEndDate: Date? {
+        guard isAdaptivePayLockActive else { return nil }
+        return Date(timeIntervalSince1970: adaptivePayLockUntil)
+    }
+
+    /// Earliest moment when either fixed cooldown or adaptive lock still blocks.
+    var effectivePayLockEndDate: Date? {
+        let dates = [paymentCooldownEndDate, adaptivePayLockEndDate].compactMap { $0 }
+        return dates.max()
     }
 
     /// Clears expired cooldown. Returns true if cleared.

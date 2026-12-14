@@ -2,6 +2,15 @@ import Foundation
 import SwiftData
 import SwiftUI
 
+enum PayTriggerOrigin: Equatable {
+    /// Home / Pay-Tab — may require in-app NFC gate.
+    case inApp
+    /// Tag already scanned in-app.
+    case nfcScan
+    /// Shortcuts / URL / external automation (valid NFC-style payment request).
+    case shortcutOrURL
+}
+
 /// Routes URL / Intent / NFC payment requests into the shared pay UI.
 @MainActor
 final class PaymentRouter: ObservableObject {
@@ -18,11 +27,17 @@ final class PaymentRouter: ObservableObject {
 
     @Published var pending: PendingDisplay?
     @Published var pendingVolumeMinutes: Int?
+    @Published var pendingVolumeOrigin: PayTriggerOrigin = .inApp
     /// Dashboard presents `AccountFreezeGateSheet` while this is true, then calls `clearFreezeRequest()`.
     /// RootView should select the home tab so that sheet is on screen.
     @Published var wantsFreezeSheet = false
     /// RootView switches to Quests when true (e.g. Unbedingt chip on Home).
     @Published var wantsQuestsTab = false
+    /// Dashboard presents `CreditView` while true.
+    @Published var wantsCreditSheet = false
+    /// Root/Home presents NFC pay gate before volume confirm.
+    @Published var wantsNFCPaySheet = false
+    @Published var pendingNFCPayMinutes: Int = 1
 
     func attach(flow: PaymentFlowModel, context: ModelContext) {
         self.flow = flow
@@ -49,11 +64,38 @@ final class PaymentRouter: ObservableObject {
         wantsQuestsTab = false
     }
 
-    /// Preferred NFC path: open confirm animation, wait for Volume↑↑ + Face ID.
-    func presentVolumeConfirm(minutes: Int) {
+    func requestCredit() {
+        wantsCreditSheet = true
+        NotificationCenter.default.post(name: .timepayPresentCredit, object: nil)
+    }
+
+    func clearCreditRequest() {
+        wantsCreditSheet = false
+    }
+
+    func clearNFCPayRequest() {
+        wantsNFCPaySheet = false
+    }
+
+    private func requireNFCForPayment() -> Bool {
+        guard let modelContext else { return false }
+        return PaymentService.shared.settings(in: modelContext).requireNFCForPayment
+    }
+
+    /// Preferred payment path: open confirm animation, wait for Volume↑↑ + Face ID.
+    /// In-app triggers honor „Zahlungen nur mit NFC“; NFC scan / Shortcuts bypass the gate.
+    func presentVolumeConfirm(minutes: Int, origin: PayTriggerOrigin = .inApp) {
         let mins = max(1, minutes)
+        if origin == .inApp, requireNFCForPayment() {
+            pendingNFCPayMinutes = mins
+            wantsNFCPaySheet = true
+            NotificationCenter.default.post(name: .timepayPresentNFCPay, object: nil)
+            return
+        }
+
         guard let flow else {
             pendingVolumeMinutes = mins
+            pendingVolumeOrigin = origin
             return
         }
         // Allow back-to-back pays: dismiss stuck sheet, then present again.
@@ -61,6 +103,7 @@ final class PaymentRouter: ObservableObject {
             flow.dismissVolumeConfirm()
             flow.dismiss()
             pendingVolumeMinutes = mins
+            pendingVolumeOrigin = origin
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 380_000_000)
                 flush()
@@ -68,6 +111,7 @@ final class PaymentRouter: ObservableObject {
             return
         }
         pendingVolumeMinutes = mins
+        pendingVolumeOrigin = origin
         flush()
     }
 

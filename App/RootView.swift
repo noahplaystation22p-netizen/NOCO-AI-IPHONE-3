@@ -22,6 +22,9 @@ struct RootView: View {
     @State private var freezeTick = Date()
     @State private var freezeBonusMinutes: Int?
     @State private var showFreezeBonus = false
+    @State private var showNFCPayGate = false
+    @State private var autoDonateMinutes: Int?
+    @State private var showAutoDonateCelebration = false
 
     private var winterOn: Bool {
         let s = settingsRows.first
@@ -77,8 +80,10 @@ struct RootView: View {
                     reason: freezeSettings.accountFreezeReason,
                     endDate: end,
                     bonusMinutes: FreezeBonus.minutes(
-                        forDurationSeconds: max(0, freezeSettings.accountFreezeUntil - freezeSettings.accountFreezeStartedAt)
-                    )
+                        startedAtUnix: freezeSettings.accountFreezeStartedAt,
+                        untilUnix: freezeSettings.accountFreezeUntil,
+                        alreadyCreditedByDay: FreezeBonus.parseDayLedger(freezeSettings.freezeBonusDayLedgerCSV)
+                    ).total
                 )
                     .transition(.opacity)
                     .zIndex(50)
@@ -125,13 +130,32 @@ struct RootView: View {
                 }
             }
             TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
+            _ = CreditService.processDailyState(in: modelContext)
+            CreditService.rescheduleCreditIfNeeded(in: modelContext)
+            _ = TimepayAutomation.applyDailyDonateIfNeeded(in: modelContext)
             maybePresentHowStory()
             if paymentRouter.wantsFreezeSheet {
+                tab = .home
+            }
+            if paymentRouter.wantsCreditSheet {
                 tab = .home
             }
         }
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { tab = .home }
+        }
+        .onChange(of: paymentRouter.wantsCreditSheet) { _, wants in
+            if wants { tab = .home }
+        }
+        .onChange(of: paymentRouter.wantsNFCPaySheet) { _, wants in
+            if wants {
+                tab = .home
+                presentNFCPayGateIfRequested()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentNFCPay)) { _ in
+            tab = .home
+            presentNFCPayGateIfRequested()
         }
         .onChange(of: paymentRouter.wantsQuestsTab) { _, wants in
             if wants {
@@ -156,6 +180,12 @@ struct RootView: View {
             freezeBonusMinutes = mins
             showFreezeBonus = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayAutoDonateCompleted)) { note in
+            let mins = (note.userInfo?["minutes"] as? Int) ?? 0
+            guard mins > 0, !showAutoDonateCelebration else { return }
+            autoDonateMinutes = mins
+            showAutoDonateCelebration = true
+        }
         .onReceive(NotificationCenter.default.publisher(for: .timepayStreakCredited)) { note in
             let mins = (note.userInfo?["minutes"] as? Int) ?? 0
             guard mins > 0 else { return }
@@ -169,6 +199,23 @@ struct RootView: View {
                 showFreezeBonus = false
                 freezeBonusMinutes = nil
             }
+        }
+        .fullScreenCover(isPresented: $showAutoDonateCelebration) {
+            AutoDonateCelebrationView(minutes: autoDonateMinutes ?? 1) {
+                showAutoDonateCelebration = false
+                autoDonateMinutes = nil
+            }
+        }
+        .sheet(isPresented: $showNFCPayGate, onDismiss: {
+            paymentRouter.clearNFCPayRequest()
+            nfcScanner.delegate = NFCBridge.shared
+        }) {
+            NFCPayGateView(minutes: paymentRouter.pendingNFCPayMinutes) { amount in
+                paymentRouter.clearNFCPayRequest()
+                PaymentRouter.shared.presentVolumeConfirm(minutes: amount, origin: .nfcScan)
+            }
+            .environmentObject(nfcScanner)
+            .presentationDetents([.medium, .large])
         }
         .fullScreenCover(isPresented: $flow.isVolumeConfirmPresenting) {
             VolumeConfirmPayView(minutes: flow.volumeConfirmMinutes) {
@@ -227,6 +274,11 @@ struct RootView: View {
     /// Settle expired freeze + Freeze Bonus; celebration comes via notification when credited.
     private func presentFreezeSettlementIfNeeded() {
         _ = PaymentService.shared.settleExpiredAccountFreeze(in: modelContext)
+    }
+
+    private func presentNFCPayGateIfRequested() {
+        guard paymentRouter.wantsNFCPaySheet else { return }
+        showNFCPayGate = true
     }
 
     @available(iOS 18.0, *)
@@ -343,7 +395,7 @@ struct RootView: View {
         guard host == "pay" || path.contains("pay") || url.absoluteString.contains("pay") else { return }
 
         tab = .home
-        PaymentRouter.shared.presentVolumeConfirm(minutes: minutes)
+        PaymentRouter.shared.presentVolumeConfirm(minutes: minutes, origin: .shortcutOrURL)
     }
 }
 

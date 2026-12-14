@@ -398,6 +398,12 @@ enum LedgerLabels {
         if note.localizedCaseInsensitiveContains("PRE-BOOKING") || note.localizedCaseInsensitiveContains("Pre-Booking") {
             return "PRE-BOOKING"
         }
+        if note.localizedCaseInsensitiveContains("Autom. Verteilung") {
+            return "Autom. Verteilung"
+        }
+        if note.localizedCaseInsensitiveContains("Sparkonto") {
+            return "Sparkonto"
+        }
         if note.localizedCaseInsensitiveContains("Spende") || note.localizedCaseInsensitiveContains("Donate") {
             return "Spende"
         }
@@ -417,6 +423,9 @@ enum LedgerLabels {
         if note.localizedCaseInsensitiveContains("Cooling") { return "hourglass" }
         if note.localizedCaseInsensitiveContains("Gehalt") { return "banknote" }
         if note.localizedCaseInsensitiveContains("Quest") { return "checkmark.circle.fill" }
+        if note.localizedCaseInsensitiveContains("Autom. Verteilung") { return "arrow.triangle.branch" }
+        if note.localizedCaseInsensitiveContains("Sparkonto") { return "building.columns.fill" }
+        if note.localizedCaseInsensitiveContains("Spende") { return "heart.fill" }
         return tx.kindValue == .credit ? "plus.circle.fill" : "wave.3.right"
     }
 

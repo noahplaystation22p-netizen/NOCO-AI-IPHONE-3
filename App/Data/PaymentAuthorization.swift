@@ -6,6 +6,7 @@ enum PayBlockReason: Equatable {
     case scheduleFrozen(String)
     case mustDoQuests([String])
     case paymentCooldown(Date)
+    case adaptivePayLock(Date, stage: Int)
     case coolingRequired(waitSeconds: Int)
     case reservationActive
     case insufficientFunds
@@ -37,6 +38,8 @@ enum PaymentAuthorization {
         let settings = PaymentService.shared.settings(in: context)
         _ = PaymentService.shared.settleExpiredAccountFreeze(in: context)
         _ = settings.clearPaymentCooldownIfExpired()
+        _ = AdaptivePayLock.clearExpired(settings: settings)
+        AdaptivePayLock.refreshWindow(settings: settings)
         _ = settings.clearGlobalGuardIfExpired()
         try? context.save()
 
@@ -54,8 +57,26 @@ enum PaymentAuthorization {
             return .blocked(.mustDoQuests(mustDo), message: QuestPaymentGate.blockMessage(in: context))
         }
 
-        if settings.isPaymentCooldownActive, let until = settings.paymentCooldownEndDate {
-            return .blocked(.paymentCooldown(until), message: "Payment Cooldown bis \(until.formatted(date: .omitted, time: .shortened))")
+        // Prefer the later of fixed cooldown vs adaptive lock so both always apply.
+        let fixedUntil = settings.paymentCooldownEndDate
+        let adaptive = AdaptivePayLock.status(settings: settings)
+        if let aUntil = adaptive.lockedUntil, let fUntil = fixedUntil {
+            if aUntil >= fUntil {
+                return .blocked(
+                    .adaptivePayLock(aUntil, stage: adaptive.strikeCount),
+                    message: "Adaptive Sperre noch \(PaymentService.lockLabel(adaptive.remainingSeconds)) (Stufe \(adaptive.strikeCount))"
+                )
+            }
+            return .blocked(.paymentCooldown(fUntil), message: "Payment Cooldown bis \(fUntil.formatted(date: .omitted, time: .shortened))")
+        }
+        if let aUntil = adaptive.lockedUntil {
+            return .blocked(
+                .adaptivePayLock(aUntil, stage: adaptive.strikeCount),
+                message: "Adaptive Sperre noch \(PaymentService.lockLabel(adaptive.remainingSeconds)) (Stufe \(adaptive.strikeCount))"
+            )
+        }
+        if let fUntil = fixedUntil {
+            return .blocked(.paymentCooldown(fUntil), message: "Payment Cooldown bis \(fUntil.formatted(date: .omitted, time: .shortened))")
         }
 
         let spendable = PaymentService.shared.spendableBalance(in: context)

@@ -71,7 +71,7 @@ struct NFCSetupView: View {
                 }
 
                 Button {
-                    PaymentRouter.shared.presentVolumeConfirm(minutes: 1)
+                    PaymentRouter.shared.presentVolumeConfirm(minutes: 1, origin: .inApp)
                 } label: {
                     Text("Test: 1 Minute Flow")
                         .font(.system(size: 16, weight: .bold, design: .rounded))

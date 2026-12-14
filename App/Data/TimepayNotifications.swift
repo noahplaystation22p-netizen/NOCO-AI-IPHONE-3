@@ -9,4 +9,8 @@ extension Notification.Name {
     static let timepayPresentAccountFreeze = Notification.Name("timepay.presentAccountFreeze")
     /// Posted when Home/Unbedingt asks to switch to the Quests tab.
     static let timepayPresentQuestsTab = Notification.Name("timepay.presentQuestsTab")
+    static let timepayPresentCredit = Notification.Name("timepay.presentCredit")
+    static let timepayPresentNFCPay = Notification.Name("timepay.presentNFCPay")
+    /// Posted after daily auto-donate succeeds (userInfo["minutes"]: Int).
+    static let timepayAutoDonateCompleted = Notification.Name("timepay.autoDonateCompleted")
 }

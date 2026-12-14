@@ -8,7 +8,8 @@ enum TimepayIntentPay {
     /// Opens confirm UI (Volume↑↑ → Face ID → debit → unlock). Does not debit yet.
     @MainActor
     static func openConfirm(minutes: Int) {
-        PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, minutes))
+        // Shortcuts / NFC-Automation: valid external pay request (bypasses in-app NFC gate).
+        PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, minutes), origin: .shortcutOrURL)
     }
 
     @MainActor
@@ -239,7 +240,48 @@ struct CompleteMustDoQuestIntent: AppIntent {
     }
 }
 
-// MARK: 14) Streak
+// MARK: 14) Open credit sheet
+
+struct OpenCreditIntent: AppIntent {
+    static var title: LocalizedStringResource = "TIMEPAY: Kredit öffnen"
+    static var description = IntentDescription("Öffnet den Kredit-Bildschirm in TIMEPAY.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        PaymentRouter.shared.requestCredit()
+        return .result(dialog: IntentDialog(stringLiteral: "Kredit — Laufzeit und Tilgung in TIMEPAY wählen."))
+    }
+}
+
+// MARK: 15) Repay open credit
+
+struct RepayCreditIntent: AppIntent {
+    static var title: LocalizedStringResource = "TIMEPAY: Kredit tilgen"
+    static var description = IntentDescription("Zahlt offenen Kredit mit verfügbarem Guthaben zurück.")
+    static var openAppWhenRun: Bool = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+        let context = ModelContext(SharedModelContainer.shared)
+        PaymentService.shared.ensureSeedData(in: context)
+        _ = CreditService.processDailyState(in: context)
+        let paid = CreditService.collectAvailable(in: context)
+        let owed = PaymentService.shared.settings(in: context).creditRepayMinutes
+        if paid > 0 {
+            return .result(
+                value: paid,
+                dialog: IntentDialog(stringLiteral: "Zurückgezahlt: \(paid) Min. Noch offen: \(owed) Min.")
+            )
+        }
+        let dialog = owed > 0
+            ? "Noch \(owed) Min Schulden — kein Guthaben zum Tilgen."
+            : "Kein offener Kredit."
+        return .result(value: 0, dialog: IntentDialog(stringLiteral: dialog))
+    }
+}
+
+// MARK: 16) Streak
 
 struct GetStreakIntent: AppIntent {
     static var title: LocalizedStringResource = "TIMEPAY: Streak abfragen"
@@ -315,16 +357,22 @@ struct TIMEPAYAppShortcuts: AppShortcutsProvider {
             systemImageName: "snowflake"
         )
         AppShortcut(
-            intent: AddCreditIntent(),
-            phrases: ["Guthaben aufstocken mit \(.applicationName)"],
-            shortTitle: "Aufstocken",
-            systemImageName: "plus.circle.fill"
+            intent: OpenCreditIntent(),
+            phrases: [
+                "Kredit mit \(.applicationName)",
+                "Zeitkredit öffnen mit \(.applicationName)"
+            ],
+            shortTitle: "Kredit",
+            systemImageName: "banknote.fill"
         )
         AppShortcut(
-            intent: RunUnlockShortcutIntent(),
-            phrases: ["Unlock mit \(.applicationName)"],
-            shortTitle: "Unlock starten",
-            systemImageName: "arrow.up.lock.open"
+            intent: RepayCreditIntent(),
+            phrases: [
+                "Kredit tilgen mit \(.applicationName)",
+                "Kredit zurückzahlen mit \(.applicationName)"
+            ],
+            shortTitle: "Kredit tilgen",
+            systemImageName: "arrow.down.circle.fill"
         )
     }
 }

@@ -9,10 +9,9 @@ struct QuestEditorView: View {
 
     @State private var draftGroup: GoalGroup?
     @State private var draftGoal: DailyGoal?
-    @State private var showGate = false
-    @State private var pendingSummary: [String] = []
-    @State private var pendingApply: (() -> Void)?
     @State private var showTemplates = false
+    @State private var deleteGroupPending: GoalGroup?
+    @State private var deleteGoalPending: DailyGoal?
 
     var body: some View {
         NavigationStack {
@@ -63,37 +62,56 @@ struct QuestEditorView: View {
                 }
             }
             .sheet(item: $draftGroup) { group in
-                GroupEditSheet(group: group) { summary, apply in
-                    requestProtectedChange(summary: summary, apply: apply)
-                } onDelete: {
-                    deleteGroup(group)
-                }
+                GroupEditSheet(group: group, onSave: {
+                    commitLocalQuestChange()
+                }, onDelete: {
+                    draftGroup = nil
+                    deleteGroupPending = group
+                })
             }
             .sheet(item: $draftGoal) { goal in
-                GoalEditSheet(goal: goal) { summary, apply in
-                    requestProtectedChange(summary: summary, apply: apply)
-                } onDelete: {
-                    deleteGoal(goal)
+                GoalEditSheet(goal: goal, onSave: {
+                    commitLocalQuestChange()
+                }, onDelete: {
+                    draftGoal = nil
+                    deleteGoalPending = goal
+                })
+            }
+            .confirmationDialog(
+                "Gruppe löschen?",
+                isPresented: Binding(
+                    get: { deleteGroupPending != nil },
+                    set: { if !$0 { deleteGroupPending = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Löschen", role: .destructive) {
+                    if let group = deleteGroupPending {
+                        performDeleteGroup(group)
+                    }
+                    deleteGroupPending = nil
+                }
+                Button("Abbrechen", role: .cancel) {
+                    deleteGroupPending = nil
                 }
             }
-            .sheet(isPresented: $showGate) {
-                QuestRuleChangeGate(summaryLines: pendingSummary, onCancel: {
-                    showGate = false
-                    pendingApply = nil
-                }, onCommit: {
-                    pendingApply?()
-                    let log = RuleChangeLog(summary: pendingSummary.joined(separator: " · "))
-                    modelContext.insert(log)
-                    try? modelContext.save()
-                    TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
-                    await MainActor.run {
-                        showGate = false
-                        pendingApply = nil
+            .confirmationDialog(
+                "Quest löschen?",
+                isPresented: Binding(
+                    get: { deleteGoalPending != nil },
+                    set: { if !$0 { deleteGoalPending = nil } }
+                ),
+                titleVisibility: .visible
+            ) {
+                Button("Löschen", role: .destructive) {
+                    if let goal = deleteGoalPending {
+                        performDeleteGoal(goal)
                     }
-                    return true
-                })
-                .presentationDetents([.medium, .large])
-                .preferredColorScheme(.dark)
+                    deleteGoalPending = nil
+                }
+                Button("Abbrechen", role: .cancel) {
+                    deleteGoalPending = nil
+                }
             }
             .confirmationDialog("Vorlage wählen", isPresented: $showTemplates, titleVisibility: .visible) {
                 Button("Abendroutine") { insertTemplateEvening() }
@@ -199,15 +217,10 @@ struct QuestEditorView: View {
         }
     }
 
-    private func requestProtectedChange(summary: [String], apply: @escaping () -> Void) {
-        pendingSummary = summary
-        pendingApply = apply
-        // Dismiss edit sheets first so the confirmation isn't buried behind them.
-        draftGroup = nil
-        draftGoal = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38) {
-            showGate = true
-        }
+    private func commitLocalQuestChange() {
+        try? modelContext.save()
+        TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
+        PaymentHaptics.success()
     }
 
     private func addGroup() {
@@ -224,21 +237,19 @@ struct QuestEditorView: View {
         draftGoal = goal
     }
 
-    private func deleteGroup(_ group: GoalGroup) {
-        requestProtectedChange(summary: ["Gruppe „\(group.title)“ löschen"]) {
-            for g in allGoals where g.groupId == group.id {
-                modelContext.delete(g)
-            }
-            modelContext.delete(group)
-            try? modelContext.save()
+    private func performDeleteGroup(_ group: GoalGroup) {
+        draftGroup = nil
+        for g in allGoals where g.groupId == group.id {
+            modelContext.delete(g)
         }
+        modelContext.delete(group)
+        commitLocalQuestChange()
     }
 
-    private func deleteGoal(_ goal: DailyGoal) {
-        requestProtectedChange(summary: ["Quest „\(goal.title)“ löschen"]) {
-            modelContext.delete(goal)
-            try? modelContext.save()
-        }
+    private func performDeleteGoal(_ goal: DailyGoal) {
+        draftGoal = nil
+        modelContext.delete(goal)
+        commitLocalQuestChange()
     }
 
     private func insertTemplateEvening() {
@@ -271,7 +282,7 @@ struct QuestEditorView: View {
 private struct GroupEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     let group: GoalGroup
-    var onSave: ([String], @escaping () -> Void) -> Void
+    var onSave: () -> Void
     var onDelete: () -> Void
 
     @State private var title: String = ""
@@ -372,24 +383,22 @@ private struct GroupEditSheet: View {
     }
 
     private func save() {
-        var lines: [String] = []
-        if title != group.title { lines.append("Name: \(group.title) → \(title)") }
-        if mode != group.rewardModeValue { lines.append("Modus: \(group.rewardModeValue.title) → \(mode.title)") }
-        if groupReward != group.groupRewardMinutes { lines.append("Gruppenbelohnung: \(group.groupRewardMinutes) → \(groupReward)") }
-        if requiredCount != group.requiredCount { lines.append("Mindestanzahl: \(group.requiredCount) → \(requiredCount)") }
-        if enabled != group.isEnabled { lines.append(enabled ? "Gruppe aktiviert" : "Gruppe deaktiviert") }
-        if weekdays != group.weekdayMask { lines.append("Wochentage geändert") }
-        if lines.isEmpty { dismiss(); return }
-        onSave(lines) {
-            group.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? group.title : title
-            group.rewardMode = mode.rawValue
-            group.groupRewardMinutes = groupReward
-            group.requiredCount = requiredCount
-            group.isEnabled = enabled
-            group.weekdayMask = weekdays
-            try? group.modelContext?.save()
-            dismiss()
-        }
+        let unchanged =
+            title == group.title
+            && mode == group.rewardModeValue
+            && groupReward == group.groupRewardMinutes
+            && requiredCount == group.requiredCount
+            && enabled == group.isEnabled
+            && weekdays == group.weekdayMask
+        if unchanged { dismiss(); return }
+        group.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? group.title : title
+        group.rewardMode = mode.rawValue
+        group.groupRewardMinutes = groupReward
+        group.requiredCount = requiredCount
+        group.isEnabled = enabled
+        group.weekdayMask = weekdays
+        onSave()
+        dismiss()
     }
 }
 
@@ -398,7 +407,7 @@ private struct GroupEditSheet: View {
 private struct GoalEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     let goal: DailyGoal
-    var onSave: ([String], @escaping () -> Void) -> Void
+    var onSave: () -> Void
     var onDelete: () -> Void
 
     @State private var title = ""
@@ -417,26 +426,37 @@ private struct GoalEditSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $title)
-                    TextField("Kurznotiz (optional)", text: $detail)
-                    Toggle("Optional für Gruppenbelohnung", isOn: $isOptional)
-                    Text("Nur relevant bei „Alle fertig“: optionale Quests blockieren die Gruppenbelohnung nicht.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle("Unbedingt zu erledigen", isOn: $isPaymentGate)
-                    Text("Ohne diese Quest heute erledigt: keine Auszahlung / kein Abbuchen möglich.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    Toggle("Aktiv", isOn: $enabled)
+                    TextField("Name der Quest", text: $title)
+                    TextField("Was soll erledigt werden? (optional)", text: $detail, axis: .vertical)
+                        .lineLimit(2...4)
+                    Toggle("Quest ist aktiv", isOn: $enabled)
+                } header: {
+                    Text("Was ist das?")
+                } footer: {
+                    Text("Name = Eintrag in der Liste. Beschreibung nur für dich — z. B. „Zähne putzen, 2 Min“.")
+                }
+
+                Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Belohnung dieser Quest: +\(Int(minutes)) Min")
+                        Text("Belohnung: +\(Int(minutes)) Min")
+                            .font(.headline)
                         Slider(value: $minutes, in: 1...60, step: 1)
-                        Text("Wirkt bei „Belohnung pro Quest“ sofort. Bei Gruppenbelohnung eher als Orientierung.")
+                        Text("Bei Modus „pro Quest“ bekommst du genau diese Minuten. Bei Gruppenbelohnung dient es als Richtwert.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                 } header: {
-                    Text("Quest")
+                    Text("Belohnung in Minuten")
+                }
+
+                Section {
+                    questRolePreview
+                    Toggle("Optional (zählt nicht für „Alle fertig“)", isOn: $isOptional)
+                    Toggle("Unbedingt (ohne Erledigung kein Bezahlen)", isOn: $isPaymentGate)
+                } header: {
+                    Text("Pflicht & Optionen")
+                } footer: {
+                    Text("Unbedingt = Pflicht vor Zahlungen. Optional = Gruppe kann trotzdem belohnen. Beides aus = normale Pflicht-Quest der Gruppe.")
                 }
 
                 Section {
@@ -517,34 +537,57 @@ private struct GoalEditSheet: View {
         String(format: "%02d:%02d", total / 60, total % 60)
     }
 
+    private var questRolePreview: some View {
+        HStack(spacing: 8) {
+            if isPaymentGate {
+                Text("Unbedingt")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.orange.opacity(0.95), in: Capsule())
+            }
+            if isOptional {
+                Text("Optional")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.1), in: Capsule())
+            }
+            if !isPaymentGate, !isOptional {
+                Text("Pflicht")
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
+        }
+    }
+
     private func save() {
         let m = Int(minutes)
-        var lines: [String] = []
-        if title != goal.title { lines.append("Titel: \(goal.title) → \(title)") }
-        if m != goal.rewardMinutes { lines.append("Minuten: \(goal.rewardMinutes) → \(m)") }
-        if isOptional != goal.isOptional { lines.append(isOptional ? "Optional für Gruppe" : "Zählt zur Gruppen-Pflicht") }
-        if isPaymentGate != goal.isPaymentGate {
-            lines.append(isPaymentGate ? "Unbedingt zu erledigen an" : "Unbedingt zu erledigen aus")
-        }
-        if enabled != goal.isEnabled { lines.append(enabled ? "Ziel aktiviert" : "Ziel deaktiviert") }
-        if icon != goal.iconSF { lines.append("Icon geändert") }
-        if detail != goal.detail { lines.append("Beschreibung geändert") }
-        if reminders != goal.reminderMinutesOfDay {
-            lines.append("Erinnerungen: \(reminders.map(Self.formatMinutes).joined(separator: ", "))")
-        }
-        if lines.isEmpty { dismiss(); return }
-        onSave(lines) {
-            goal.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? goal.title : title
-            goal.detail = detail
-            goal.iconSF = icon
-            goal.rewardMinutes = min(60, max(1, m))
-            goal.isOptional = isOptional
-            goal.isPaymentGate = isPaymentGate
-            goal.isEnabled = enabled
-            goal.reminderMinutesOfDay = reminders
-            try? goal.modelContext?.save()
-            dismiss()
-        }
+        let unchanged =
+            title == goal.title
+            && detail == goal.detail
+            && m == goal.rewardMinutes
+            && isOptional == goal.isOptional
+            && isPaymentGate == goal.isPaymentGate
+            && enabled == goal.isEnabled
+            && icon == goal.iconSF
+            && reminders == goal.reminderMinutesOfDay
+        if unchanged { dismiss(); return }
+        goal.title = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? goal.title : title
+        goal.detail = detail
+        goal.iconSF = icon
+        goal.rewardMinutes = min(60, max(1, m))
+        goal.isOptional = isOptional
+        goal.isPaymentGate = isPaymentGate
+        goal.isEnabled = enabled
+        goal.reminderMinutesOfDay = reminders
+        onSave()
+        dismiss()
     }
 }
 

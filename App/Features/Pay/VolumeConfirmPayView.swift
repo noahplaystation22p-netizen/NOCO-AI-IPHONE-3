@@ -16,6 +16,8 @@ struct VolumeConfirmPayView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var coolingPending: PendingCoolingPayment?
     @State private var coolingTick = Date()
+    @State private var payLockUntil: Date?
+    @State private var payLockLabel = ""
     @State private var titleBounce: CGFloat = 1
     @State private var contentOpacity: Double = 1
 
@@ -40,6 +42,7 @@ struct VolumeConfirmPayView: View {
 
     enum Phase: Equatable {
         case preparing
+        case payLock
         case awaitVolume
         case cooling
         case coolingReady
@@ -51,6 +54,11 @@ struct VolumeConfirmPayView: View {
     }
 
     private var canInteractAmount: Bool { phase == .awaitVolume }
+
+    private var payLockRemaining: Int {
+        guard let until = payLockUntil else { return 0 }
+        return max(0, Int(ceil(until.timeIntervalSince(coolingTick))))
+    }
 
     private var balanceAfterPay: Int {
         max(0, PaymentService.shared.balance(in: modelContext) - minutes)
@@ -107,6 +115,30 @@ struct VolumeConfirmPayView: View {
                     .contentTransition(.opacity)
                     .scaleEffect(titleBounce)
                     .animation(reduceMotion ? nil : TimepayMotion.phase, value: phase)
+
+                if phase == .payLock {
+                    VStack(spacing: 12) {
+                        Text(PaymentService.lockLabel(payLockRemaining))
+                            .font(.system(size: 40, weight: .bold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(Color.orange)
+                            .contentTransition(.numericText())
+                        Text(payLockLabel.isEmpty ? "Zahlungssperre" : payLockLabel)
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                        Text("Gilt für NFC, Kurzbefehle und In-App.")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary.opacity(0.85))
+                    }
+                    .onReceive(Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()) { date in
+                        coolingTick = date
+                        if payLockRemaining <= 0 {
+                            payLockUntil = nil
+                            Task { await runPreparing() }
+                        }
+                    }
+                }
 
                 if phase == .awaitVolume {
                     VStack(spacing: 14) {
@@ -286,6 +318,12 @@ struct VolumeConfirmPayView: View {
                         TimepayTheme.accentBlue.opacity(0.28),
                         Color.black
                     ]
+                case .payLock:
+                    return [
+                        Color.black,
+                        Color.orange.opacity(0.22),
+                        Color.black
+                    ]
                 case .cooling, .coolingReady:
                     return [
                         Color.black,
@@ -304,6 +342,7 @@ struct VolumeConfirmPayView: View {
     private var orbKind: PayMorphOrb.Kind {
         switch phase {
         case .preparing: return .preparing
+        case .payLock: return .cooling
         case .awaitVolume: return .ready
         case .cooling: return .cooling
         case .coolingReady: return .coolingReady
@@ -363,6 +402,7 @@ struct VolumeConfirmPayView: View {
     private var titleText: String {
         switch phase {
         case .preparing: return "TIMEPAY"
+        case .payLock: return "Warten"
         case .awaitVolume: return "Bereit"
         case .cooling: return "Cooling"
         case .coolingReady: return "Bereit"
@@ -413,12 +453,46 @@ struct VolumeConfirmPayView: View {
     private func runPreparing() async {
         phase = .preparing
         try? await Task.sleep(nanoseconds: reduceMotion ? 250_000_000 : 550_000_000)
+        if enterPayLockIfNeeded() { return }
         withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .awaitVolume
         }
         bindVolume()
         let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
         volume.start(window: max(0.45, min(1.4, window)))
+    }
+
+    /// Fixed cooldown + adaptive lock — show countdown on the pay screen.
+    @MainActor
+    @discardableResult
+    private func enterPayLockIfNeeded() -> Bool {
+        let gate = PaymentAuthorization.evaluatePayout(
+            amountMinutes: minutes,
+            in: modelContext,
+            ignoreCooling: true
+        )
+        guard let block = gate.block else { return false }
+        let until: Date?
+        let label: String
+        switch block {
+        case .paymentCooldown(let date):
+            until = date
+            label = "Fester Cooldown"
+        case .adaptivePayLock(let date, let stage):
+            until = date
+            label = "Adaptive Sperre · Stufe \(stage)"
+        default:
+            return false
+        }
+        guard let until, until.timeIntervalSinceNow > 0.4 else { return false }
+        volume.stop()
+        payLockUntil = until
+        payLockLabel = label
+        coolingTick = Date()
+        withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
+            phase = .payLock
+        }
+        return true
     }
 
     @MainActor
@@ -465,6 +539,24 @@ struct VolumeConfirmPayView: View {
                 }
                 phase = .failed(gate.message)
                 PaymentHaptics.error()
+                return
+            case .paymentCooldown(let date):
+                payLockUntil = date
+                payLockLabel = "Fester Cooldown"
+                coolingTick = Date()
+                withAnimation(reduceMotion ? nil : TimepayMotion.snappy) {
+                    phase = .payLock
+                }
+                PaymentHaptics.warning()
+                return
+            case .adaptivePayLock(let date, let stage):
+                payLockUntil = date
+                payLockLabel = "Adaptive Sperre · Stufe \(stage)"
+                coolingTick = Date()
+                withAnimation(reduceMotion ? nil : TimepayMotion.snappy) {
+                    phase = .payLock
+                }
+                PaymentHaptics.warning()
                 return
             default:
                 phase = .failed(gate.message)

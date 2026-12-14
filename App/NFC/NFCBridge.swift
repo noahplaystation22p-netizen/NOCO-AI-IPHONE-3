@@ -23,7 +23,7 @@ final class NFCBridge: CoreNFCPaymentScannerDelegate {
         let binding = bindings.first { $0.tagUid.caseInsensitiveCompare(tagUid) == .orderedSame }
         let amount = amountHint ?? binding?.amountMinutes ?? defaultAmount
 
-        PaymentRouter.shared.presentVolumeConfirm(minutes: amount)
+        PaymentRouter.shared.presentVolumeConfirm(minutes: amount, origin: .nfcScan)
     }
 
     func nfcScannerDidFail(message: String) {

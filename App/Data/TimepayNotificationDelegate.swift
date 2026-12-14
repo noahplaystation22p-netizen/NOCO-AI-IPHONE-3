@@ -1,6 +1,7 @@
 import UserNotifications
+import SwiftData
 
-/// Handles session-end notification so Live Activity can dismiss without a manual tap into the UI.
+/// Handles session-end + quest taps. Avoids capturing SwiftData contexts across UN callbacks.
 final class TimepayNotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     static let shared = TimepayNotificationDelegate()
 
@@ -21,9 +22,19 @@ final class TimepayNotificationDelegate: NSObject, UNUserNotificationCenterDeleg
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        if response.notification.request.content.userInfo["timepay"] as? String == "session-end" {
-            await MainActor.run {
+        let info = response.notification.request.content.userInfo
+        let kind = info["timepay"] as? String
+        let identifier = response.notification.request.identifier
+
+        await MainActor.run {
+            if kind == "session-end" {
                 Task { await UnlockLiveActivityController.shared.endIfExpired(showFinished: true) }
+                return
+            }
+
+            // Quest reminders (and any quest-prefixed id) → Quests tab, never touch ModelContext here.
+            if kind == "quest" || identifier.hasPrefix("timepay.quest.") {
+                PaymentRouter.shared.requestQuestsTab()
             }
         }
     }

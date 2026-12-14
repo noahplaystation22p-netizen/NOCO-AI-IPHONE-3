@@ -92,6 +92,7 @@ final class QuestRewardEngine {
             let credit = PaymentService.shared.credit(
                 amountMinutes: taskMinutes,
                 note: "Quest: \(goal.title)",
+                autoSplit: .quest,
                 in: context
             )
             guard credit.success else {
@@ -245,6 +246,7 @@ final class QuestRewardEngine {
         let credit = PaymentService.shared.credit(
             amountMinutes: minutes,
             note: "Quest-Gruppe: \(group.title)",
+            autoSplit: .quest,
             in: context
         )
         guard credit.success else { return (0, credit.message) }

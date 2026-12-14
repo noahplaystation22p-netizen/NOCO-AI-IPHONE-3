@@ -156,4 +156,17 @@ enum PaymentAuthorization {
         }
         return (true, "")
     }
+
+    /// Global Guard + optional Zeitvertrag lock for a settings surface.
+    static func assertSettingsEditable(
+        _ contractKey: ZeitvertragLockKey?,
+        in context: ModelContext
+    ) -> (ok: Bool, message: String) {
+        let base = assertSettingsEditable(in: context)
+        if !base.ok { return base }
+        if let contractKey {
+            return ZeitvertragService.assertAllowsEdit(contractKey, in: context)
+        }
+        return (true, "")
+    }
 }

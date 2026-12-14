@@ -13,6 +13,7 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
     case freeze
     case savings
     case donate
+    case zeitvertrag
     case tools
 
     var id: String { rawValue }
@@ -29,6 +30,7 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .freeze: return "Einfrieren"
         case .savings: return "Sparkonto"
         case .donate: return "Spenden"
+        case .zeitvertrag: return "Zeitvertrag"
         case .tools: return "Zeit-Tools"
         }
     }
@@ -45,6 +47,7 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .freeze: return "Konto sperren"
         case .savings: return "Minuten zur Seite legen"
         case .donate: return "Minuten bewusst abgeben"
+        case .zeitvertrag: return "Selbstverpflichtung"
         case .tools: return "Schnellzugriff auf Konto-Tools"
         }
     }
@@ -61,6 +64,7 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .freeze: return "snowflake"
         case .savings: return "building.columns.fill"
         case .donate: return "heart.fill"
+        case .zeitvertrag: return "doc.text.fill"
         case .tools: return "square.grid.2x2.fill"
         }
     }
@@ -71,7 +75,7 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
     ]
 
     /// Optional extras off by default (reachable via Zeit-Tools or header).
-    static let defaultHidden: [HomeWidgetKind] = [.freeze, .savings, .donate]
+    static let defaultHidden: [HomeWidgetKind] = [.freeze, .savings, .donate, .zeitvertrag]
 }
 
 enum HomeLayoutStore {

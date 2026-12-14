@@ -132,6 +132,7 @@ struct RootView: View {
             TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
             _ = CreditService.processDailyState(in: modelContext)
             CreditService.rescheduleCreditIfNeeded(in: modelContext)
+            ZeitvertragService.processOnLaunch(in: modelContext)
             _ = TimepayAutomation.applyDailyDonateIfNeeded(in: modelContext)
             maybePresentHowStory()
             if paymentRouter.wantsFreezeSheet {
@@ -140,12 +141,21 @@ struct RootView: View {
             if paymentRouter.wantsCreditSheet {
                 tab = .home
             }
+            if paymentRouter.wantsZeitvertragSheet {
+                tab = .home
+            }
         }
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { tab = .home }
         }
         .onChange(of: paymentRouter.wantsCreditSheet) { _, wants in
             if wants { tab = .home }
+        }
+        .onChange(of: paymentRouter.wantsZeitvertragSheet) { _, wants in
+            if wants { tab = .home }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentZeitvertrag)) { _ in
+            tab = .home
         }
         .onChange(of: paymentRouter.wantsNFCPaySheet) { _, wants in
             if wants {

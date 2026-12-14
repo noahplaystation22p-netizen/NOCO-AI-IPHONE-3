@@ -35,6 +35,8 @@ final class PaymentRouter: ObservableObject {
     @Published var wantsQuestsTab = false
     /// Dashboard presents `CreditView` while true.
     @Published var wantsCreditSheet = false
+    /// Dashboard presents Zeitvertrag hub while true.
+    @Published var wantsZeitvertragSheet = false
     /// Root/Home presents NFC pay gate before volume confirm.
     @Published var wantsNFCPaySheet = false
     @Published var pendingNFCPayMinutes: Int = 1
@@ -71,6 +73,15 @@ final class PaymentRouter: ObservableObject {
 
     func clearCreditRequest() {
         wantsCreditSheet = false
+    }
+
+    func requestZeitvertrag() {
+        wantsZeitvertragSheet = true
+        NotificationCenter.default.post(name: .timepayPresentZeitvertrag, object: nil)
+    }
+
+    func clearZeitvertragRequest() {
+        wantsZeitvertragSheet = false
     }
 
     func clearNFCPayRequest() {

@@ -8,9 +8,11 @@ struct FreezeScheduleListView: View {
     @State private var draft: FreezeSchedule?
     @State private var toast = ""
 
-    private var settingsLocked: Bool {
-        !PaymentAuthorization.assertSettingsEditable(in: modelContext).ok
+    private var lockCheck: (ok: Bool, message: String) {
+        PaymentAuthorization.assertSettingsEditable(.schedule, in: modelContext)
     }
+
+    private var settingsLocked: Bool { !lockCheck.ok }
 
     var body: some View {
         NavigationStack {
@@ -19,6 +21,12 @@ struct FreezeScheduleListView: View {
                     Text("Automatische Sperrzeiten. Währenddessen keine Auszahlungen — Gehalt & Quests gehen weiter.")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
+
+                    if settingsLocked {
+                        Text(lockCheck.message)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                    }
 
                     if let next = FreezeScheduleEngine.nextFreezeStart(in: modelContext) {
                         GlassCard(padding: 14, corner: 18) {
@@ -47,7 +55,7 @@ struct FreezeScheduleListView: View {
                     }
 
                     Button {
-                        guard !settingsLocked else { toast = PaymentAuthorization.assertSettingsEditable(in: modelContext).message; return }
+                        guard !settingsLocked else { toast = lockCheck.message; return }
                         let s = FreezeSchedule(title: "Neuer Zeitplan", sortOrder: schedules.count)
                         modelContext.insert(s)
                         try? modelContext.save()
@@ -107,7 +115,7 @@ struct FreezeScheduleListView: View {
                     Toggle("", isOn: Binding(
                         get: { schedule.isEnabled },
                         set: { new in
-                            guard !settingsLocked else { toast = "Änderungsschutz aktiv"; return }
+                            guard !settingsLocked else { toast = lockCheck.message; return }
                             schedule.isEnabled = new
                             try? modelContext.save()
                             rescheduleNotifications()

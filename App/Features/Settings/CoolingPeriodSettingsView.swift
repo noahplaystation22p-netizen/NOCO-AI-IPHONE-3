@@ -7,9 +7,11 @@ struct CoolingPeriodSettingsView: View {
     @Query(sort: \CoolingRule.amountMinutes) private var rules: [CoolingRule]
     @State private var toast = ""
 
-    private var locked: Bool {
-        !PaymentAuthorization.assertSettingsEditable(in: modelContext).ok
+    private var lockCheck: (ok: Bool, message: String) {
+        PaymentAuthorization.assertSettingsEditable(.cooling, in: modelContext)
     }
+
+    private var locked: Bool { !lockCheck.ok }
 
     var body: some View {
         NavigationStack {
@@ -69,7 +71,7 @@ struct CoolingPeriodSettingsView: View {
                     if !locked {
                         addRuleBlock
                     } else {
-                        Text(PaymentAuthorization.assertSettingsEditable(in: modelContext).message)
+                        Text(lockCheck.message)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
                     }

@@ -219,6 +219,11 @@ final class AppSettings {
     /// Shortcuts / URL remain an alternate trigger (e.g. Shortcuts-NFC automation).
     var requireNFCForPayment: Bool = false
 
+    /// Active Zeitvertrag id (empty if none).
+    var activeZeitvertragId: String = ""
+    /// Outstanding contract penalty minutes (mirrors open breach).
+    var zeitvertragPenaltyOwed: Int = 0
+
     /// Minutes reserved for an in-flight cooling payment (not spendable).
     var reservedMinutes: Int = 0
 

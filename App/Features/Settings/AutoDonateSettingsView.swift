@@ -17,6 +17,12 @@ struct AutoDonateSettingsView: View {
         PaymentService.shared.settings(in: modelContext)
     }
 
+    private var lockCheck: (ok: Bool, message: String) {
+        PaymentAuthorization.assertSettingsEditable(.autoDonate, in: modelContext)
+    }
+
+    private var locked: Bool { !lockCheck.ok }
+
     private var previewAmount: Int {
         let bal = PaymentService.shared.balance(in: modelContext)
         guard enabled, !paused, bal > 0 else { return 0 }
@@ -35,15 +41,23 @@ struct AutoDonateSettingsView: View {
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
 
+                    if locked {
+                        Text(lockCheck.message)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                    }
+
                     GlassCard(padding: 14, corner: 18) {
                         VStack(alignment: .leading, spacing: 12) {
                             Toggle("Tägliche Zeitspende", isOn: $enabled)
                                 .tint(TimepayTheme.accentCyan)
                                 .foregroundStyle(.white)
+                                .disabled(locked)
                             if enabled {
                                 Toggle("Pausieren", isOn: $paused)
                                     .tint(TimepayTheme.accentCyan)
                                     .foregroundStyle(.white)
+                                    .disabled(locked)
                             }
                         }
                     }
@@ -59,6 +73,7 @@ struct AutoDonateSettingsView: View {
                                     Text("Prozent vom Wallet").tag(true)
                                 }
                                 .pickerStyle(.segmented)
+                                .disabled(locked)
 
                                 if modePercent {
                                     HStack {
@@ -129,9 +144,10 @@ struct AutoDonateSettingsView: View {
                             .foregroundStyle(.black)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(TimepayTheme.accentCyan, in: Capsule())
+                            .background(locked ? Color.white.opacity(0.25) : TimepayTheme.accentCyan, in: Capsule())
                     }
                     .buttonStyle(GlassPrimaryButtonStyle())
+                    .disabled(locked)
 
                     if !toast.isEmpty {
                         Text(toast)
@@ -166,6 +182,11 @@ struct AutoDonateSettingsView: View {
     }
 
     private func save() {
+        guard !locked else {
+            toast = lockCheck.message
+            PaymentHaptics.warning()
+            return
+        }
         let s = settings
         s.autoDonateEnabled = enabled
         s.autoDonatePaused = paused

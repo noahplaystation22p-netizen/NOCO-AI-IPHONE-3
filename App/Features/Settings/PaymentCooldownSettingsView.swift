@@ -18,9 +18,19 @@ struct PaymentCooldownSettingsView: View {
         PaymentService.shared.settings(in: modelContext)
     }
 
-    private var locked: Bool {
-        !PaymentAuthorization.assertSettingsEditable(in: modelContext).ok
+    private var lockCheck: (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: modelContext)
+        if !guardCheck.ok { return guardCheck }
+        if let msg = ZeitvertragService.isSettingLocked(.paymentCooldown, in: modelContext) {
+            return (false, msg)
+        }
+        if let msg = ZeitvertragService.isSettingLocked(.adaptiveLock, in: modelContext) {
+            return (false, msg)
+        }
+        return (true, "")
     }
+
+    private var locked: Bool { !lockCheck.ok }
 
     private var selectedFixedSeconds: Int {
         preset == .custom ? max(0, customSeconds) : max(0, preset.seconds)
@@ -41,7 +51,7 @@ struct PaymentCooldownSettingsView: View {
                     fixedSection
                     adaptiveSection
                     if locked {
-                        Text(PaymentAuthorization.assertSettingsEditable(in: modelContext).message)
+                        Text(lockCheck.message)
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.accentCyan)
                     }

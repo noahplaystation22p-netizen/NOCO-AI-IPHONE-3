@@ -300,6 +300,64 @@ enum TimepayNotifier {
         }
     }
 
+    // MARK: - Zeitvertrag reminders
+
+    private static let zeitvertragReminderPrefix = "timepay.zeitvertrag.reminder."
+
+    @MainActor
+    static func rescheduleZeitvertragReminders(for contract: Zeitvertrag) {
+        requestPermissionIfNeeded()
+        cancelZeitvertragReminders(for: contract.id)
+        guard contract.status == .active else { return }
+        let cal = Calendar.current
+        let now = Date()
+        let title = contract.title
+        for minutes in contract.reminderMinutesOfDay {
+            var comps = DateComponents()
+            comps.hour = minutes / 60
+            comps.minute = minutes % 60
+            guard let fire = cal.nextDate(
+                after: now.addingTimeInterval(-60),
+                matching: comps,
+                matchingPolicy: .nextTime
+            ) else { continue }
+            let interval = fire.timeIntervalSinceNow
+            guard interval > 15 else { continue }
+            // Don't schedule past contract end
+            if contract.endsAt > 0, fire.timeIntervalSince1970 > contract.endsAt { continue }
+
+            let content = UNMutableNotificationContent()
+            content.title = "Zeitvertrag"
+            content.body = "„\(title)“ läuft noch — halte deine Regeln heute ein."
+            content.sound = .default
+            content.userInfo = ["timepay": "zeitvertrag", "contractId": contract.id.uuidString]
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+            UNUserNotificationCenter.current().add(
+                UNNotificationRequest(
+                    identifier: "\(zeitvertragReminderPrefix)\(contract.id.uuidString).\(minutes)",
+                    content: content,
+                    trigger: trigger
+                )
+            )
+        }
+    }
+
+    @MainActor
+    static func cancelZeitvertragReminders(for contractId: UUID) {
+        let prefix = "\(zeitvertragReminderPrefix)\(contractId.uuidString)."
+        Task { @MainActor in
+            let pending = await withCheckedContinuation { (cont: CheckedContinuation<[UNNotificationRequest], Never>) in
+                UNUserNotificationCenter.current().getPendingNotificationRequests { reqs in
+                    cont.resume(returning: reqs)
+                }
+            }
+            let ids = pending.map(\.identifier).filter { $0.hasPrefix(prefix) }
+            if !ids.isEmpty {
+                UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+            }
+        }
+    }
+
     @MainActor
     static func cancelQuestReminders(for goalId: UUID) {
         let prefix = "\(questReminderPrefix)\(goalId.uuidString)."

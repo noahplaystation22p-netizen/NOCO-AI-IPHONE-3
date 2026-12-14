@@ -15,6 +15,12 @@ struct AutoSplitSettingsView: View {
         PaymentService.shared.isSavingsOpen(in: modelContext)
     }
 
+    private var lockCheck: (ok: Bool, message: String) {
+        PaymentAuthorization.assertSettingsEditable(.autoSplit, in: modelContext)
+    }
+
+    private var locked: Bool { !lockCheck.ok }
+
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -22,6 +28,12 @@ struct AutoSplitSettingsView: View {
                     Text("Anteil neuer Minuten wandert automatisch aufs Sparkonto. Das ist eine Umbuchung — keine Extra-Minuten.")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
+
+                    if locked {
+                        Text(lockCheck.message)
+                            .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                    }
 
                     if !savingsOpen {
                         Text("Sparkonto ist noch nicht eröffnet — Verteilung startet erst danach.")
@@ -32,6 +44,8 @@ struct AutoSplitSettingsView: View {
                     ForEach(AutoSplitIncome.allCases) { source in
                         sourceCard(source)
                     }
+                    .disabled(locked)
+                    .opacity(locked ? 0.55 : 1)
 
                     Text("Beispiel: Gehalt 50 % → von 20 Min landen 10 Min auf dem Sparkonto.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -43,9 +57,10 @@ struct AutoSplitSettingsView: View {
                             .foregroundStyle(.black)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(TimepayTheme.accentCyan, in: Capsule())
+                            .background(locked ? Color.white.opacity(0.25) : TimepayTheme.accentCyan, in: Capsule())
                     }
                     .buttonStyle(GlassPrimaryButtonStyle())
+                    .disabled(locked)
 
                     if !toast.isEmpty {
                         Text(toast)
@@ -130,6 +145,11 @@ struct AutoSplitSettingsView: View {
     }
 
     private func save() {
+        guard !locked else {
+            toast = lockCheck.message
+            PaymentHaptics.warning()
+            return
+        }
         let s = settings
         for source in AutoSplitIncome.allCases {
             TimepayAutomation.setPercent(percents[source, default: 0], for: source, settings: s)

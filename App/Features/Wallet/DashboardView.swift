@@ -20,6 +20,7 @@ struct DashboardView: View {
     @State private var showPreBooking = false
     @State private var showSavings = false
     @State private var showSavingsIntro = false
+    @State private var showZeitvertrag = false
     @State private var appeared = false
     @State private var streakHoldExpand = false
     @State private var streakCelebrate = false
@@ -184,17 +185,27 @@ struct DashboardView: View {
             SavingsAccountView()
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $showZeitvertrag) {
+            ZeitvertragHubView()
+                .presentationDetents([.large])
+        }
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { presentFreezeIfRequested() }
         }
         .onChange(of: paymentRouter.wantsCreditSheet) { _, wants in
             if wants { presentCreditIfRequested() }
         }
+        .onChange(of: paymentRouter.wantsZeitvertragSheet) { _, wants in
+            if wants { presentZeitvertragIfRequested() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentCredit)) { _ in
             showCredit = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentAccountFreeze)) { _ in
             presentFreezeIfRequested()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentZeitvertrag)) { _ in
+            showZeitvertrag = true
         }
     }
 
@@ -369,8 +380,58 @@ struct DashboardView: View {
                 subtitle: "Minuten bewusst abgeben",
                 action: { showDonate = true }
             )
+        case .zeitvertrag:
+            Button {
+                PaymentHaptics.light()
+                showZeitvertrag = true
+            } label: {
+                zeitvertragCard
+            }
+            .buttonStyle(.plain)
         case .tools:
             toolsGrid
+        }
+    }
+
+    private var zeitvertragCard: some View {
+        let active = ZeitvertragService.activeContract(in: modelContext)
+        let penalty = ZeitvertragService.openPenaltyContract(in: modelContext)
+        let day = QuestDay.key(in: modelContext)
+        return GlassCard(padding: 14, corner: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Zeitvertrag")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                    if let active {
+                        Text("Noch \(PaymentService.lockLabel(active.remainingSeconds))")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .monospacedDigit()
+                        let met = ZeitvertragService.dailyDutiesMet(active, dayKey: day, in: modelContext)
+                        Text(met ? "Heutige Pflichten ok" : "Pflichten heute noch offen")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(met ? TimepayTheme.success : Color.orange)
+                    } else if let penalty, penalty.penaltyOwed > 0 {
+                        Text("Strafe \(penalty.penaltyOwed) Min offen")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.danger)
+                        Text("Tippen zum Hub")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    } else {
+                        Text("Kein aktiver Vertrag")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Selbstverpflichtung starten")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: "doc.text.fill")
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            }
         }
     }
 
@@ -393,6 +454,7 @@ struct DashboardView: View {
                 toolTile("building.columns.fill", "Sparen") { openSavings() }
                 toolTile("heart.fill", "Spenden") { showDonate = true }
                 toolTile("banknote", "Kredit") { showCredit = true }
+                toolTile("doc.text.fill", "Vertrag") { showZeitvertrag = true }
                 toolTile("list.bullet.rectangle", "Auszug") { showLedger = true }
             }
         }
@@ -546,7 +608,10 @@ struct DashboardView: View {
         _ = CreditService.collectAvailable(in: modelContext)
         _ = CreditService.processDailyState(in: modelContext)
         CreditService.rescheduleCreditIfNeeded(in: modelContext)
+        ZeitvertragService.processOnLaunch(in: modelContext)
         presentFreezeIfRequested()
+        presentCreditIfRequested()
+        presentZeitvertragIfRequested()
         let before = streakCount
         _ = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
         let after = PaymentService.shared.settings(in: modelContext).streakCount
@@ -574,6 +639,12 @@ struct DashboardView: View {
         guard paymentRouter.wantsCreditSheet else { return }
         paymentRouter.clearCreditRequest()
         showCredit = true
+    }
+
+    private func presentZeitvertragIfRequested() {
+        guard paymentRouter.wantsZeitvertragSheet else { return }
+        paymentRouter.clearZeitvertragRequest()
+        showZeitvertrag = true
     }
 
     private var streakFlame: some View {

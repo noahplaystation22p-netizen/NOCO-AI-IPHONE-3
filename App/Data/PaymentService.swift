@@ -382,6 +382,8 @@ final class PaymentService {
     func updateDailyLimit(_ newLimit: Int, in context: ModelContext) -> (ok: Bool, message: String) {
         let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
         if !guardCheck.ok { return (false, guardCheck.message) }
+        let contractCheck = ZeitvertragService.assertAllowsEdit(.dailyLimit, in: context)
+        if !contractCheck.ok { return (false, contractCheck.message) }
         let s = settings(in: context)
         _ = s.applyPendingLimitLockIfDue()
         if s.isDailyLimitLocked {
@@ -453,6 +455,8 @@ final class PaymentService {
     ) -> (ok: Bool, message: String) {
         let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
         if !guardCheck.ok { return (false, guardCheck.message) }
+        let contractCheck = ZeitvertragService.assertAllowsEdit(.salary, in: context)
+        if !contractCheck.ok { return (false, contractCheck.message) }
         let s = settings(in: context)
         _ = s.applyPendingSalaryLockIfDue()
         if s.isSalaryLocked {

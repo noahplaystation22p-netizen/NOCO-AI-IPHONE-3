@@ -52,6 +52,7 @@ struct SettingsView: View {
     @State private var showBackup = false
     @State private var showAutoSplit = false
     @State private var showAutoDonate = false
+    @State private var showZeitvertrag = false
 
     var body: some View {
         settingsScroll
@@ -95,6 +96,7 @@ struct SettingsView: View {
                 showPreBooking: $showPreBooking,
                 showAutoSplit: $showAutoSplit,
                 showAutoDonate: $showAutoDonate,
+                showZeitvertrag: $showZeitvertrag,
                 onSavingsOpened: {
                     showSavingsIntro = false
                     showSavings = true
@@ -158,12 +160,20 @@ struct SettingsView: View {
     }
 
     private var cooldownSettingsSubtitle: String {
+        if let msg = ZeitvertragService.isSettingLocked(.paymentCooldown, in: modelContext)
+            ?? ZeitvertragService.isSettingLocked(.adaptiveLock, in: modelContext) {
+            return msg
+        }
         let s = PaymentService.shared.settings(in: modelContext)
         let fixed = PaymentService.lockLabel(s.paymentCooldownSeconds)
         if s.adaptivePayLockEnabled {
             return "\(fixed) · Adaptiv an"
         }
         return fixed
+    }
+
+    private func contractBadge(_ key: ZeitvertragLockKey) -> String? {
+        ZeitvertragService.isSettingLocked(key, in: modelContext)
     }
 
     private var settingsScroll: some View {
@@ -349,7 +359,8 @@ struct SettingsView: View {
                     settingsNavRow(
                         icon: "calendar.badge.clock",
                         title: "Zeitplan",
-                        subtitle: FreezeScheduleEngine.activeSchedule(in: modelContext).map { "Jetzt: \($0.title)" }
+                        subtitle: contractBadge(.schedule)
+                            ?? FreezeScheduleEngine.activeSchedule(in: modelContext).map { "Jetzt: \($0.title)" }
                             ?? "z. B. Schule oder Lernen"
                     )
                 }
@@ -361,7 +372,7 @@ struct SettingsView: View {
                     settingsNavRow(
                         icon: "hourglass",
                         title: "Bedenkzeit",
-                        subtitle: "Vor dem Bezahlen"
+                        subtitle: contractBadge(.cooling) ?? "Vor dem Bezahlen"
                     )
                 }
                 .buttonStyle(.plain)
@@ -391,7 +402,28 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
+            softDivider
+            helpable("Selbstverpflichtung für mehrere Tage — Belohnung oder Strafe.") {
+                Button { showZeitvertrag = true } label: {
+                    settingsNavRow(
+                        icon: "doc.text.fill",
+                        title: "Zeitverträge",
+                        subtitle: zeitvertragSubtitle
+                    )
+                }
+                .buttonStyle(.plain)
+            }
         }
+    }
+
+    private var zeitvertragSubtitle: String {
+        if let c = ZeitvertragService.activeContract(in: modelContext) {
+            return "Aktiv · noch \(PaymentService.lockLabel(c.remainingSeconds))"
+        }
+        if let p = ZeitvertragService.openPenaltyContract(in: modelContext), p.penaltyOwed > 0 {
+            return "Strafe offen: \(p.penaltyOwed) Min"
+        }
+        return "Regeln für eine feste Zeit"
     }
 
     private var automationSection: some View {
@@ -406,9 +438,10 @@ struct SettingsView: View {
                     settingsNavRow(
                         icon: "arrow.triangle.branch",
                         title: "Auf Sparkonto verteilen",
-                        subtitle: TimepayAutomation.autoSplitStatusLine(
-                            settings: PaymentService.shared.settings(in: modelContext)
-                        )
+                        subtitle: contractBadge(.autoSplit)
+                            ?? TimepayAutomation.autoSplitStatusLine(
+                                settings: PaymentService.shared.settings(in: modelContext)
+                            )
                     )
                 }
                 .buttonStyle(.plain)
@@ -419,9 +452,10 @@ struct SettingsView: View {
                     settingsNavRow(
                         icon: "heart.fill",
                         title: "Tägliche Zeitspende",
-                        subtitle: TimepayAutomation.autoDonateStatusLine(
-                            settings: PaymentService.shared.settings(in: modelContext)
-                        )
+                        subtitle: contractBadge(.autoDonate)
+                            ?? TimepayAutomation.autoDonateStatusLine(
+                                settings: PaymentService.shared.settings(in: modelContext)
+                            )
                     )
                 }
                 .buttonStyle(.plain)
@@ -751,7 +785,11 @@ struct SettingsView: View {
                     .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)
             }
-            if let until = s.salaryUnlockDate {
+            if let contractMsg = contractBadge(.salary) {
+                Text(contractMsg)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            } else if let until = s.salaryUnlockDate {
                 Text("Änderungsschutz aktiv")
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)
@@ -796,7 +834,14 @@ struct SettingsView: View {
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
             }
-            if let until = s.dailyLimitUnlockDate {
+            if let contractMsg = contractBadge(.dailyLimit) {
+                Text(contractMsg)
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                Text("Aktuelles Limit bleibt sichtbar — Änderung gesperrt.")
+                    .font(.system(size: 12, weight: .regular, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+            } else if let until = s.dailyLimitUnlockDate {
                 Text("Änderungsschutz aktiv")
                     .font(.system(size: 12, weight: .bold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)
@@ -1213,6 +1258,7 @@ private struct SettingsWalletSheetsModifier: ViewModifier {
     @Binding var showPreBooking: Bool
     @Binding var showAutoSplit: Bool
     @Binding var showAutoDonate: Bool
+    @Binding var showZeitvertrag: Bool
     var onSavingsOpened: () -> Void
     var onSavingsCancel: () -> Void
 
@@ -1252,6 +1298,9 @@ private struct SettingsWalletSheetsModifier: ViewModifier {
             }
             .sheet(isPresented: $showAutoDonate) {
                 AutoDonateSettingsView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showZeitvertrag) {
+                ZeitvertragHubView().presentationDetents([.large])
             }
     }
 }

@@ -63,6 +63,8 @@ struct TimepayBackup: Codable {
         var autoDonateFixedMinutes: Int?
         var autoDonateHour: Int?
         var autoDonateLifetimeMinutes: Int?
+        var activeZeitvertragId: String?
+        var zeitvertragPenaltyOwed: Int?
     }
 
     struct TransactionSnapshot: Codable {
@@ -298,6 +300,12 @@ enum BackupService {
         if let life = snap.autoDonateLifetimeMinutes {
             s.autoDonateLifetimeMinutes = max(0, life)
         }
+        if let zvId = snap.activeZeitvertragId {
+            s.activeZeitvertragId = zvId
+        }
+        if let owed = snap.zeitvertragPenaltyOwed {
+            s.zeitvertragPenaltyOwed = max(0, owed)
+        }
         return notes
     }
 
@@ -404,7 +412,9 @@ private extension TimepayBackup.SettingsSnapshot {
             autoDonatePercent: s.autoDonatePercent,
             autoDonateFixedMinutes: s.autoDonateFixedMinutes,
             autoDonateHour: s.autoDonateHour,
-            autoDonateLifetimeMinutes: s.autoDonateLifetimeMinutes
+            autoDonateLifetimeMinutes: s.autoDonateLifetimeMinutes,
+            activeZeitvertragId: s.activeZeitvertragId,
+            zeitvertragPenaltyOwed: s.zeitvertragPenaltyOwed
         )
     }
 }

@@ -35,6 +35,11 @@ final class TimepayNotificationDelegate: NSObject, UNUserNotificationCenterDeleg
             // Quest reminders (and any quest-prefixed id) → Quests tab, never touch ModelContext here.
             if kind == "quest" || identifier.hasPrefix("timepay.quest.") {
                 PaymentRouter.shared.requestQuestsTab()
+                return
+            }
+
+            if kind == "zeitvertrag" || identifier.hasPrefix("timepay.zeitvertrag.") {
+                PaymentRouter.shared.requestZeitvertrag()
             }
         }
     }

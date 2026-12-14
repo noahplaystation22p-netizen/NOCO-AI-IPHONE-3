@@ -97,7 +97,8 @@ enum TimepayAutomation {
     // MARK: - Daily donate
 
     static func donateDayKey(settings: AppSettings, date: Date = Date()) -> String {
-        AppDayClock.dayKey(for: date, resetHour: 0)
+        // Same logical day as Quests / Zeitvertrag duties (not hard midnight).
+        AppDayClock.dayKey(for: date, resetHour: settings.questDayResetHour)
     }
 
     static func plannedDonateAmount(settings: AppSettings, balance: Int) -> Int {

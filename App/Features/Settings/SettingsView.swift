@@ -156,7 +156,8 @@ struct SettingsView: View {
         if let debt = CreditService.openDebt(in: modelContext) {
             return "Offen: \(debt.repay) Min"
         }
-        return CreditService.assessment(in: modelContext).tier.title
+        let a = CreditService.assessment(in: modelContext)
+        return "\(a.tier.title) · Score \(a.score)"
     }
 
     private var cooldownSettingsSubtitle: String {
@@ -830,9 +831,21 @@ struct SettingsView: View {
                     .font(.system(size: 16, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
                 Spacer()
-                Text("\(s.dailyLimitMinutes) Min")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                if s.dailyLimitSplitEnabled {
+                    Text("Mo–Fr \(s.dailyLimitWeekdayMinutes) · Sa–So \(s.dailyLimitWeekendMinutes)")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .multilineTextAlignment(.trailing)
+                } else {
+                    Text("\(s.dailyLimitMinutes) Min")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+            }
+            if s.dailyLimitSplitEnabled {
+                Text("Heute: \(s.effectiveDailyLimit()) Min")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
             }
             if let contractMsg = contractBadge(.dailyLimit) {
                 Text(contractMsg)
@@ -1326,16 +1339,37 @@ private struct SettingsGuardSheetsModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $showLimitEditor) {
-                DailyLimitEditSheet(current: dailyLimit) { newValue in
-                    showLimitEditor = false
-                    let result = PaymentService.shared.updateDailyLimit(newValue, in: modelContext)
-                    if result.ok {
-                        dailyLimit = PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+                let s = PaymentService.shared.settings(in: modelContext)
+                DailyLimitEditSheet(
+                    current: dailyLimit,
+                    splitEnabled: s.dailyLimitSplitEnabled,
+                    weekdayMinutes: s.dailyLimitWeekdayMinutes > 0 ? s.dailyLimitWeekdayMinutes : s.dailyLimitMinutes,
+                    weekendMinutes: s.dailyLimitWeekendMinutes > 0 ? s.dailyLimitWeekendMinutes : max(s.dailyLimitMinutes, 240),
+                    onSaveSingle: { newValue in
+                        showLimitEditor = false
+                        let result = PaymentService.shared.updateDailyLimit(newValue, in: modelContext)
+                        if result.ok {
+                            dailyLimit = PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+                        }
+                        flash(result.message)
+                    },
+                    onSaveSplit: { enabled, weekday, weekend in
+                        showLimitEditor = false
+                        let result = PaymentService.shared.updateDailyLimitSplit(
+                            enabled: enabled,
+                            weekdayMinutes: weekday,
+                            weekendMinutes: weekend,
+                            in: modelContext
+                        )
+                        if result.ok {
+                            dailyLimit = PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+                        }
+                        flash(result.message)
+                    },
+                    onCancel: {
+                        showLimitEditor = false
                     }
-                    flash(result.message)
-                } onCancel: {
-                    showLimitEditor = false
-                }
+                )
                 .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showLockEditor) {

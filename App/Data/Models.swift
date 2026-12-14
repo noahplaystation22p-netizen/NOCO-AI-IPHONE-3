@@ -140,6 +140,12 @@ final class NFCTagBinding {
 @Model
 final class AppSettings {
     var dailyLimitMinutes: Int
+    /// When true, Mon–Fri use `dailyLimitWeekdayMinutes`, Sat–Sun use `dailyLimitWeekendMinutes`.
+    var dailyLimitSplitEnabled: Bool = false
+    /// Mon–Fri cap (used when `dailyLimitSplitEnabled`).
+    var dailyLimitWeekdayMinutes: Int = 180
+    /// Sat–Sun cap (used when `dailyLimitSplitEnabled`).
+    var dailyLimitWeekendMinutes: Int = 240
     var defaultPayMinutes: Int
     var soundEnabled: Bool
     /// Pay sound: `chime` | `ping` | `soft` | `cash`
@@ -379,6 +385,17 @@ final class AppSettings {
     var dailyLimitUnlockDate: Date? {
         guard isDailyLimitLocked else { return nil }
         return Date(timeIntervalSince1970: limitNextChangeAt)
+    }
+
+    /// Active spend cap for a calendar day (weekday / weekend split optional).
+    func effectiveDailyLimit(on date: Date = Date(), calendar: Calendar = .current) -> Int {
+        guard dailyLimitSplitEnabled else { return max(1, dailyLimitMinutes) }
+        let weekday = calendar.component(.weekday, from: date) // 1=Sun … 7=Sat
+        let isWeekend = weekday == 1 || weekday == 7
+        if isWeekend {
+            return max(1, dailyLimitWeekendMinutes > 0 ? dailyLimitWeekendMinutes : dailyLimitMinutes)
+        }
+        return max(1, dailyLimitWeekdayMinutes > 0 ? dailyLimitWeekdayMinutes : dailyLimitMinutes)
     }
 
     @discardableResult

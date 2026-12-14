@@ -67,6 +67,7 @@ struct ActiveSessionBanner: View {
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, compact ? 10 : 12)
+                            .contentShape(Capsule())
                             .background {
                                 Capsule()
                                     .fill(TimepayTheme.danger.opacity(0.85))
@@ -74,6 +75,7 @@ struct ActiveSessionBanner: View {
                             }
                         }
                         .buttonStyle(.plain)
+                        .contentShape(Capsule())
                         .disabled(busy)
 
                         if !compact {

@@ -45,7 +45,7 @@ enum StreakService {
     static func limitRespected(in context: ModelContext) -> Bool {
         let s = PaymentService.shared.settings(in: context)
         PaymentService.shared.refreshDailyLimitIfNeeded(s)
-        return s.dailySpentMinutes <= s.dailyLimitMinutes
+        return s.dailySpentMinutes <= s.effectiveDailyLimit()
     }
 
     /// Call after quest completion / on appear. Credits at most once per quest-day.

@@ -109,6 +109,9 @@ struct CoolingPeriodSettingsView: View {
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
                 TimeWheels.IntWheel(title: "Betrag", value: $newAmount, range: 1...120, unit: "Min")
+                Text("Wartezeit")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
                 Picker("Wartezeit", selection: $preset) {
                     ForEach(CoolingWaitPreset.allCases) { p in
                         Text(p.label).tag(p)
@@ -117,8 +120,9 @@ struct CoolingPeriodSettingsView: View {
                 .pickerStyle(.wheel)
                 .frame(height: 120)
                 .tint(TimepayTheme.accentCyan)
+                .accessibilityLabel("Wartezeit")
                 if preset == .custom {
-                    TimeWheels.Duration(title: "Individuell", totalSeconds: $customSeconds, maxMinutes: 60)
+                    TimeWheels.Duration(title: "Wartezeit", totalSeconds: $customSeconds, maxMinutes: 60)
                 }
                 Button("Speichern") {
                     let wait = preset == .custom ? max(5, customSeconds) : max(0, preset.seconds)
@@ -137,9 +141,9 @@ struct CoolingPeriodSettingsView: View {
     }
 
     private func waitLabel(_ seconds: Int) -> String {
-        if seconds == 0 { return "Keine Wartezeit" }
-        if seconds < 60 { return "\(seconds) Sekunden" }
-        if seconds % 60 == 0 { return "\(seconds / 60) Min Wartezeit" }
-        return "\(seconds) s Wartezeit"
+        if seconds == 0 { return "Wartezeit: keine" }
+        if seconds < 60 { return "Wartezeit: \(seconds) Sekunden" }
+        if seconds % 60 == 0 { return "Wartezeit: \(seconds / 60) Min" }
+        return "Wartezeit: \(seconds) s"
     }
 }

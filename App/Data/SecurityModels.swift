@@ -117,14 +117,14 @@ enum CoolingWaitPreset: CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .none: return "Keine Wartezeit"
-        case .s10: return "10 Sekunden"
-        case .s30: return "30 Sekunden"
-        case .m1: return "1 Minute"
-        case .m2: return "2 Minuten"
-        case .m5: return "5 Minuten"
-        case .m10: return "10 Minuten"
-        case .custom: return "Individuell"
+        case .none: return "Wartezeit: keine"
+        case .s10: return "Wartezeit: 10 Sekunden"
+        case .s30: return "Wartezeit: 30 Sekunden"
+        case .m1: return "Wartezeit: 1 Minute"
+        case .m2: return "Wartezeit: 2 Minuten"
+        case .m5: return "Wartezeit: 5 Minuten"
+        case .m10: return "Wartezeit: 10 Minuten"
+        case .custom: return "Wartezeit: individuell"
         }
     }
 

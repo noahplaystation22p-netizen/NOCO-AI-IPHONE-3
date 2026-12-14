@@ -39,6 +39,10 @@ struct ZeitvertragEditorView: View {
                                  : "Unter \(ZeitvertragService.minDaysForReward) Tagen: kein Reward, Strafe trotzdem \(econ.penaltyMinutes) Min")
                                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                                 .foregroundStyle(TimepayTheme.accentCyan)
+                            let sev = Int((ZeitvertragService.severityScore(for: contract, days: days) * 100).rounded())
+                            Text("Schwierigkeit \(sev)% — strengere Werte → mehr Belohnung")
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .foregroundStyle(TimepayTheme.textSecondary)
                         }
                     }
 
@@ -89,16 +93,16 @@ struct ZeitvertragEditorView: View {
                     .foregroundStyle(.white)
 
                 toggleRule("Tageslimit", isOn: $contract.ruleDailyLimit) {
-                    TimeWheels.IntWheel(title: "Max. ausgeben", value: $contract.dailyLimitMinutes, range: 5...180, unit: "Min")
+                    TimeWheels.IntWheel(title: "Max. ausgeben", value: $contract.dailyLimitMinutes, range: 1...180, unit: "Min")
                 }
                 toggleRule("Min. verdienen / Tag", isOn: $contract.ruleMinEarnDaily) {
-                    TimeWheels.IntWheel(title: "Mindestens", value: $contract.minEarnDailyMinutes, range: 1...60, unit: "Min")
+                    TimeWheels.IntWheel(title: "Mindestens", value: $contract.minEarnDailyMinutes, range: 1...120, unit: "Min")
                 }
                 toggleRule("Min. Quests / Tag", isOn: $contract.ruleMinQuestsDaily) {
-                    TimeWheels.IntWheel(title: "Anzahl", value: $contract.minQuestsDaily, range: 1...10, unit: "")
+                    TimeWheels.IntWheel(title: "Anzahl", value: $contract.minQuestsDaily, range: 1...15, unit: "")
                 }
                 toggleRule("Payment Cooldown", isOn: $contract.rulePaymentCooldown) {
-                    TimeWheels.Duration(title: "Pause nach Zahlung", totalSeconds: $contract.paymentCooldownSeconds, maxMinutes: 60)
+                    TimeWheels.Duration(title: "Pause nach Zahlung (ab 1 s)", totalSeconds: $contract.paymentCooldownSeconds, maxMinutes: 90)
                 }
                 toggleRule("Adaptive Sperre", isOn: $contract.ruleAdaptiveLock) {
                     Text("Steigende Wartezeit bei Ketten-Pays (Standard-Stufen).")
@@ -130,10 +134,15 @@ struct ZeitvertragEditorView: View {
                         .foregroundStyle(.secondary)
                 }
                 toggleRule("Gehalt anpassen", isOn: $contract.ruleSalaryOverride) {
-                    TimeWheels.IntWheel(title: "Gehalt", value: $contract.salaryAmountMinutes, range: 5...300, unit: "Min")
+                    TimeWheels.IntWheel(title: "Gehalt", value: $contract.salaryAmountMinutes, range: 5...600, unit: "Min")
                 }
-                toggleRule("Tages-Freeze", isOn: $contract.ruleDailyFreezeMinutes) {
-                    TimeWheels.IntWheel(title: "Freeze", value: $contract.dailyFreezeMinutes, range: 5...120, unit: "Min")
+                toggleRule("Tages-Freeze (Hinweis)", isOn: $contract.ruleDailyFreezeMinutes) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        TimeWheels.IntWheel(title: "Freeze", value: $contract.dailyFreezeMinutes, range: 5...120, unit: "Min")
+                        Text("Noch kein Auto-Freeze — nur täglicher Reminder-Log.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }

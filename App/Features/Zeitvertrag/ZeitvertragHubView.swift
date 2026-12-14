@@ -81,7 +81,13 @@ struct ZeitvertragHubView: View {
                         .foregroundStyle(TimepayTheme.accentCyan)
                 }
             }
-            .sheet(item: $editorContract) { contract in
+            .sheet(item: $editorContract, onDismiss: {
+                // Drop abandoned drafts so they don't clutter SwiftData.
+                let drafts = ((try? modelContext.fetch(FetchDescriptor<Zeitvertrag>())) ?? [])
+                    .filter { $0.status == .draft }
+                for draft in drafts { modelContext.delete(draft) }
+                try? modelContext.save()
+            }) { contract in
                 ZeitvertragEditorView(contract: contract, days: $editorDays) { ok, message in
                     editorContract = nil
                     toast = message
@@ -141,12 +147,20 @@ struct ZeitvertragHubView: View {
     private func dutyStatus(_ c: Zeitvertrag) -> some View {
         let day = QuestDay.key(in: modelContext)
         let met = ZeitvertragService.dailyDutiesMet(c, dayKey: day, in: modelContext)
-        return HStack {
-            Image(systemName: met ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(met ? TimepayTheme.success : TimepayTheme.textSecondary)
-            Text(met ? "Heutige Pflichten ok" : "Heutige Pflichten noch offen")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+        let soft = ZeitvertragService.isContractStartDay(c, dayKey: day, in: modelContext)
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: met ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(met ? TimepayTheme.success : TimepayTheme.textSecondary)
+                Text(met ? "Heutige Pflichten ok" : "Heutige Pflichten noch offen")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+            if soft {
+                Text("Erster Tag: Pflichten nur halb so streng")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            }
         }
     }
 

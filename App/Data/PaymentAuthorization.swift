@@ -85,7 +85,7 @@ enum PaymentAuthorization {
         }
 
         PaymentService.shared.refreshDailyLimitIfNeeded(settings)
-        let remainingToday = max(0, settings.dailyLimitMinutes - settings.dailySpentMinutes)
+        let remainingToday = max(0, settings.effectiveDailyLimit() - settings.dailySpentMinutes)
         if amount > remainingToday {
             return .blocked(.dailyLimit, message: "Tageslimit erreicht")
         }

@@ -11,16 +11,80 @@ enum ZeitvertragService {
 
     // MARK: - Economics
 
-    static func previewEconomics(days: Int, enabledRules: Int) -> ZeitvertragEconomics {
+    /// Rough severity 0…1 from rule *values* (harder commitments → higher).
+    static func severityScore(for contract: Zeitvertrag, days: Int) -> Double {
+        var pts = 0.0
         let d = max(1, min(90, days))
-        let entry = max(10, 5 + d * 2)
+        pts += Double(d) / 30.0 * 1.4 // longer = harder
+
+        if contract.ruleDailyLimit {
+            // Stricter (lower) daily cap scores higher.
+            let lim = Double(min(300, max(1, contract.dailyLimitMinutes)))
+            pts += max(0, (180.0 - lim) / 180.0) * 2.2
+        }
+        if contract.ruleMinEarnDaily {
+            pts += min(2.4, Double(max(1, contract.minEarnDailyMinutes)) / 40.0 * 2.4)
+        }
+        if contract.ruleMinQuestsDaily {
+            pts += min(2.2, Double(max(1, contract.minQuestsDaily)) / 6.0 * 2.2)
+        }
+        if contract.rulePaymentCooldown {
+            // Longer pause after pay = harder (1s still counts a little).
+            let sec = Double(max(1, contract.paymentCooldownSeconds))
+            pts += min(2.6, log2(1.0 + sec / 15.0) / 6.0 * 2.6)
+        }
+        if contract.ruleAdaptiveLock { pts += 1.1 }
+        if contract.ruleFreezeCooling { pts += 0.9 }
+        if contract.ruleSchedule {
+            let start = min(23, max(0, contract.scheduleStartHour))
+            let end = min(23, max(0, contract.scheduleEndHour))
+            let hours = end > start ? (end - start) : (end == start ? 24 : (24 - start + end))
+            pts += min(1.8, Double(hours) / 12.0 * 1.8)
+        }
+        if contract.ruleAutoDonate {
+            pts += min(1.6, Double(max(1, contract.autoDonateFixedMinutes)) / 20.0 * 1.6)
+        }
+        if contract.ruleAutoSplit {
+            let avg = Double(
+                contract.autoSplitSalaryPercent + contract.autoSplitQuestPercent + contract.autoSplitFreezePercent
+            ) / 3.0
+            pts += min(1.4, avg / 100.0 * 1.4)
+        }
+        if contract.ruleSalaryOverride {
+            // Higher locked salary = more temptation / more to lose → harder.
+            pts += min(2.0, Double(max(5, contract.salaryAmountMinutes)) / 200.0 * 2.0)
+        }
+        if contract.ruleDailyFreezeMinutes {
+            pts += min(1.5, Double(max(5, contract.dailyFreezeMinutes)) / 90.0 * 1.5)
+        }
+
+        // Cap around a “full hard” build (~16 pts).
+        return min(1.0, pts / 16.0)
+    }
+
+    static func previewEconomics(days: Int, enabledRules: Int) -> ZeitvertragEconomics {
+        // Legacy path (templates / count-only): map rule count into a mild severity.
+        let severity = min(1.0, Double(max(0, enabledRules)) / 8.0)
+        return economics(days: days, severity: severity)
+    }
+
+    static func previewEconomics(for contract: Zeitvertrag, days: Int) -> ZeitvertragEconomics {
+        economics(days: days, severity: severityScore(for: contract, days: days))
+    }
+
+    private static func economics(days: Int, severity: Double) -> ZeitvertragEconomics {
+        let d = max(1, min(90, days))
+        let sev = min(1.0, max(0.0, severity))
+        // Entry scales with days; tough builds pay a bit more up front.
+        let entry = max(10, 5 + d * 2 + Int((sev * Double(d)).rounded()))
         let eligible = d >= minDaysForReward
-        let severity = min(1.0, Double(enabledRules) / 8.0)
-        let rewardMult = 1.5 + severity * 0.5 // 1.5 … 2.0
+        // Harder → clearly higher reward (about 1.35× … 2.6× entry).
+        let rewardMult = 1.35 + sev * 1.25
         let reward = eligible ? Int((Double(entry) * rewardMult).rounded()) : 0
-        let penaltyMult = 1.4 + severity * 0.4 // 1.4 … 1.8
-        let penaltyBase = eligible ? reward : max(entry, 20)
-        let penalty = max(penaltyBase + 5, Int((Double(max(reward, entry)) * penaltyMult).rounded()))
+        // Penalty always above reward (or entry when no reward).
+        let penaltyMult = 1.45 + sev * 0.55 // ~1.45 … 2.0
+        let basis = eligible ? max(reward, entry) : max(entry, 20)
+        let penalty = max(basis + 8, Int((Double(basis) * penaltyMult).rounded()))
         return ZeitvertragEconomics(
             days: d,
             entryFee: entry,
@@ -28,10 +92,6 @@ enum ZeitvertragService {
             penaltyMinutes: penalty,
             eligibleForReward: eligible
         )
-    }
-
-    static func previewEconomics(for contract: Zeitvertrag, days: Int) -> ZeitvertragEconomics {
-        previewEconomics(days: days, enabledRules: contract.enabledRuleCount)
     }
 
     // MARK: - Queries
@@ -54,7 +114,7 @@ enum ZeitvertragService {
     static func lastSuccessfulCompletion(in context: ModelContext) -> Date? {
         let all = (try? context.fetch(FetchDescriptor<Zeitvertrag>())) ?? []
         return all
-            .filter { $0.status == .completed }
+            .filter { $0.status == .completed && $0.rewardMinutes > 0 }
             .compactMap(\.endDate)
             .max()
     }
@@ -77,8 +137,17 @@ enum ZeitvertragService {
 
     // MARK: - Lock helpers
 
+    /// Active contract, or breached/cancelled contract while penalty is still owed.
+    static func lockingContract(in context: ModelContext) -> Zeitvertrag? {
+        if let active = activeContract(in: context) { return active }
+        if let owed = openPenaltyContract(in: context), owed.penaltyOwed > 0 || owed.penaltyEnforcementActive {
+            return owed
+        }
+        return nil
+    }
+
     static func isSettingLocked(_ key: ZeitvertragLockKey, in context: ModelContext) -> String? {
-        guard let c = activeContract(in: context) else { return nil }
+        guard let c = lockingContract(in: context) else { return nil }
         let locked: Bool
         switch key {
         case .dailyLimit: locked = c.ruleDailyLimit
@@ -90,7 +159,8 @@ enum ZeitvertragService {
         case .autoSplit: locked = c.ruleAutoSplit
         case .salary: locked = c.ruleSalaryOverride
         }
-        return locked ? "vom Vertrag gedeckt" : nil
+        guard locked else { return nil }
+        return c.status == .active ? "vom Vertrag gedeckt" : "Strafe offen — vom Vertrag gedeckt"
     }
 
     static func assertAllowsEdit(_ key: ZeitvertragLockKey, in context: ModelContext) -> (ok: Bool, message: String) {
@@ -244,7 +314,7 @@ enum ZeitvertragService {
         contract.status = status
         contract.penaltyOwed = max(contract.penaltyMinutes, contract.penaltyOwed)
         contract.penaltyEnforcementActive = contract.penaltyOwed > 0
-        // Keep applied rules hard until penalty cleared (no restore yet).
+        // Keep applied rules hard until penalty cleared (locks via openPenaltyContract).
         let settings = PaymentService.shared.settings(in: context)
         settings.activeZeitvertragId = ""
         settings.zeitvertragPenaltyOwed = contract.penaltyOwed
@@ -261,9 +331,18 @@ enum ZeitvertragService {
         guard let c = activeContract(in: context), c.endsAt > 0 else { return nil }
         guard Date().timeIntervalSince1970 >= c.endsAt else { return nil }
 
-        // Final daily check for last day
-        _ = evaluateDaily(in: context, forceDayKey: nil)
+        // Enforce all finished days before paying out (never reward on a skipped miss).
+        evaluatePendingDays(in: context)
         guard c.status == .active else { return "Vertrag beendet mit Bruch" }
+
+        let endKey = QuestDay.key(in: context, date: Date(timeIntervalSince1970: c.endsAt))
+        let today = QuestDay.key(in: context)
+        // End day still in progress (ends mid-day): waive incomplete duties for that day.
+        // If the end day already rolled over, treat it as a normal past day.
+        if endKey != today {
+            _ = evaluatePastDay(c, dayKey: endKey, in: context)
+            guard c.status == .active else { return "Vertrag beendet mit Bruch" }
+        }
 
         c.status = .completed
         let reward = c.rewardMinutes
@@ -320,10 +399,9 @@ enum ZeitvertragService {
     static func evaluateDaily(in context: ModelContext, forceDayKey: String? = nil) -> String? {
         guard let c = activeContract(in: context) else { return nil }
         let day = forceDayKey ?? QuestDay.key(in: context)
-        // Same-day grace: don't fail today's incomplete duties until day rolls.
         let current = QuestDay.key(in: context)
+        // Same-day grace: never breach mid-day — only mark if already met.
         if day == current {
-            // Only mark fulfillment if already met; never breach mid-day.
             if dailyDutiesMet(c, dayKey: day, in: context) {
                 var keys = c.fulfilledDayKeys
                 if !keys.contains(day) {
@@ -332,94 +410,98 @@ enum ZeitvertragService {
                     try? context.save()
                 }
             }
-            // Optional mini daily freeze
             if c.ruleDailyFreezeMinutes, c.dailyFreezeMinutes > 0 {
                 applyDailyFreezeIfNeeded(minutes: c.dailyFreezeMinutes, dayKey: day, in: context)
             }
             return nil
         }
+        return evaluatePastDay(c, dayKey: day, in: context)
+    }
 
-        // Evaluating a past day relative to lastEvaluated
-        if c.lastEvaluatedDayKey == day { return nil }
-
-        // If contract started today on this day key, skip breach for start day edge
-        let startKey = QuestDay.key(in: context, date: Date(timeIntervalSince1970: c.startedAt))
-        if day == startKey, c.lastEvaluatedDayKey.isEmpty {
-            c.lastEvaluatedDayKey = day
-            if dailyDutiesMet(c, dayKey: day, in: context) {
-                var keys = c.fulfilledDayKeys
-                keys.append(day)
-                c.fulfilledDayKeys = keys
-            }
+    /// Evaluate one finished quest-day (soft thresholds on contract start day).
+    @discardableResult
+    static func evaluatePastDay(_ c: Zeitvertrag, dayKey: String, in context: ModelContext) -> String? {
+        guard c.status == .active else { return nil }
+        if c.lastEvaluatedDayKey == dayKey { return nil }
+        if c.fulfilledDayKeys.contains(dayKey) {
+            c.lastEvaluatedDayKey = dayKey
             try? context.save()
             return nil
         }
 
         let hasDuties = c.ruleMinEarnDaily || c.ruleMinQuestsDaily || c.ruleAutoDonate
-        if hasDuties, !c.fulfilledDayKeys.contains(day), !dailyDutiesMet(c, dayKey: day, in: context) {
-            let result = breach(c, reason: "Pflichten nicht erfüllt (\(day))", in: context)
-            return result.message
+        if hasDuties, !dailyDutiesMet(c, dayKey: dayKey, in: context) {
+            return breach(c, reason: "Pflichten nicht erfüllt (\(dayKey))", in: context).message
         }
-
-        c.lastEvaluatedDayKey = day
+        if hasDuties {
+            var keys = c.fulfilledDayKeys
+            if !keys.contains(dayKey) {
+                keys.append(dayKey)
+                c.fulfilledDayKeys = keys
+            }
+        }
+        c.lastEvaluatedDayKey = dayKey
         try? context.save()
         return nil
     }
 
-    /// Call on app open: settle expiry, evaluate previous day, process penalty.
-    static func processOnLaunch(in context: ModelContext) {
-        _ = settleIfExpired(in: context)
-        // Evaluate yesterday if needed
-        if let c = activeContract(in: context) {
-            let today = QuestDay.key(in: context)
-            let cal = Calendar.current
-            if let y = cal.date(byAdding: .day, value: -1, to: Date()) {
-                let yKey = QuestDay.key(in: context, date: y)
-                if c.lastEvaluatedDayKey != yKey, yKey != today {
-                    // Mark fulfillment for yesterday if met, else breach
-                    if dailyDutiesMet(c, dayKey: yKey, in: context) {
-                        var keys = c.fulfilledDayKeys
-                        if !keys.contains(yKey) {
-                            keys.append(yKey)
-                            c.fulfilledDayKeys = keys
-                        }
-                        c.lastEvaluatedDayKey = yKey
-                        try? context.save()
-                    } else if c.ruleMinEarnDaily || c.ruleMinQuestsDaily || c.ruleAutoDonate {
-                        // Only breach if that day was fully inside the contract window
-                        let yStart = AppDayClock.logicalDayStart(
-                            for: y,
-                            resetHour: PaymentService.shared.settings(in: context).questDayResetHour
-                        )
-                        if yStart.timeIntervalSince1970 >= c.startedAt - 60 {
-                            _ = breach(c, reason: "Tag \(yKey) nicht erfüllt", in: context)
-                        } else {
-                            c.lastEvaluatedDayKey = yKey
-                            try? context.save()
-                        }
-                    } else {
-                        c.lastEvaluatedDayKey = yKey
-                        try? context.save()
-                    }
-                }
-            }
-            _ = evaluateDaily(in: context)
+    /// Walk every finished quest-day from contract start through yesterday.
+    static func evaluatePendingDays(in context: ModelContext) {
+        guard let c = activeContract(in: context), c.startedAt > 0 else { return }
+        let today = QuestDay.key(in: context)
+        let start = Date(timeIntervalSince1970: c.startedAt)
+        guard let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) else { return }
+        let keys = questDayKeys(from: start, through: yesterday, in: context)
+            .filter { $0 < today }
+        for key in keys {
+            guard c.status == .active else { return }
+            if !c.lastEvaluatedDayKey.isEmpty, key <= c.lastEvaluatedDayKey { continue }
+            _ = evaluatePastDay(c, dayKey: key, in: context)
         }
+    }
+
+    /// Call on app open: backfill duties → settle expiry → penalty → today mark.
+    static func processOnLaunch(in context: ModelContext) {
+        evaluatePendingDays(in: context)
+        _ = settleIfExpired(in: context)
         _ = processPenalty(in: context)
         if let c = activeContract(in: context) {
+            _ = evaluateDaily(in: context)
             TimepayNotifier.rescheduleZeitvertragReminders(for: c)
         }
     }
 
+    private static func questDayKeys(from start: Date, through end: Date, in context: ModelContext) -> [String] {
+        let reset = PaymentService.shared.settings(in: context).questDayResetHour
+        var keys: [String] = []
+        var cursor = AppDayClock.logicalDayStart(for: start, resetHour: reset)
+        let endStart = AppDayClock.logicalDayStart(for: end, resetHour: reset)
+        var guardCount = 0
+        while cursor <= endStart, guardCount < 120 {
+            keys.append(AppDayClock.dayKey(for: cursor, resetHour: reset))
+            guard let next = Calendar.current.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+            guardCount += 1
+        }
+        return keys
+    }
+
     static func dailyDutiesMet(_ c: Zeitvertrag, dayKey: String, in context: ModelContext) -> Bool {
+        let softStart = isContractStartDay(c, dayKey: dayKey, in: context)
         if c.ruleMinQuestsDaily {
             let completions = QuestRewardEngine.shared.completions(dayKey: dayKey, in: context)
             let tasks = completions.filter { $0.kindValue == .task }.count
-            if tasks < max(1, c.minQuestsDaily) { return false }
+            let need = softStart
+                ? max(1, (max(1, c.minQuestsDaily) + 1) / 2)
+                : max(1, c.minQuestsDaily)
+            if tasks < need { return false }
         }
         if c.ruleMinEarnDaily {
             let earned = earnedMinutes(on: dayKey, in: context)
-            if earned < max(1, c.minEarnDailyMinutes) { return false }
+            let need = softStart
+                ? max(1, (max(1, c.minEarnDailyMinutes) + 1) / 2)
+                : max(1, c.minEarnDailyMinutes)
+            if earned < need { return false }
         }
         if c.ruleAutoDonate {
             let donated = recentDonateOnDay(dayKey, in: context)
@@ -427,11 +509,19 @@ enum ZeitvertragService {
             if c.autoDonateMode == "percent" {
                 need = 1 // at least some auto donate recorded
             } else {
-                need = max(1, c.autoDonateFixedMinutes)
+                let full = max(1, c.autoDonateFixedMinutes)
+                need = softStart ? max(1, (full + 1) / 2) : full
             }
             if donated < need { return false }
         }
         return true
+    }
+
+    /// First quest-day of the contract gets half-strength earn/quest/donate duties.
+    static func isContractStartDay(_ c: Zeitvertrag, dayKey: String, in context: ModelContext) -> Bool {
+        guard c.startedAt > 0 else { return false }
+        let start = Date(timeIntervalSince1970: c.startedAt)
+        return QuestDay.key(in: context, date: start) == dayKey
     }
 
     private static func earnedMinutes(on dayKey: String, in context: ModelContext) -> Int {
@@ -460,7 +550,12 @@ enum ZeitvertragService {
     private static func applyRules(_ c: Zeitvertrag, in context: ModelContext) {
         let s = PaymentService.shared.settings(in: context)
         if c.ruleDailyLimit {
-            s.dailyLimitMinutes = max(1, c.dailyLimitMinutes)
+            let lim = max(1, c.dailyLimitMinutes)
+            // Contract cap must win even if weekday/weekend split was on.
+            s.dailyLimitSplitEnabled = false
+            s.dailyLimitMinutes = lim
+            s.dailyLimitWeekdayMinutes = lim
+            s.dailyLimitWeekendMinutes = lim
         }
         if c.rulePaymentCooldown {
             s.paymentCooldownSeconds = max(0, c.paymentCooldownSeconds)
@@ -496,13 +591,18 @@ enum ZeitvertragService {
         try? context.save()
     }
 
+    private static func scheduleTitle(for contractId: UUID, title: String) -> String {
+        "Zeitvertrag[\(contractId.uuidString)] \(title)"
+    }
+
     private static func upsertContractSchedule(_ c: Zeitvertrag, in context: ModelContext) {
         removeContractSchedule(contractId: c.id, in: context)
         let start = min(23, max(0, c.scheduleStartHour)) * 60
         var end = min(23, max(0, c.scheduleEndHour)) * 60
-        if end <= start { end = min(1439, start + 60) }
+        // Allow overnight (end < start). Only equal hours → +60 min.
+        if end == start { end = min(1439, start + 60) }
         let schedule = FreezeSchedule(
-            title: "Zeitvertrag \(c.title)",
+            title: scheduleTitle(for: c.id, title: c.title),
             weekdayMask: 127,
             startMinutes: start,
             endMinutes: end,
@@ -513,9 +613,15 @@ enum ZeitvertragService {
     }
 
     private static func removeContractSchedule(contractId: UUID, in context: ModelContext) {
+        let marker = "[\(contractId.uuidString)]"
         let all = (try? context.fetch(FetchDescriptor<FreezeSchedule>())) ?? []
-        for s in all where s.title.hasPrefix("Zeitvertrag") {
-            context.delete(s)
+        for s in all {
+            let title = s.title
+            let matchesId = title.contains(marker)
+            let legacy = title.hasPrefix("Zeitvertrag ") && !title.contains("[")
+            if matchesId || legacy {
+                context.delete(s)
+            }
         }
         try? context.save()
     }
@@ -536,6 +642,9 @@ enum ZeitvertragService {
             .joined(separator: ",")
         return ZeitvertragSettingsSnapshot(
             dailyLimitMinutes: s.dailyLimitMinutes,
+            dailyLimitSplitEnabled: s.dailyLimitSplitEnabled,
+            dailyLimitWeekdayMinutes: s.dailyLimitWeekdayMinutes,
+            dailyLimitWeekendMinutes: s.dailyLimitWeekendMinutes,
             paymentCooldownSeconds: s.paymentCooldownSeconds,
             adaptivePayLockEnabled: s.adaptivePayLockEnabled,
             adaptivePayWindowSeconds: s.adaptivePayWindowSeconds,
@@ -566,6 +675,15 @@ enum ZeitvertragService {
               let snap = try? JSONDecoder().decode(ZeitvertragSettingsSnapshot.self, from: data) else { return }
         let s = PaymentService.shared.settings(in: context)
         s.dailyLimitMinutes = snap.dailyLimitMinutes
+        if let split = snap.dailyLimitSplitEnabled {
+            s.dailyLimitSplitEnabled = split
+        }
+        if let wd = snap.dailyLimitWeekdayMinutes {
+            s.dailyLimitWeekdayMinutes = max(1, wd)
+        }
+        if let we = snap.dailyLimitWeekendMinutes {
+            s.dailyLimitWeekendMinutes = max(1, we)
+        }
         s.paymentCooldownSeconds = snap.paymentCooldownSeconds
         s.adaptivePayLockEnabled = snap.adaptivePayLockEnabled
         s.adaptivePayWindowSeconds = snap.adaptivePayWindowSeconds
@@ -582,6 +700,21 @@ enum ZeitvertragService {
         s.salaryEnabled = snap.salaryEnabled
         s.salaryAmountMinutes = snap.salaryAmountMinutes
         s.salaryFrequency = snap.salaryFrequency
+        restoreCoolingRules(snap.coolingRulesJSON, in: context)
         try? context.save()
+    }
+
+    private static func restoreCoolingRules(_ csv: String, in context: ModelContext) {
+        let trimmed = csv.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let existing = (try? context.fetch(FetchDescriptor<CoolingRule>())) ?? []
+        for rule in existing { context.delete(rule) }
+        for (idx, part) in trimmed.split(separator: ",").enumerated() {
+            let bits = part.split(separator: ":")
+            guard bits.count == 2,
+                  let amount = Int(bits[0]),
+                  let wait = Int(bits[1]) else { continue }
+            context.insert(CoolingRule(amountMinutes: amount, waitSeconds: max(0, wait), sortOrder: idx))
+        }
     }
 }

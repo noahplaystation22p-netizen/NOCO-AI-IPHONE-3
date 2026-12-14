@@ -15,6 +15,7 @@ struct DashboardView: View {
     @State private var showFreeze = false
     @State private var showDonate = false
     @State private var showStreakMenu = false
+    @State private var showStreakIntro = false
     @State private var showCustomize = false
     @State private var showCredit = false
     @State private var showPreBooking = false
@@ -46,7 +47,7 @@ struct DashboardView: View {
     }
 
     private var dailyLimit: Int {
-        PaymentService.shared.settings(in: modelContext).dailyLimitMinutes
+        PaymentService.shared.dailyLimitToday(in: modelContext)
     }
 
     private var dailyRemaining: Int {
@@ -158,6 +159,11 @@ struct DashboardView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
+        .sheet(isPresented: $showStreakIntro) {
+            StreakZeroIntroSheet()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showCustomize) {
             HomeCustomizeSheet()
                 .presentationDetents([.large])
@@ -260,8 +266,10 @@ struct DashboardView: View {
                 in: Capsule()
             )
             .overlay(Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .contentShape(Capsule())
         .accessibilityLabel("Unbedingt offene Quests")
         .accessibilityHint("Öffnet den Quests-Tab")
     }
@@ -276,15 +284,21 @@ struct DashboardView: View {
             }
         case .creditDue:
             if !HomeLayoutStore.isEnabled(.credit), let debt = openDebt {
-                creditCard(debt, dueHighlight: true)
+                homeCardButton { showCredit = true } label: {
+                    creditCard(debt, dueHighlight: true)
+                }
             }
         case .prebook:
             if !HomeLayoutStore.isEnabled(.prebook), let booking = redeemablePrebook {
-                prebookCard(booking)
+                homeCardButton { showPreBooking = true } label: {
+                    prebookCard(booking)
+                }
             }
         case .creditOpen:
             if !HomeLayoutStore.isEnabled(.credit), let debt = openDebt {
-                creditCard(debt, dueHighlight: false)
+                homeCardButton { showCredit = true } label: {
+                    creditCard(debt, dueHighlight: false)
+                }
             }
         case .none:
             EmptyView()
@@ -341,23 +355,15 @@ struct DashboardView: View {
                 .animation(TimepayMotion.settle, value: ActiveSessionStore.shared.session?.endDate)
         case .credit:
             if let debt = openDebt {
-                Button {
-                    PaymentHaptics.light()
-                    showCredit = true
-                } label: {
+                homeCardButton { showCredit = true } label: {
                     creditCard(debt, dueHighlight: creditDueToday)
                 }
-                .buttonStyle(.plain)
             }
         case .prebook:
             if let booking = redeemablePrebook {
-                Button {
-                    PaymentHaptics.light()
-                    showPreBooking = true
-                } label: {
+                homeCardButton { showPreBooking = true } label: {
                     prebookCard(booking)
                 }
-                .buttonStyle(.plain)
             }
         case .freeze:
             toolRow(
@@ -381,16 +387,29 @@ struct DashboardView: View {
                 action: { showDonate = true }
             )
         case .zeitvertrag:
-            Button {
-                PaymentHaptics.light()
-                showZeitvertrag = true
-            } label: {
+            homeCardButton { showZeitvertrag = true } label: {
                 zeitvertragCard
             }
-            .buttonStyle(.plain)
         case .tools:
             toolsGrid
         }
+    }
+
+    /// Full-card hit target (empty glass / padding counts), same feel as Kontoauszug.
+    private func homeCardButton<Label: View>(
+        _ action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) -> some View {
+        Button {
+            PaymentHaptics.light()
+            action()
+        } label: {
+            label()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contentShape(Rectangle())
     }
 
     private var zeitvertragCard: some View {
@@ -477,16 +496,16 @@ struct DashboardView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .modifier(LiquidGlassPanel(corner: 16, interactive: true))
         }
         .buttonStyle(GlassPrimaryButtonStyle())
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private func toolRow(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
-        Button {
-            PaymentHaptics.light()
-            action()
-        } label: {
+        homeCardButton(action) {
             GlassCard(padding: 14, corner: 18) {
                 HStack(spacing: 12) {
                     Image(systemName: icon)
@@ -501,14 +520,13 @@ struct DashboardView: View {
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
                     }
-                    Spacer()
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
                 }
             }
         }
-        .buttonStyle(.plain)
     }
 
     private func creditCard(_ debt: (principal: Int, repay: Int, due: Date), dueHighlight: Bool) -> some View {
@@ -547,10 +565,7 @@ struct DashboardView: View {
     }
 
     private var ledgerPreview: some View {
-        Button {
-            PaymentHaptics.light()
-            showLedger = true
-        } label: {
+        homeCardButton { showLedger = true } label: {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -585,11 +600,8 @@ struct DashboardView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
         }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
     }
 
     // MARK: - Helpers
@@ -653,7 +665,9 @@ struct DashboardView: View {
                 .font(.system(size: streakHoldExpand ? 36 : 30, weight: .bold))
                 .foregroundStyle(
                     LinearGradient(
-                        colors: [Color(red: 1, green: 0.45, blue: 0.1), Color.red],
+                        colors: streakCount > 0
+                            ? [Color(red: 1, green: 0.45, blue: 0.1), Color.red]
+                            : [Color.orange.opacity(0.85), Color.orange.opacity(0.55)],
                         startPoint: .bottom,
                         endPoint: .top
                     )
@@ -661,28 +675,36 @@ struct DashboardView: View {
                 .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reduceMotion && streakCount > 0)
                 .scaleEffect(streakCelebrate ? 1.22 : 1)
 
-            Text("\(streakCount)")
-                .font(.system(size: streakHoldExpand ? 15 : 12, weight: .black, design: .rounded).monospacedDigit())
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.9), radius: 0, x: 0, y: 1)
-                .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
-                .padding(.horizontal, streakHoldExpand ? 7 : 5)
-                .padding(.vertical, streakHoldExpand ? 3 : 2)
-                .background(
-                    Capsule()
-                        .fill(Color.black.opacity(0.72))
-                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.4), lineWidth: 0.9))
-                )
-                .offset(y: streakHoldExpand ? 3 : 5)
-                .scaleEffect(streakHoldExpand ? 1.2 : 1.0)
-                .animation(TimepayMotion.snappy, value: streakHoldExpand)
-                .animation(TimepayMotion.snappy, value: streakCount)
+            // Hide the clipped "0" badge — empty flame invites the intro sheet.
+            if streakCount > 0 {
+                Text("\(streakCount)")
+                    .font(.system(size: streakHoldExpand ? 15 : 12, weight: .black, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.9), radius: 0, x: 0, y: 1)
+                    .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                    .padding(.horizontal, streakHoldExpand ? 7 : 5)
+                    .padding(.vertical, streakHoldExpand ? 3 : 2)
+                    .background(
+                        Capsule()
+                            .fill(Color.black.opacity(0.72))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.4), lineWidth: 0.9))
+                    )
+                    .offset(y: streakHoldExpand ? 3 : 5)
+                    .scaleEffect(streakHoldExpand ? 1.2 : 1.0)
+                    .animation(TimepayMotion.snappy, value: streakHoldExpand)
+                    .animation(TimepayMotion.snappy, value: streakCount)
+            }
         }
         .frame(width: streakHoldExpand ? 48 : 40, height: streakHoldExpand ? 48 : 42)
         .contentShape(Rectangle())
+        .clipped(antialiased: false)
         .onTapGesture {
             PaymentHaptics.light()
-            showStreakMenu = true
+            if streakCount > 0 {
+                showStreakMenu = true
+            } else {
+                showStreakIntro = true
+            }
         }
         .onLongPressGesture(minimumDuration: 0.35, pressing: { pressing in
             withAnimation(TimepayMotion.press) { streakHoldExpand = pressing }
@@ -690,7 +712,7 @@ struct DashboardView: View {
         }, perform: {
             withAnimation(TimepayMotion.settle) { streakHoldExpand = false }
         })
-        .accessibilityLabel(streakCount > 0 ? "Streak \(streakCount) Tage" : "Streak")
+        .accessibilityLabel(streakCount > 0 ? "Streak \(streakCount) Tage" : "Streak starten")
         .accessibilityHint("Tippen für Details, halten zum Vergrößern")
     }
 
@@ -743,9 +765,11 @@ struct DashboardView: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .modifier(LiquidGlassPanel(corner: 22, interactive: true))
         }
         .buttonStyle(GlassPrimaryButtonStyle())
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func celebrateStreak() {
@@ -765,6 +789,83 @@ struct DashboardView: View {
         if success { PaymentHaptics.success() } else { PaymentHaptics.warning() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
             withAnimation { toastVisible = false }
+        }
+    }
+}
+
+// MARK: - Streak zero intro (full-height, swipe down to dismiss)
+
+private struct StreakZeroIntroSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var flameOn = false
+
+    var body: some View {
+        ZStack {
+            LiquidGlassBackground()
+            VStack(spacing: 22) {
+                Spacer(minLength: 12)
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [Color.orange.opacity(0.35), Color.clear],
+                                center: .center,
+                                startRadius: 10,
+                                endRadius: 120
+                            )
+                        )
+                        .frame(width: 220, height: 220)
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 92, weight: .bold))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color(red: 1, green: 0.55, blue: 0.15), Color.red],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
+                        )
+                        .symbolEffect(.pulse, options: .repeating.speed(0.35), isActive: !reduceMotion && flameOn)
+                        .scaleEffect(flameOn ? 1 : 0.7)
+                        .opacity(flameOn ? 1 : 0.4)
+                }
+                .frame(height: 200)
+
+                Text("Streak starten")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Erledige jeden Tag alle Pflicht-Quests und bleib unter dem Tageslimit. Dann wächst die Flamme — und du holst dir den Streak-Bonus.")
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+
+                Text("Zum Schließen nach unten ziehen")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+                    .padding(.top, 4)
+
+                Spacer()
+                Button {
+                    PaymentHaptics.soft()
+                    dismiss()
+                } label: {
+                    Text("Verstanden")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(TimepayTheme.accentCyan, in: Capsule())
+                }
+                .buttonStyle(GlassPrimaryButtonStyle())
+                .padding(.horizontal, 8)
+                .padding(.bottom, 12)
+            }
+            .padding(22)
+        }
+        .preferredColorScheme(.dark)
+        .onAppear {
+            withAnimation(TimepayMotion.bloom) { flameOn = true }
         }
     }
 }

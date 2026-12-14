@@ -3,10 +3,17 @@ import SwiftData
 
 struct DailyLimitEditSheet: View {
     let current: Int
-    var onSave: (Int) -> Void
+    var splitEnabled: Bool
+    var weekdayMinutes: Int
+    var weekendMinutes: Int
+    var onSaveSingle: (Int) -> Void
+    var onSaveSplit: (_ enabled: Bool, _ weekday: Int, _ weekend: Int) -> Void
     var onCancel: () -> Void
 
     @State private var value: Int = 180
+    @State private var splitOn = false
+    @State private var weekday = 180
+    @State private var weekend = 240
     @State private var step = 0
     @State private var busy = false
     @State private var error = ""
@@ -18,14 +25,37 @@ struct DailyLimitEditSheet: View {
                 .foregroundStyle(.white)
 
             if step == 0 {
-                TimeWheels.IntWheel(title: "Tageslimit", value: $value, range: 10...600, unit: "Min", step: 10)
-                Text("Aktuell: \(current) Min")
-                    .font(.system(size: 13, weight: .medium, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
+                Toggle(isOn: $splitOn) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Wochenende getrennt")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Mo–Fr und Sa–So eigene Limits")
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+                .tint(TimepayTheme.accentCyan)
+
+                if splitOn {
+                    TimeWheels.IntWheel(title: "Mo–Fr", value: $weekday, range: 10...600, unit: "Min", step: 10)
+                    TimeWheels.IntWheel(title: "Sa–So", value: $weekend, range: 10...600, unit: "Min", step: 10)
+                } else {
+                    TimeWheels.IntWheel(title: "Tageslimit", value: $value, range: 10...600, unit: "Min", step: 10)
+                    Text("Aktuell: \(current) Min")
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
             } else {
-                Text("\(current) Min → \(value) Min")
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                if splitOn {
+                    Text("Mo–Fr \(weekday) Min · Sa–So \(weekend) Min")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                } else {
+                    Text("\(current) Min → \(value) Min")
+                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
                 Text("Speichern ändert nur das Limit. Der Änderungsschutz sperrt sofort, sobald du ihn aktivierst — nicht erst nach der nächsten Limit-Änderung.")
                     .font(.system(size: 13, weight: .medium, design: .rounded))
                     .foregroundStyle(TimepayTheme.textSecondary)
@@ -59,7 +89,12 @@ struct DailyLimitEditSheet: View {
         .padding(22)
         .background(TimepayTheme.backgroundTop.ignoresSafeArea())
         .preferredColorScheme(.dark)
-        .onAppear { value = current }
+        .onAppear {
+            value = current
+            splitOn = splitEnabled
+            weekday = max(10, weekdayMinutes)
+            weekend = max(10, weekendMinutes)
+        }
     }
 
     private func advance() {
@@ -78,7 +113,14 @@ struct DailyLimitEditSheet: View {
                     PaymentHaptics.error()
                     return
                 }
-                onSave(value)
+                if splitOn {
+                    onSaveSplit(true, weekday, weekend)
+                } else if splitEnabled {
+                    // Turning split off → single value.
+                    onSaveSplit(false, value, value)
+                } else {
+                    onSaveSingle(value)
+                }
             }
         }
     }

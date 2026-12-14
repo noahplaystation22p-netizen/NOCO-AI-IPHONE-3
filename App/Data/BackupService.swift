@@ -65,6 +65,9 @@ struct TimepayBackup: Codable {
         var autoDonateLifetimeMinutes: Int?
         var activeZeitvertragId: String?
         var zeitvertragPenaltyOwed: Int?
+        var dailyLimitSplitEnabled: Bool?
+        var dailyLimitWeekdayMinutes: Int?
+        var dailyLimitWeekendMinutes: Int?
     }
 
     struct TransactionSnapshot: Codable {
@@ -306,6 +309,15 @@ enum BackupService {
         if let owed = snap.zeitvertragPenaltyOwed {
             s.zeitvertragPenaltyOwed = max(0, owed)
         }
+        if let split = snap.dailyLimitSplitEnabled {
+            s.dailyLimitSplitEnabled = split
+        }
+        if let wd = snap.dailyLimitWeekdayMinutes {
+            s.dailyLimitWeekdayMinutes = min(600, max(10, wd))
+        }
+        if let we = snap.dailyLimitWeekendMinutes {
+            s.dailyLimitWeekendMinutes = min(600, max(10, we))
+        }
         return notes
     }
 
@@ -414,7 +426,10 @@ private extension TimepayBackup.SettingsSnapshot {
             autoDonateHour: s.autoDonateHour,
             autoDonateLifetimeMinutes: s.autoDonateLifetimeMinutes,
             activeZeitvertragId: s.activeZeitvertragId,
-            zeitvertragPenaltyOwed: s.zeitvertragPenaltyOwed
+            zeitvertragPenaltyOwed: s.zeitvertragPenaltyOwed,
+            dailyLimitSplitEnabled: s.dailyLimitSplitEnabled,
+            dailyLimitWeekdayMinutes: s.dailyLimitWeekdayMinutes,
+            dailyLimitWeekendMinutes: s.dailyLimitWeekendMinutes
         )
     }
 }

@@ -7,6 +7,8 @@ final class PaymentSoundPlayer {
     static let shared = PaymentSoundPlayer()
 
     private var player: AVAudioPlayer?
+    /// Cancels stacked cash/soft follow-up callbacks when a new sound starts.
+    private var playGeneration = 0
 
     private enum Key {
         static let payId = "timepay.sound.payId"
@@ -26,22 +28,35 @@ final class PaymentSoundPlayer {
     func playSuccess() {
         guard canPlay else { return }
         player?.stop()
+        playGeneration += 1
+        let gen = playGeneration
         switch paySoundId {
         case "ping":
-            playResource("ping") { self.system(1109) }
+            playResource("ping") {
+                self.playBundled("payment_success", volumeScale: 0.95, rate: 1.25) {
+                    self.system(1109)
+                }
+            }
         case "soft":
-            playResource("soft") { self.system(1113) }
+            playBundled("payment_success", volumeScale: 0.45, rate: 0.82) {
+                self.system(1109)
+                self.after(0.16, generation: gen) { self.system(1113) }
+            }
         case "cash":
-            playResource("cash") {
-                self.system(1001)
-                self.after(0.12) { self.system(1114) }
+            playBundled("payment_success", volumeScale: 1.0, rate: 1.05) {
+                self.system(1109)
+                self.after(0.1, generation: gen) { self.system(1114) }
+            }
+            after(0.18, generation: gen) {
+                self.playBundled("payment_success", volumeScale: 0.7, rate: 1.35) {
+                    self.system(1114)
+                }
             }
         default:
-            // Branded sting when bundled; otherwise the rising system chime.
             playResource("payment_success") {
                 self.system(1109)
-                self.after(0.11) { self.system(1113) }
-                self.after(0.28) { self.system(1114) }
+                self.after(0.11, generation: gen) { self.system(1113) }
+                self.after(0.28, generation: gen) { self.system(1114) }
             }
         }
     }
@@ -49,6 +64,8 @@ final class PaymentSoundPlayer {
     func playDecline() {
         guard canPlay else { return }
         player?.stop()
+        playGeneration += 1
+        let gen = playGeneration
         switch declineSoundId {
         case "mute":
             return
@@ -57,12 +74,12 @@ final class PaymentSoundPlayer {
         case "buzz":
             playResource("buzz") {
                 self.system(1073)
-                self.after(0.12) { self.system(1053) }
+                self.after(0.12, generation: gen) { self.system(1053) }
             }
         default:
             playResource("payment_decline") {
                 self.system(1053)
-                self.after(0.12) { self.system(1073) }
+                self.after(0.12, generation: gen) { self.system(1073) }
             }
         }
     }
@@ -70,6 +87,7 @@ final class PaymentSoundPlayer {
     func playCancel() {
         guard canPlay else { return }
         player?.stop()
+        playGeneration += 1
         playResource("payment_cancel") { self.system(1053) }
     }
 
@@ -120,11 +138,24 @@ final class PaymentSoundPlayer {
         AudioServicesPlaySystemSound(id)
     }
 
-    private func after(_ delay: Double, _ work: @escaping () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    private func after(_ delay: Double, generation: Int? = nil, _ work: @escaping () -> Void) {
+        let gen = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+            if let gen, gen != self.playGeneration { return }
+            work()
+        }
     }
 
     private func playResource(_ name: String, fallback: @escaping () -> Void) {
+        playBundled(name, volumeScale: 1, rate: 1, fallback: fallback)
+    }
+
+    private func playBundled(
+        _ name: String,
+        volumeScale: Float,
+        rate: Float,
+        fallback: @escaping () -> Void
+    ) {
         guard let url = Bundle.main.url(forResource: name, withExtension: "wav") else {
             fallback()
             return
@@ -133,10 +164,13 @@ final class PaymentSoundPlayer {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
             player?.stop()
-            player = try AVAudioPlayer(contentsOf: url)
-            player?.volume = soundVolume
-            player?.prepareToPlay()
-            player?.play()
+            let p = try AVAudioPlayer(contentsOf: url)
+            p.enableRate = true
+            p.rate = min(2.0, max(0.5, rate))
+            p.volume = min(1, max(0, soundVolume * volumeScale))
+            p.prepareToPlay()
+            player = p
+            p.play()
         } catch {
             fallback()
         }

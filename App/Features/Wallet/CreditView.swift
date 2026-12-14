@@ -88,16 +88,26 @@ struct CreditView: View {
                     .frame(width: 96, height: 96)
                     .rotationEffect(.degrees(-90))
 
-                VStack(spacing: 2) {
+                VStack(spacing: 4) {
                     MorphingSymbol(
                         systemName: successFlash ? "checkmark" : "banknote.fill",
-                        size: 28,
-                        tint: successFlash ? TimepayTheme.success : .white
+                        size: 26,
+                        tint: successFlash ? TimepayTheme.success : TimepayTheme.accentCyan
                     )
                     Text("\(assessment.score)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 26, weight: .heavy, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                         .contentTransition(.numericText())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.black.opacity(0.45))
+                                .overlay(
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(TimepayTheme.accentCyan.opacity(0.45), lineWidth: 1)
+                                )
+                        )
                 }
             }
             .frame(height: 140)

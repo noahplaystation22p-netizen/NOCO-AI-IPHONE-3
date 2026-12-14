@@ -265,6 +265,9 @@ struct ZeitvertragEconomics: Equatable {
 
 struct ZeitvertragSettingsSnapshot: Codable {
     var dailyLimitMinutes: Int
+    var dailyLimitSplitEnabled: Bool?
+    var dailyLimitWeekdayMinutes: Int?
+    var dailyLimitWeekendMinutes: Int?
     var paymentCooldownSeconds: Int
     var adaptivePayLockEnabled: Bool
     var adaptivePayWindowSeconds: Int

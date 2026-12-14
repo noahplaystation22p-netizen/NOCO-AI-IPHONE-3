@@ -396,12 +396,59 @@ final class PaymentService {
         let old = s.dailyLimitMinutes
         guard clamped != old else { return (true, "Unverändert") }
         s.dailyLimitMinutes = clamped
+        // Keep split caps in sync when the user edits the single/base limit.
+        if !s.dailyLimitSplitEnabled {
+            s.dailyLimitWeekdayMinutes = clamped
+            s.dailyLimitWeekendMinutes = max(clamped, s.dailyLimitWeekendMinutes)
+        }
         if s.limitChangeLockSeconds > 0 {
             s.limitNextChangeAt = Date().timeIntervalSince1970 + Double(s.limitChangeLockSeconds)
         }
         context.insert(LimitChangeLog(summary: "Tageslimit \(old) → \(clamped) Min"))
         try? context.save()
         return (true, "Tageslimit \(clamped) Min")
+    }
+
+    /// Update weekday/weekend split caps (Face ID already done by caller UI).
+    @discardableResult
+    func updateDailyLimitSplit(
+        enabled: Bool,
+        weekdayMinutes: Int,
+        weekendMinutes: Int,
+        in context: ModelContext
+    ) -> (ok: Bool, message: String) {
+        let guardCheck = PaymentAuthorization.assertSettingsEditable(in: context)
+        if !guardCheck.ok { return (false, guardCheck.message) }
+        let contractCheck = ZeitvertragService.assertAllowsEdit(.dailyLimit, in: context)
+        if !contractCheck.ok { return (false, contractCheck.message) }
+        let s = settings(in: context)
+        _ = s.applyPendingLimitLockIfDue()
+        if s.isDailyLimitLocked {
+            if let until = s.dailyLimitUnlockDate {
+                return (false, "Gesperrt bis \(until.formatted(date: .omitted, time: .shortened))")
+            }
+            return (false, "Änderungsschutz aktiv")
+        }
+        let wd = min(600, max(10, weekdayMinutes))
+        let we = min(600, max(10, weekendMinutes))
+        s.dailyLimitSplitEnabled = enabled
+        s.dailyLimitWeekdayMinutes = wd
+        s.dailyLimitWeekendMinutes = we
+        if enabled {
+            // Base field tracks today's effective cap for older UI/backups.
+            s.dailyLimitMinutes = s.effectiveDailyLimit()
+        } else {
+            s.dailyLimitMinutes = wd
+        }
+        if s.limitChangeLockSeconds > 0 {
+            s.limitNextChangeAt = Date().timeIntervalSince1970 + Double(s.limitChangeLockSeconds)
+        }
+        let summary = enabled
+            ? "Tageslimit Mo–Fr \(wd) / Sa–So \(we) Min"
+            : "Tageslimit \(wd) Min (ein Wert)"
+        context.insert(LimitChangeLog(summary: summary))
+        try? context.save()
+        return (true, summary)
     }
 
     /// Update lock duration. Activating locks the current limit immediately.
@@ -742,14 +789,15 @@ final class PaymentService {
             )
         }
 
-        let remainingToday = max(0, settings.dailyLimitMinutes - settings.dailySpentMinutes)
+        let limitToday = settings.effectiveDailyLimit()
+        let remainingToday = max(0, limitToday - settings.dailySpentMinutes)
         if amount > remainingToday {
             tx.status = TransactionStatus.failed.rawValue
             try? context.save()
             rememberDebounce(request)
             return PaymentResult(
                 success: false,
-                message: "Tageslimit erreicht (\(settings.dailySpentMinutes)/\(settings.dailyLimitMinutes) Min)",
+                message: "Tageslimit erreicht (\(settings.dailySpentMinutes)/\(limitToday) Min)",
                 transactionId: tx.id,
                 balanceAfter: wallet.balanceMinutes,
                 amountMinutes: amount
@@ -1228,7 +1276,13 @@ final class PaymentService {
     func dailyRemaining(in context: ModelContext) -> Int {
         let s = settings(in: context)
         refreshDailyLimitIfNeeded(s)
-        return max(0, s.dailyLimitMinutes - s.dailySpentMinutes)
+        return max(0, s.effectiveDailyLimit() - s.dailySpentMinutes)
+    }
+
+    func dailyLimitToday(in context: ModelContext) -> Int {
+        let s = settings(in: context)
+        refreshDailyLimitIfNeeded(s)
+        return s.effectiveDailyLimit()
     }
 
     static func dayKey(for date: Date) -> String {

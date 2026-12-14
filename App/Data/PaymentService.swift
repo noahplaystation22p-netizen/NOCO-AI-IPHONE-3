@@ -433,7 +433,7 @@ final class PaymentService {
         return (true, "Verkürzung gilt erst nach Ablauf der Sperre")
     }
 
-    static func lockLabel(_ seconds: Int) -> String {
+    nonisolated static func lockLabel(_ seconds: Int) -> String {
         if seconds == 0 { return "Keine Sperre" }
         if seconds % 86400 == 0 { return "\(seconds / 86400) Tage" }
         if seconds % 3600 == 0 { return "\(seconds / 3600) Stunden" }

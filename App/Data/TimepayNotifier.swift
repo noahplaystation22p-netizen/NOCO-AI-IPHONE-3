@@ -373,5 +373,34 @@ enum TimepayNotifier {
             }
         }
     }
+
+    // MARK: - Life Garden water reminder
+
+    private static let lifeGardenWaterId = "timepay.lifegarden.water"
+    private static let lifeGardenLastReminderKey = "timepay.lifegarden.lastWaterReminder"
+
+    @MainActor
+    static func rescheduleLifeGardenWaterReminder(in context: ModelContext) {
+        requestPermissionIfNeeded()
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [lifeGardenWaterId])
+        guard let plant = LifeGardenService.featuredPlant(in: context), plant.needsWater else { return }
+
+        let last = UserDefaults.standard.double(forKey: lifeGardenLastReminderKey)
+        let now = Date().timeIntervalSince1970
+        // At most ~one gentle nudge per ~20h.
+        if last > 0, now - last < 20 * 3600 { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Life Garden"
+        content.body = "\(plant.displayName) könnte etwas Wasser vertragen."
+        content.sound = .default
+        content.userInfo = ["timepay": "lifegarden"]
+        // Gentle delay so opening the app does not instantly ping.
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3 * 3600, repeats: false)
+        UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: lifeGardenWaterId, content: content, trigger: trigger)
+        )
+        UserDefaults.standard.set(now, forKey: lifeGardenLastReminderKey)
+    }
 }
 

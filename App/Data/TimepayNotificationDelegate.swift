@@ -40,6 +40,11 @@ final class TimepayNotificationDelegate: NSObject, UNUserNotificationCenterDeleg
 
             if kind == "zeitvertrag" || identifier.hasPrefix("timepay.zeitvertrag.") {
                 PaymentRouter.shared.requestZeitvertrag()
+                return
+            }
+
+            if kind == "lifegarden" || identifier.hasPrefix("timepay.lifegarden.") {
+                PaymentRouter.shared.requestLifeGarden()
             }
         }
     }

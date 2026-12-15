@@ -22,6 +22,8 @@ struct DashboardView: View {
     @State private var showSavings = false
     @State private var showSavingsIntro = false
     @State private var showZeitvertrag = false
+    @State private var showLifeGarden = false
+    @State private var showSalaryAdvance = false
     @State private var appeared = false
     @State private var streakHoldExpand = false
     @State private var streakCelebrate = false
@@ -195,6 +197,14 @@ struct DashboardView: View {
             ZeitvertragHubView()
                 .presentationDetents([.large])
         }
+        .sheet(isPresented: $showLifeGarden) {
+            LifeGardenHubView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showSalaryAdvance) {
+            SalaryAdvanceSheet()
+                .presentationDetents([.large])
+        }
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { presentFreezeIfRequested() }
         }
@@ -204,6 +214,9 @@ struct DashboardView: View {
         .onChange(of: paymentRouter.wantsZeitvertragSheet) { _, wants in
             if wants { presentZeitvertragIfRequested() }
         }
+        .onChange(of: paymentRouter.wantsLifeGardenSheet) { _, wants in
+            if wants { presentLifeGardenIfRequested() }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentCredit)) { _ in
             showCredit = true
         }
@@ -212,6 +225,9 @@ struct DashboardView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentZeitvertrag)) { _ in
             showZeitvertrag = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentLifeGarden)) { _ in
+            showLifeGarden = true
         }
     }
 
@@ -345,11 +361,25 @@ struct DashboardView: View {
                     }
                     Spacer()
                     Text("\(dailyRemaining) übrig")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan)
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(dailyRemaining == 0 ? TimepayTheme.danger : .white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill((dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan).opacity(0.22))
+                                .overlay(
+                                    Capsule().strokeBorder(
+                                        (dailyRemaining == 0 ? TimepayTheme.danger : TimepayTheme.accentCyan).opacity(0.5),
+                                        lineWidth: 1
+                                    )
+                                )
+                        )
                         .contentTransition(.numericText())
                 }
             }
+        case .weeklyReview:
+            weeklyReviewCard
         case .session:
             ActiveSessionBanner(onStornoFeedback: { text, ok in flash(text, success: ok) })
                 .animation(TimepayMotion.settle, value: ActiveSessionStore.shared.session?.endDate)
@@ -357,6 +387,10 @@ struct DashboardView: View {
             if let debt = openDebt {
                 homeCardButton { showCredit = true } label: {
                     creditCard(debt, dueHighlight: creditDueToday)
+                }
+            } else {
+                homeCardButton { showCredit = true } label: {
+                    creditEmptyCard
                 }
             }
         case .prebook:
@@ -390,8 +424,118 @@ struct DashboardView: View {
             homeCardButton { showZeitvertrag = true } label: {
                 zeitvertragCard
             }
+        case .lifeGarden:
+            homeCardButton { showLifeGarden = true } label: {
+                lifeGardenCard
+            }
         case .tools:
             toolsGrid
+        }
+    }
+
+    private var lifeGardenCard: some View {
+        let plant = LifeGardenService.featuredPlant(in: modelContext)
+        return GlassCard(padding: 14, corner: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Life Garden")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                    if let plant {
+                        Text(plant.displayName)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text(LifeGardenService.statusLine(for: plant))
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(plant.needsWater ? Color.orange : TimepayTheme.textSecondary)
+                        Text(plant.stage.title)
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(
+                                Capsule()
+                                    .fill(TimepayTheme.accentCyan.opacity(0.22))
+                                    .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.45), lineWidth: 1))
+                            )
+                    } else {
+                        Text("Noch keine Pflanze")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Samen kaufen & pflegen")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+                Spacer()
+                Image(systemName: plant?.stageSymbol ?? "leaf.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(Color.green)
+            }
+        }
+    }
+
+    private var weeklyReviewCard: some View {
+        let stats = WeeklyReviewService.stats(in: modelContext)
+        return GlassCard(padding: 14, corner: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Diese Woche")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                    Spacer()
+                    Text(stats.weekLabel)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
+                Text(WeeklyReviewService.summaryLine(stats))
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                HStack(spacing: 8) {
+                    weekStatPill("−\(stats.spentMinutes)", "Ausgaben")
+                    weekStatPill("+\(stats.questMinutes)", "Quest")
+                    weekStatPill("\(stats.streakDays)", "Streak")
+                }
+            }
+        }
+    }
+
+    private func weekStatPill(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(
+            Capsule()
+                .fill(TimepayTheme.accentCyan.opacity(0.18))
+                .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.4), lineWidth: 1))
+        )
+    }
+
+    private var creditEmptyCard: some View {
+        GlassCard(padding: 14, corner: 18) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Kredit")
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                    Text("Noch kein Kredit")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Bonität prüfen & Minuten leihen")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: "banknote")
+                    .foregroundStyle(TimepayTheme.accentCyan)
+            }
         }
     }
 
@@ -473,7 +617,9 @@ struct DashboardView: View {
                 toolTile("building.columns.fill", "Sparen") { openSavings() }
                 toolTile("heart.fill", "Spenden") { showDonate = true }
                 toolTile("banknote", "Kredit") { showCredit = true }
+                toolTile("bolt.fill", "Vorschuss") { showSalaryAdvance = true }
                 toolTile("doc.text.fill", "Vertrag") { showZeitvertrag = true }
+                toolTile("leaf.fill", "Garten") { showLifeGarden = true }
                 toolTile("list.bullet.rectangle", "Auszug") { showLedger = true }
             }
         }
@@ -621,9 +767,11 @@ struct DashboardView: View {
         _ = CreditService.processDailyState(in: modelContext)
         CreditService.rescheduleCreditIfNeeded(in: modelContext)
         ZeitvertragService.processOnLaunch(in: modelContext)
+        LifeGardenService.tickGrowth(in: modelContext)
         presentFreezeIfRequested()
         presentCreditIfRequested()
         presentZeitvertragIfRequested()
+        presentLifeGardenIfRequested()
         let before = streakCount
         _ = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
         let after = PaymentService.shared.settings(in: modelContext).streakCount
@@ -657,6 +805,12 @@ struct DashboardView: View {
         guard paymentRouter.wantsZeitvertragSheet else { return }
         paymentRouter.clearZeitvertragRequest()
         showZeitvertrag = true
+    }
+
+    private func presentLifeGardenIfRequested() {
+        guard paymentRouter.wantsLifeGardenSheet else { return }
+        paymentRouter.clearLifeGardenRequest()
+        showLifeGarden = true
     }
 
     private var streakFlame: some View {

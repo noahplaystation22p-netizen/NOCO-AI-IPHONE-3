@@ -185,3 +185,112 @@ enum SalaryService {
     private static func clampedWeekday(_ d: Int) -> Int { min(7, max(1, d)) }
     private static func clampedMonthDay(_ d: Int) -> Int { min(31, max(1, d)) }
 }
+
+// MARK: - Salary advance (vorgezogenes Gehalt)
+
+struct SalaryAdvanceQuote: Equatable {
+    var grossMinutes: Int
+    var feeMinutes: Int
+    var feePercent: Int
+    var periodKey: String
+    var frequencyTitle: String
+    var nextPaydayLabel: String
+
+    var netMinutes: Int { max(0, grossMinutes - feeMinutes) }
+}
+
+@MainActor
+enum SalaryAdvanceService {
+    /// Daily is priciest to discourage spam; monthly is cheapest.
+    static func feePercent(for frequency: SalaryFrequency) -> Int {
+        switch frequency {
+        case .daily: return 28
+        case .weekly: return 20
+        case .monthly: return 14
+        }
+    }
+
+    static func feeMinutes(amount: Int, frequency: SalaryFrequency) -> Int {
+        let pct = feePercent(for: frequency)
+        return max(1, Int((Double(amount) * Double(pct) / 100.0).rounded(.up)))
+    }
+
+    static func quote(in context: ModelContext) -> SalaryAdvanceQuote? {
+        let settings = PaymentService.shared.settings(in: context)
+        guard settings.salaryEnabled, settings.salaryAmountMinutes > 0 else { return nil }
+        let freq = SalaryFrequency(rawValue: settings.salaryFrequency) ?? .weekly
+        let amount = settings.salaryAmountMinutes
+        let key = SalaryService.periodKey(for: freq, settings: settings)
+        let next = SalaryService.nextPayDate(from: Date(), frequency: freq, settings: settings)
+        let nextLabel: String
+        if let next {
+            nextLabel = next.formatted(date: .abbreviated, time: .shortened)
+        } else {
+            nextLabel = SalaryService.scheduleSummary(frequency: freq, settings: settings)
+        }
+        return SalaryAdvanceQuote(
+            grossMinutes: amount,
+            feeMinutes: feeMinutes(amount: amount, frequency: freq),
+            feePercent: feePercent(for: freq),
+            periodKey: key,
+            frequencyTitle: freq.title,
+            nextPaydayLabel: nextLabel
+        )
+    }
+
+    static func availability(in context: ModelContext) -> (ok: Bool, message: String) {
+        let settings = PaymentService.shared.settings(in: context)
+        guard settings.salaryEnabled else {
+            return (false, "Gehalt ist aus — zuerst unter Verdienen einschalten")
+        }
+        guard settings.salaryAmountMinutes > 0 else {
+            return (false, "Gehaltbetrag fehlt")
+        }
+        let freq = SalaryFrequency(rawValue: settings.salaryFrequency) ?? .weekly
+        let key = SalaryService.periodKey(for: freq, settings: settings)
+        if settings.salaryLastPaidKey == key {
+            return (false, "Dieses Gehalt ist schon da — nächste Periode abwarten")
+        }
+        if settings.salaryAdvancePeriodKey == key {
+            return (false, "Schon vorgezogen — warte bis nach dem übersprungenen Gehaltstag")
+        }
+        return (true, "Bereit")
+    }
+
+    /// Credits full salary now, charges flat fee, marks period paid so the next payday is 0.
+    @discardableResult
+    static func takeAdvance(in context: ModelContext) -> (ok: Bool, message: String) {
+        let gate = availability(in: context)
+        guard gate.ok, let q = quote(in: context) else {
+            return (false, gate.message)
+        }
+        let settings = PaymentService.shared.settings(in: context)
+
+        let credited = PaymentService.shared.credit(
+            amountMinutes: q.grossMinutes,
+            note: "Gehalt vorgezogen (\(q.frequencyTitle))",
+            in: context
+        )
+        guard credited.success else {
+            return (false, credited.message)
+        }
+
+        let fee = PaymentService.shared.clawback(
+            amountMinutes: q.feeMinutes,
+            note: "Gebühr Gehalt vorziehen (\(q.feePercent)%)",
+            in: context
+        )
+        // Fee should always succeed after credit; if wallet was empty before, credit covers it.
+        settings.salaryLastPaidKey = q.periodKey
+        settings.salaryAdvancePeriodKey = q.periodKey
+        try? context.save()
+        PaymentService.shared.syncSharedBalance(in: context)
+        SalaryService.rescheduleReminder(in: context)
+
+        let feeTaken = fee.amountMinutes
+        return (
+            true,
+            "+\(q.grossMinutes) Min jetzt · −\(feeTaken) Min Gebühr · nächster Gehaltstag 0 Min"
+        )
+    }
+}

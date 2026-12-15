@@ -14,6 +14,8 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
     case savings
     case donate
     case zeitvertrag
+    case lifeGarden
+    case weeklyReview
     case tools
 
     var id: String { rawValue }
@@ -31,6 +33,8 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .savings: return "Sparkonto"
         case .donate: return "Spenden"
         case .zeitvertrag: return "Zeitvertrag"
+        case .lifeGarden: return "Life Garden"
+        case .weeklyReview: return "Wochenrückblick"
         case .tools: return "Zeit-Tools"
         }
     }
@@ -48,6 +52,8 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .savings: return "Minuten zur Seite legen"
         case .donate: return "Minuten bewusst abgeben"
         case .zeitvertrag: return "Selbstverpflichtung"
+        case .lifeGarden: return "Pflanze pflegen"
+        case .weeklyReview: return "Ausgabe · Quests · Streak"
         case .tools: return "Schnellzugriff auf Konto-Tools"
         }
     }
@@ -65,17 +71,19 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .savings: return "building.columns.fill"
         case .donate: return "heart.fill"
         case .zeitvertrag: return "doc.text.fill"
+        case .lifeGarden: return "leaf.fill"
+        case .weeklyReview: return "calendar"
         case .tools: return "square.grid.2x2.fill"
         }
     }
 
     /// Default on for first launch / reset.
     static let defaultEnabled: [HomeWidgetKind] = [
-        .card, .session, .credit, .prebook, .today, .pay, .ledger, .tools
+        .card, .session, .credit, .prebook, .today, .weeklyReview, .pay, .ledger, .tools
     ]
 
     /// Optional extras off by default (reachable via Zeit-Tools or header).
-    static let defaultHidden: [HomeWidgetKind] = [.freeze, .savings, .donate, .zeitvertrag]
+    static let defaultHidden: [HomeWidgetKind] = [.freeze, .savings, .donate, .zeitvertrag, .lifeGarden]
 }
 
 enum HomeLayoutStore {

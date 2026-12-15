@@ -37,6 +37,8 @@ final class PaymentRouter: ObservableObject {
     @Published var wantsCreditSheet = false
     /// Dashboard presents Zeitvertrag hub while true.
     @Published var wantsZeitvertragSheet = false
+    /// Dashboard presents Life Garden hub while true.
+    @Published var wantsLifeGardenSheet = false
     /// Root/Home presents NFC pay gate before volume confirm.
     @Published var wantsNFCPaySheet = false
     @Published var pendingNFCPayMinutes: Int = 1
@@ -82,6 +84,15 @@ final class PaymentRouter: ObservableObject {
 
     func clearZeitvertragRequest() {
         wantsZeitvertragSheet = false
+    }
+
+    func requestLifeGarden() {
+        wantsLifeGardenSheet = true
+        NotificationCenter.default.post(name: .timepayPresentLifeGarden, object: nil)
+    }
+
+    func clearLifeGardenRequest() {
+        wantsLifeGardenSheet = false
     }
 
     func clearNFCPayRequest() {

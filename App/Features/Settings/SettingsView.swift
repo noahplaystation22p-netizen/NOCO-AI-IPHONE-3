@@ -53,6 +53,8 @@ struct SettingsView: View {
     @State private var showAutoSplit = false
     @State private var showAutoDonate = false
     @State private var showZeitvertrag = false
+    @State private var showLifeGarden = false
+    @State private var showSalaryAdvance = false
 
     var body: some View {
         settingsScroll
@@ -97,6 +99,8 @@ struct SettingsView: View {
                 showAutoSplit: $showAutoSplit,
                 showAutoDonate: $showAutoDonate,
                 showZeitvertrag: $showZeitvertrag,
+                showLifeGarden: $showLifeGarden,
+                showSalaryAdvance: $showSalaryAdvance,
                 onSavingsOpened: {
                     showSavingsIntro = false
                     showSavings = true
@@ -181,6 +185,19 @@ struct SettingsView: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
                 settingsHeader
+                if let lockLine = activeLocksLine {
+                    Text(lockLine)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            Capsule()
+                                .fill(TimepayTheme.accentCyan.opacity(0.18))
+                                .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.45), lineWidth: 1))
+                        )
+                }
                 kontoOverviewStrip
                 moneySection
                 earnSection
@@ -212,6 +229,25 @@ struct SettingsView: View {
                 .foregroundStyle(TimepayTheme.textSecondary)
         }
         .padding(.top, 8)
+    }
+
+    /// Clear “Was ist gesperrt?” when Global Guard / Zeitvertrag / Strafe is active.
+    private var activeLocksLine: String? {
+        var parts: [String] = []
+        let s = PaymentService.shared.settings(in: modelContext)
+        if s.isGlobalGuardActive {
+            parts.append("Änderungsschutz")
+        }
+        if let c = ZeitvertragService.activeContract(in: modelContext) {
+            parts.append("Zeitvertrag (\(PaymentService.lockLabel(c.remainingSeconds)))")
+        }
+        if let p = ZeitvertragService.openPenaltyContract(in: modelContext), p.penaltyOwed > 0 {
+            parts.append("Strafe \(p.penaltyOwed) Min")
+        } else if s.zeitvertragPenaltyOwed > 0 {
+            parts.append("Strafe \(s.zeitvertragPenaltyOwed) Min")
+        }
+        guard !parts.isEmpty else { return nil }
+        return "Was ist gesperrt? · " + parts.joined(separator: " · ")
     }
 
     /// Sparkonto, Kredit, Spenden, Vorausbuchung.
@@ -414,6 +450,17 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
+            softDivider
+            helpable("Minispiel: Pflanzen mit Minuten kaufen und pflegen.") {
+                Button { showLifeGarden = true } label: {
+                    settingsNavRow(
+                        icon: "leaf.fill",
+                        title: "Life Garden",
+                        subtitle: lifeGardenSubtitle
+                    )
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 
@@ -425,6 +472,22 @@ struct SettingsView: View {
             return "Strafe offen: \(p.penaltyOwed) Min"
         }
         return "Regeln für eine feste Zeit"
+    }
+
+    private var lifeGardenSubtitle: String {
+        if let plant = LifeGardenService.featuredPlant(in: modelContext) {
+            return LifeGardenService.statusLine(for: plant)
+        }
+        return "Samen kaufen & pflegen"
+    }
+
+    private var salaryAdvanceSubtitle: String {
+        let gate = SalaryAdvanceService.availability(in: modelContext)
+        if !gate.ok { return gate.message }
+        if let q = SalaryAdvanceService.quote(in: modelContext) {
+            return "+\(q.grossMinutes) Min · −\(q.feeMinutes) Gebühr · nächster Payday 0"
+        }
+        return "Liquidität gegen Flat-Gebühr"
     }
 
     private var automationSection: some View {
@@ -749,11 +812,18 @@ struct SettingsView: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule()
+                        .fill(TimepayTheme.accentCyan.opacity(0.2))
+                        .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.4), lineWidth: 1))
+                )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
-        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.white.opacity(0.06), in: Capsule())
     }
 
     private var questDayBlock: some View {
@@ -801,6 +871,16 @@ struct SettingsView: View {
                 Button("Gehalt ändern…") { showSalaryEditor = true }
                     .font(.system(size: 14, weight: .semibold, design: .rounded))
                     .foregroundStyle(TimepayTheme.accentCyan)
+            }
+            if salaryEnabled {
+                Button { showSalaryAdvance = true } label: {
+                    settingsNavRow(
+                        icon: "bolt.fill",
+                        title: "Gehalt vorziehen",
+                        subtitle: salaryAdvanceSubtitle
+                    )
+                }
+                .buttonStyle(.plain)
             }
             softDivider
             Button { showSalaryLockEditor = true } label: {
@@ -1272,6 +1352,8 @@ private struct SettingsWalletSheetsModifier: ViewModifier {
     @Binding var showAutoSplit: Bool
     @Binding var showAutoDonate: Bool
     @Binding var showZeitvertrag: Bool
+    @Binding var showLifeGarden: Bool
+    @Binding var showSalaryAdvance: Bool
     var onSavingsOpened: () -> Void
     var onSavingsCancel: () -> Void
 
@@ -1314,6 +1396,12 @@ private struct SettingsWalletSheetsModifier: ViewModifier {
             }
             .sheet(isPresented: $showZeitvertrag) {
                 ZeitvertragHubView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showLifeGarden) {
+                LifeGardenHubView().presentationDetents([.large])
+            }
+            .sheet(isPresented: $showSalaryAdvance) {
+                SalaryAdvanceSheet().presentationDetents([.large])
             }
     }
 }

@@ -10,6 +10,9 @@ struct TimepayBackup: Codable {
     var ownedCardIds: String
     var settings: SettingsSnapshot
     var transactions: [TransactionSnapshot]
+    /// Present in newer exports; omitted in older backups → restore leaves garden alone.
+    var gardenPlants: [GardenPlantSnapshot]?
+    var gardenInventory: [GardenInventorySnapshot]?
 
     struct SettingsSnapshot: Codable {
         var dailyLimitMinutes: Int
@@ -68,6 +71,7 @@ struct TimepayBackup: Codable {
         var dailyLimitSplitEnabled: Bool?
         var dailyLimitWeekdayMinutes: Int?
         var dailyLimitWeekendMinutes: Int?
+        var salaryAdvancePeriodKey: String?
     }
 
     struct TransactionSnapshot: Codable {
@@ -75,6 +79,28 @@ struct TimepayBackup: Codable {
         var kind: String
         var note: String?
         var date: Date
+    }
+
+    struct GardenPlantSnapshot: Codable {
+        var id: String
+        var speciesId: String
+        var nickname: String
+        var stageRaw: Int
+        var growthPoints: Int
+        var waterLevel: Int
+        var lastWateredAt: Double
+        var lastFertilizedAt: Double
+        var lastGrowthTickAt: Double
+        var potId: String
+        var soilId: String
+        var createdAt: Double
+        var isFeatured: Bool
+    }
+
+    struct GardenInventorySnapshot: Codable {
+        var id: String
+        var itemId: String
+        var quantity: Int
     }
 }
 
@@ -132,7 +158,15 @@ enum BackupService {
     }
 
     static func summarize(_ backup: TimepayBackup) -> String {
-        "\(backup.balanceMinutes) Min · \(backup.transactions.count) Buchungen · \(backup.exportedAt.formatted(date: .abbreviated, time: .shortened))"
+        var parts = [
+            "\(backup.balanceMinutes) Min",
+            "\(backup.transactions.count) Buchungen"
+        ]
+        if let plants = backup.gardenPlants {
+            parts.append("\(plants.count) Pflanzen")
+        }
+        parts.append(backup.exportedAt.formatted(date: .abbreviated, time: .shortened))
+        return parts.joined(separator: " · ")
     }
 
     /// Restores balance and settings. Ledger rows are added only when missing. Active locks stay put.
@@ -164,11 +198,19 @@ enum BackupService {
             wallet.selectedCardId = selected
         }
 
-        let notes = applySettings(backup.settings, to: settings, in: context)
+        var notes = applySettings(backup.settings, to: settings, in: context)
         let added = mergeTransactions(backup.transactions, in: context)
+        if let gardenNote = applyGarden(
+            plants: backup.gardenPlants,
+            inventory: backup.gardenInventory,
+            in: context
+        ) {
+            notes.append(gardenNote)
+        }
         try? context.save()
         PaymentService.shared.syncSharedBalance(in: context)
         CreditService.rescheduleCreditIfNeeded(in: context)
+        LifeGardenService.tickGrowth(in: context)
 
         return BackupRestoreReport(
             addedTransactions: added,
@@ -184,6 +226,8 @@ enum BackupService {
         guard let wallet = fetchWallet(in: context) else { throw BackupError.noWallet }
         let s = PaymentService.shared.settings(in: context)
         let txs = PaymentService.shared.recentTransactions(in: context, limit: transactionLimit)
+        let plants = LifeGardenService.allPlants(in: context)
+        let inventory = (try? context.fetch(FetchDescriptor<GardenInventoryItem>())) ?? []
         return TimepayBackup(
             version: version,
             exportedAt: Date(),
@@ -198,6 +242,30 @@ enum BackupService {
                     kind: $0.kind,
                     note: $0.note,
                     date: $0.createdAt
+                )
+            },
+            gardenPlants: plants.map { plant in
+                TimepayBackup.GardenPlantSnapshot(
+                    id: plant.id.uuidString,
+                    speciesId: plant.speciesId,
+                    nickname: plant.nickname,
+                    stageRaw: plant.stageRaw,
+                    growthPoints: plant.growthPoints,
+                    waterLevel: plant.waterLevel,
+                    lastWateredAt: plant.lastWateredAt,
+                    lastFertilizedAt: plant.lastFertilizedAt,
+                    lastGrowthTickAt: plant.lastGrowthTickAt,
+                    potId: plant.potId,
+                    soilId: plant.soilId,
+                    createdAt: plant.createdAt,
+                    isFeatured: plant.isFeatured
+                )
+            },
+            gardenInventory: inventory.map { row in
+                TimepayBackup.GardenInventorySnapshot(
+                    id: row.id.uuidString,
+                    itemId: row.itemId,
+                    quantity: row.quantity
                 )
             }
         )
@@ -318,6 +386,9 @@ enum BackupService {
         if let we = snap.dailyLimitWeekendMinutes {
             s.dailyLimitWeekendMinutes = min(600, max(10, we))
         }
+        if let adv = snap.salaryAdvancePeriodKey {
+            s.salaryAdvancePeriodKey = adv
+        }
         return notes
     }
 
@@ -359,6 +430,62 @@ enum BackupService {
             added += 1
         }
         return added
+    }
+
+    /// When snapshot arrays are present, replace local garden state. Nil = leave as-is (old backups).
+    private static func applyGarden(
+        plants: [TimepayBackup.GardenPlantSnapshot]?,
+        inventory: [TimepayBackup.GardenInventorySnapshot]?,
+        in context: ModelContext
+    ) -> String? {
+        guard plants != nil || inventory != nil else { return nil }
+
+        if let plants {
+            let existing = (try? context.fetch(FetchDescriptor<GardenPlant>())) ?? []
+            for plant in existing { context.delete(plant) }
+            var featuredSeen = false
+            for snap in plants.prefix(40) {
+                guard LifeGardenCatalog.species(snap.speciesId) != nil else { continue }
+                let plant = GardenPlant(
+                    id: UUID(uuidString: snap.id) ?? UUID(),
+                    speciesId: snap.speciesId,
+                    nickname: String(snap.nickname.prefix(40)),
+                    potId: snap.potId.isEmpty ? "pot.clay" : snap.potId,
+                    soilId: snap.soilId.isEmpty ? "soil.basic" : snap.soilId
+                )
+                plant.stageRaw = min(GardenStage.blooming.rawValue, max(0, snap.stageRaw))
+                plant.growthPoints = min(500, max(0, snap.growthPoints))
+                plant.waterLevel = min(100, max(0, snap.waterLevel))
+                plant.lastWateredAt = max(0, snap.lastWateredAt)
+                plant.lastFertilizedAt = max(0, snap.lastFertilizedAt)
+                plant.lastGrowthTickAt = max(0, snap.lastGrowthTickAt)
+                plant.createdAt = snap.createdAt > 0 ? snap.createdAt : Date().timeIntervalSince1970
+                let wantFeatured = snap.isFeatured && !featuredSeen
+                plant.isFeatured = wantFeatured
+                if wantFeatured { featuredSeen = true }
+                context.insert(plant)
+            }
+        }
+
+        if let inventory {
+            let existing = (try? context.fetch(FetchDescriptor<GardenInventoryItem>())) ?? []
+            for row in existing { context.delete(row) }
+            var seenItem = Set<String>()
+            for snap in inventory.prefix(80) where snap.quantity > 0 {
+                guard LifeGardenCatalog.item(snap.itemId) != nil else { continue }
+                guard seenItem.insert(snap.itemId).inserted else { continue }
+                context.insert(GardenInventoryItem(
+                    id: UUID(uuidString: snap.id) ?? UUID(),
+                    itemId: snap.itemId,
+                    quantity: min(999, snap.quantity)
+                ))
+            }
+        }
+
+        let plantCount = plants?.count ?? LifeGardenService.allPlants(in: context).count
+        let invCount = inventory?.count
+            ?? ((try? context.fetch(FetchDescriptor<GardenInventoryItem>())) ?? []).count
+        return "Life Garden: \(plantCount) Pflanzen · \(invCount) Inventar"
     }
 
     private static func signature(kind: String, amount: Int, note: String?, date: Date) -> String {
@@ -429,7 +556,8 @@ private extension TimepayBackup.SettingsSnapshot {
             zeitvertragPenaltyOwed: s.zeitvertragPenaltyOwed,
             dailyLimitSplitEnabled: s.dailyLimitSplitEnabled,
             dailyLimitWeekdayMinutes: s.dailyLimitWeekdayMinutes,
-            dailyLimitWeekendMinutes: s.dailyLimitWeekendMinutes
+            dailyLimitWeekendMinutes: s.dailyLimitWeekendMinutes,
+            salaryAdvancePeriodKey: s.salaryAdvancePeriodKey
         )
     }
 }

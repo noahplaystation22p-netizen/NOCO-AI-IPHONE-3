@@ -188,6 +188,8 @@ final class AppSettings {
     var salaryWeekday: Int = 6
     /// Day of month 1–31 (monthly salary; clamped to month length).
     var salaryMonthDay: Int = 1
+    /// Period key that was taken as salary advance (blocks a second advance until a new period).
+    var salaryAdvancePeriodKey: String = ""
 
     /// Hour (0–23) when Daily Quests roll to the next day (default 0 = Mitternacht).
     var questDayResetHour: Int = 0

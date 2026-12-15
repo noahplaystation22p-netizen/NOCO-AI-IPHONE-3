@@ -14,4 +14,5 @@ extension Notification.Name {
     /// Posted after daily auto-donate succeeds (userInfo["minutes"]: Int).
     static let timepayAutoDonateCompleted = Notification.Name("timepay.autoDonateCompleted")
     static let timepayPresentZeitvertrag = Notification.Name("timepay.presentZeitvertrag")
+    static let timepayPresentLifeGarden = Notification.Name("timepay.presentLifeGarden")
 }

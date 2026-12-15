@@ -133,6 +133,7 @@ struct RootView: View {
             _ = CreditService.processDailyState(in: modelContext)
             CreditService.rescheduleCreditIfNeeded(in: modelContext)
             ZeitvertragService.processOnLaunch(in: modelContext)
+            LifeGardenService.tickGrowth(in: modelContext)
             _ = TimepayAutomation.applyDailyDonateIfNeeded(in: modelContext)
             maybePresentHowStory()
             if paymentRouter.wantsFreezeSheet {
@@ -142,6 +143,9 @@ struct RootView: View {
                 tab = .home
             }
             if paymentRouter.wantsZeitvertragSheet {
+                tab = .home
+            }
+            if paymentRouter.wantsLifeGardenSheet {
                 tab = .home
             }
         }
@@ -154,7 +158,13 @@ struct RootView: View {
         .onChange(of: paymentRouter.wantsZeitvertragSheet) { _, wants in
             if wants { tab = .home }
         }
+        .onChange(of: paymentRouter.wantsLifeGardenSheet) { _, wants in
+            if wants { tab = .home }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentZeitvertrag)) { _ in
+            tab = .home
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentLifeGarden)) { _ in
             tab = .home
         }
         .onChange(of: paymentRouter.wantsNFCPaySheet) { _, wants in

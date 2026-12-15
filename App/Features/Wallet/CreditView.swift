@@ -18,6 +18,8 @@ struct CreditView: View {
     @State private var ringSpin = false
     @State private var gauge: CGFloat = 0
     @State private var step = 0
+    @AppStorage("timepay.credit.introSeen") private var creditIntroSeen = false
+    @State private var showIntro = false
 
     var body: some View {
         NavigationStack {
@@ -58,6 +60,16 @@ struct CreditView: View {
                 refresh(animated: true)
                 _ = CreditService.processDailyState(in: modelContext)
                 CreditService.rescheduleCreditIfNeeded(in: modelContext)
+                if !creditIntroSeen, CreditService.debtStatus(in: modelContext) == nil {
+                    showIntro = true
+                }
+            }
+            .sheet(isPresented: $showIntro) {
+                CreditZeroIntroSheet {
+                    creditIntroSeen = true
+                    showIntro = false
+                }
+                .presentationDetents([.large])
             }
         }
     }
@@ -388,5 +400,75 @@ struct CreditView: View {
             PaymentHaptics.error()
         }
         refresh(animated: true)
+    }
+}
+
+// MARK: - Empty intro (no open debt)
+
+private struct CreditZeroIntroSheet: View {
+    var onContinue: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var glow = false
+
+    var body: some View {
+        ZStack {
+            LiquidGlassBackground()
+            VStack(spacing: 22) {
+                Spacer(minLength: 12)
+                ZStack {
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: [TimepayTheme.accentCyan.opacity(0.35), Color.clear],
+                                center: .center,
+                                startRadius: 10,
+                                endRadius: 120
+                            )
+                        )
+                        .frame(width: 220, height: 220)
+                    Image(systemName: "banknote.fill")
+                        .font(.system(size: 84, weight: .bold))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                        .symbolEffect(.pulse, options: .repeating.speed(0.35), isActive: !reduceMotion && glow)
+                        .scaleEffect(glow ? 1 : 0.75)
+                }
+                .frame(height: 200)
+
+                Text("Kredit — wenn Liquidität eng wird")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                Text("Fremdes Geld mit Laufzeit und Zins. Bonität entscheidet. Für nur früher Gehalt nutze „Gehalt vorziehen“ — das ist kein Kredit.")
+                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+
+                Text("Zum Schließen nach unten ziehen")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.accentCyan)
+
+                Spacer()
+                Button {
+                    PaymentHaptics.soft()
+                    onContinue()
+                } label: {
+                    Text("Bonität ansehen")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .foregroundStyle(.black)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(TimepayTheme.accentCyan, in: Capsule())
+                }
+                .buttonStyle(GlassPrimaryButtonStyle())
+                .padding(.horizontal, 8)
+                .padding(.bottom, 12)
+            }
+            .padding(22)
+        }
+        .preferredColorScheme(.dark)
+        .onAppear {
+            withAnimation(TimepayMotion.bloom) { glow = true }
+        }
     }
 }

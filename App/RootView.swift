@@ -42,6 +42,10 @@ struct RootView: View {
     }
 
     var body: some View {
+        rootWithCovers
+    }
+
+    private var rootTabs: some View {
         Group {
             if #available(iOS 18.0, *) {
                 modernTabs
@@ -54,6 +58,10 @@ struct RootView: View {
         .environmentObject(nfcScanner)
         .environment(\.winterAtmosphere, winterOn)
         .preferredColorScheme(.dark)
+    }
+
+    private var rootWithOverlays: some View {
+        rootTabs
         .overlay {
             // One global snow layer for the whole app — paused while card shop is open.
             if winterOn {
@@ -90,45 +98,11 @@ struct RootView: View {
                     .zIndex(50)
             }
         }
-        .onAppear {
-            PaymentService.shared.ensureSeedData(in: modelContext)
-            let prefs = PaymentService.shared.settings(in: modelContext)
-            PaymentSoundPlayer.syncFromSettings(prefs)
-            PaymentHaptics.syncFromSettings(prefs)
-            if let s = settingsRows.first {
-                WinterThemeStore.syncOwnership(
-                    from: {
-                        var d = FetchDescriptor<WalletState>()
-                        d.fetchLimit = 1
-                        return try? modelContext.fetch(d).first
-                    }(),
-                    settings: s
-                )
-            }
-            PaymentRouter.shared.attach(flow: flow, context: modelContext)
-            NFCBridge.shared.attach(flow: flow, context: modelContext)
-            TimepayNotifier.requestPermissionIfNeeded()
-            presentFreezeSettlementIfNeeded()
-            // Heavy work once per session — not on every tab switch.
-            let balanceBefore = PaymentService.shared.balance(in: modelContext)
-            HomeSessionRefresh.runIfNeeded(in: modelContext)
-            let balanceAfter = PaymentService.shared.balance(in: modelContext)
-            if balanceAfter > balanceBefore {
-                let delta = balanceAfter - balanceBefore
-                withAnimation { salaryToast = "+\(delta) Min gutgeschrieben" }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-                    withAnimation { salaryToast = nil }
-                }
-            } else {
-                SalaryService.rescheduleReminder(in: modelContext)
-            }
-            TimepayNotifier.clearEphemeralDeliveredNotifications()
-            maybePresentHowStory()
-            if paymentRouter.wantsFreezeSheet { tab = .home }
-            if paymentRouter.wantsCreditSheet { tab = .home }
-            if paymentRouter.wantsZeitvertragSheet { tab = .home }
-            if paymentRouter.wantsLifeGardenSheet { tab = .home }
-        }
+    }
+
+    private var rootWithLifecycle: some View {
+        rootWithOverlays
+        .onAppear(perform: onAppearRoot)
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { tab = .home }
         }
@@ -210,6 +184,10 @@ struct RootView: View {
                 withAnimation { salaryToast = nil }
             }
         }
+    }
+
+    private var rootWithCovers: some View {
+        rootWithLifecycle
         .fullScreenCover(isPresented: $showFreezeBonus) {
             FreezeBonusCelebrationView(bonusMinutes: freezeBonusMinutes ?? 1) {
                 showFreezeBonus = false
@@ -275,6 +253,45 @@ struct RootView: View {
             let mins = PaymentService.shared.settings(in: modelContext).defaultPayMinutes
             PaymentRouter.shared.presentVolumeConfirm(minutes: max(1, mins))
         }
+    }
+
+    private func onAppearRoot() {
+        PaymentService.shared.ensureSeedData(in: modelContext)
+        let prefs = PaymentService.shared.settings(in: modelContext)
+        PaymentSoundPlayer.syncFromSettings(prefs)
+        PaymentHaptics.syncFromSettings(prefs)
+        if let s = settingsRows.first {
+            WinterThemeStore.syncOwnership(
+                from: {
+                    var d = FetchDescriptor<WalletState>()
+                    d.fetchLimit = 1
+                    return try? modelContext.fetch(d).first
+                }(),
+                settings: s
+            )
+        }
+        PaymentRouter.shared.attach(flow: flow, context: modelContext)
+        NFCBridge.shared.attach(flow: flow, context: modelContext)
+        TimepayNotifier.requestPermissionIfNeeded()
+        presentFreezeSettlementIfNeeded()
+        let balanceBefore = PaymentService.shared.balance(in: modelContext)
+        HomeSessionRefresh.runIfNeeded(in: modelContext)
+        let balanceAfter = PaymentService.shared.balance(in: modelContext)
+        if balanceAfter > balanceBefore {
+            let delta = balanceAfter - balanceBefore
+            withAnimation { salaryToast = "+\(delta) Min gutgeschrieben" }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                withAnimation { salaryToast = nil }
+            }
+        } else {
+            SalaryService.rescheduleReminder(in: modelContext)
+        }
+        TimepayNotifier.clearEphemeralDeliveredNotifications()
+        maybePresentHowStory()
+        if paymentRouter.wantsFreezeSheet { tab = .home }
+        if paymentRouter.wantsCreditSheet { tab = .home }
+        if paymentRouter.wantsZeitvertragSheet { tab = .home }
+        if paymentRouter.wantsLifeGardenSheet { tab = .home }
     }
 
     private func maybePresentHowStory() {

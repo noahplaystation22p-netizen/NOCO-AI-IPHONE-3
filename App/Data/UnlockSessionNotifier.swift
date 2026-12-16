@@ -20,6 +20,7 @@ enum UnlockSessionNotifier {
         content.title = "TIMEPAY"
         content.body = "Nur noch 30 Sekunden — deine Zeit läuft bald ab."
         content.sound = .default
+        content.userInfo = ["timepay": "session-warning"]
 
         let interval = max(1, fire.timeIntervalSinceNow)
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)

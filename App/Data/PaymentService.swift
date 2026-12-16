@@ -1109,6 +1109,9 @@ final class PaymentService {
             TimepaySharedStore.streakCount = settings(in: context).streakCount
         }
         WidgetCenter.shared.reloadAllTimelines()
+        if let context {
+            SmartAlertService.evaluate(in: context)
+        }
     }
 
     func isTopUpLocked(in context: ModelContext) -> Bool {

@@ -12,6 +12,42 @@ enum TimepayNotifier {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
+    /// Clears session / pay ephemerals from Notification Center on app open.
+    /// Quest reminders stay until the user taps them.
+    static func clearEphemeralDeliveredNotifications() {
+        let center = UNUserNotificationCenter.current()
+        center.getDeliveredNotifications { delivered in
+            let remove = delivered.compactMap { note -> String? in
+                let id = note.request.identifier
+                let kind = note.request.content.userInfo["timepay"] as? String
+                if kind == "quest" || id.hasPrefix("timepay.quest.") { return nil }
+                if kind == "ipa-expiry" || id.hasPrefix("timepay.ipa.") { return nil }
+                if kind == "lifegarden" || id.hasPrefix("timepay.lifegarden.") { return nil }
+                if kind == "zeitvertrag" || id.hasPrefix("timepay.zeitvertrag.") { return nil }
+                // Session warnings / end / cooling / salary nudges are ephemeral.
+                if kind == "session-end"
+                    || kind == "session-warning"
+                    || kind == "smart-alert"
+                    || id.hasPrefix("timepay.warning.")
+                    || id.hasPrefix("timepay.smartAlert.")
+                    || id == "timepay.session.endCleanup"
+                    || id.hasPrefix("timepay.cooling.")
+                    || id.hasPrefix("timepay.salary.")
+                    || id.hasPrefix("timepay.schedule.") {
+                    return id
+                }
+                // Default: clear unknown TIMEPAY pay/time alerts, keep quests.
+                if id.hasPrefix("timepay."), kind == nil {
+                    if id.contains("quest") { return nil }
+                    return id
+                }
+                return nil
+            }
+            guard !remove.isEmpty else { return }
+            center.removeDeliveredNotifications(withIdentifiers: remove)
+        }
+    }
+
     static func scheduleCoolingReady(at date: Date, amount: Int) {
         requestPermissionIfNeeded()
         cancelCoolingReady()
@@ -374,33 +410,79 @@ enum TimepayNotifier {
         }
     }
 
-    // MARK: - Life Garden water reminder
+    // MARK: - Life Garden reminders
 
     private static let lifeGardenWaterId = "timepay.lifegarden.water"
+    private static let lifeGardenHarvestId = "timepay.lifegarden.harvest"
+    private static let lifeGardenCareId = "timepay.lifegarden.care"
     private static let lifeGardenLastReminderKey = "timepay.lifegarden.lastWaterReminder"
+    private static let lifeGardenLastHarvestNudgeKey = "timepay.lifegarden.lastHarvestNudge"
+    private static let lifeGardenLastCareNudgeKey = "timepay.lifegarden.lastCareNudge"
 
     @MainActor
     static func rescheduleLifeGardenWaterReminder(in context: ModelContext) {
+        rescheduleLifeGardenReminders(in: context)
+    }
+
+    @MainActor
+    static func rescheduleLifeGardenReminders(in context: ModelContext) {
         requestPermissionIfNeeded()
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [lifeGardenWaterId])
-        guard let plant = LifeGardenService.featuredPlant(in: context), plant.needsWater else { return }
+        let ids = [lifeGardenWaterId, lifeGardenHarvestId, lifeGardenCareId]
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
 
-        let last = UserDefaults.standard.double(forKey: lifeGardenLastReminderKey)
+        let plants = LifeGardenService.allPlants(in: context)
+        guard !plants.isEmpty else { return }
         let now = Date().timeIntervalSince1970
-        // At most ~one gentle nudge per ~20h.
-        if last > 0, now - last < 20 * 3600 { return }
 
-        let content = UNMutableNotificationContent()
-        content.title = "Life Garden"
-        content.body = "\(plant.displayName) könnte etwas Wasser vertragen."
-        content.sound = .default
-        content.userInfo = ["timepay": "lifegarden"]
-        // Gentle delay so opening the app does not instantly ping.
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3 * 3600, repeats: false)
-        UNUserNotificationCenter.current().add(
-            UNNotificationRequest(identifier: lifeGardenWaterId, content: content, trigger: trigger)
-        )
-        UserDefaults.standard.set(now, forKey: lifeGardenLastReminderKey)
+        if let thirsty = plants.first(where: \.needsWater) {
+            let last = UserDefaults.standard.double(forKey: lifeGardenLastReminderKey)
+            if last <= 0 || now - last >= 12 * 3600 {
+                let content = UNMutableNotificationContent()
+                content.title = "Life Garden"
+                content.body = "\(thirsty.displayName) braucht Wasser."
+                content.sound = .default
+                content.userInfo = ["timepay": "lifegarden"]
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2 * 3600, repeats: false)
+                UNUserNotificationCenter.current().add(
+                    UNNotificationRequest(identifier: lifeGardenWaterId, content: content, trigger: trigger)
+                )
+                UserDefaults.standard.set(now, forKey: lifeGardenLastReminderKey)
+            }
+        }
+
+        if let ripe = plants.first(where: \.canHarvest) {
+            let last = UserDefaults.standard.double(forKey: lifeGardenLastHarvestNudgeKey)
+            if last <= 0 || now - last >= 16 * 3600 {
+                let content = UNMutableNotificationContent()
+                content.title = "Life Garden · Ernte"
+                content.body = "\(ripe.displayName) ist erntereif — tippen zum Ernten (+1 Min)."
+                content.sound = .default
+                content.userInfo = ["timepay": "lifegarden"]
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 45 * 60, repeats: false)
+                UNUserNotificationCenter.current().add(
+                    UNNotificationRequest(identifier: lifeGardenHarvestId, content: content, trigger: trigger)
+                )
+                UserDefaults.standard.set(now, forKey: lifeGardenLastHarvestNudgeKey)
+            }
+        }
+
+        // Soft daily care nudge if any plant exists and none need urgent water/harvest.
+        if !plants.contains(where: \.needsWater), !plants.contains(where: \.canHarvest) {
+            let last = UserDefaults.standard.double(forKey: lifeGardenLastCareNudgeKey)
+            if last <= 0 || now - last >= 22 * 3600 {
+                let name = LifeGardenService.featuredPlant(in: context)?.displayName ?? "Deine Pflanze"
+                let content = UNMutableNotificationContent()
+                content.title = "Life Garden"
+                content.body = "\(name) freut sich über einen kurzen Besuch."
+                content.sound = .default
+                content.userInfo = ["timepay": "lifegarden"]
+                let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 8 * 3600, repeats: false)
+                UNUserNotificationCenter.current().add(
+                    UNNotificationRequest(identifier: lifeGardenCareId, content: content, trigger: trigger)
+                )
+                UserDefaults.standard.set(now, forKey: lifeGardenLastCareNudgeKey)
+            }
+        }
     }
 }
 

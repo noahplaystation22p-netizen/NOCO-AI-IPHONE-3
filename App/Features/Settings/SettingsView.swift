@@ -55,6 +55,7 @@ struct SettingsView: View {
     @State private var showZeitvertrag = false
     @State private var showLifeGarden = false
     @State private var showSalaryAdvance = false
+    @State private var showSmartAlerts = false
 
     var body: some View {
         settingsScroll
@@ -108,6 +109,10 @@ struct SettingsView: View {
                 },
                 onSavingsCancel: { showSavingsIntro = false }
             ))
+            .sheet(isPresented: $showSmartAlerts) {
+                SmartAlertsSettingsView()
+                    .presentationDetents([.large])
+            }
             .modifier(SettingsGuardSheetsModifier(
                 modelContext: modelContext,
                 dailyLimit: $dailyLimit,
@@ -203,6 +208,7 @@ struct SettingsView: View {
                 earnSection
                 controlSection
                 automationSection
+                alertsSection
                 paySection
                 shortcutsSection
                 dataSection
@@ -528,6 +534,33 @@ struct SettingsView: View {
     }
 
     /// Pay-Defaults + NFC + Sounds (früher Wallet-Pay + Zahlungstechnik).
+    private var alertsSection: some View {
+        CollapsibleSettingsSection(
+            title: "Erinnerungen",
+            subtitle: "Limit · Guthaben",
+            icon: "bell.badge.fill",
+            storageKey: "timepay.konto.alerts",
+            defaultExpanded: false
+        ) {
+            helpable("Wenn Tageslimit oder Kontostand niedrig werden — Schwellen einzeln wählen.") {
+                Button { showSmartAlerts = true } label: {
+                    settingsNavRow(
+                        icon: "bell.badge",
+                        title: "Smarte Erinnerungen",
+                        subtitle: smartAlertsSubtitle
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var smartAlertsSubtitle: String {
+        let dailyOn = SmartAlertService.dailySlots.filter(\.enabled).count
+        let balOn = SmartAlertService.balanceSlots.filter(\.enabled).count
+        return "Limit \(dailyOn)/3 · Konto \(balOn)/3 aktiv"
+    }
+
     private var paySection: some View {
         CollapsibleSettingsSection(
             title: "Bezahlen",
@@ -641,7 +674,38 @@ struct SettingsView: View {
                 )
             }
             .buttonStyle(.plain)
+            softDivider
+            ipaExpiryRow
         }
+    }
+
+    private var ipaExpiryRow: some View {
+        let status = IPAExpiryService.status()
+        return HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "calendar.badge.clock")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(TimepayTheme.accentCyan)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                if let status {
+                    Text(status.line)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("\(status.sourceLabel) · \(status.expirationDate.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                } else {
+                    Text("IPA-Ablauf nicht lesbar")
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("Kein Provisioning-Profil gefunden — Ablaufdatum wird nicht geschätzt.")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
     }
 
     private var aboutSection: some View {

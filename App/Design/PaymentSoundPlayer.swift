@@ -32,32 +32,22 @@ final class PaymentSoundPlayer {
         let gen = playGeneration
         switch paySoundId {
         case "ping":
-            playResource("ping") {
-                self.playBundled("payment_success", volumeScale: 0.95, rate: 1.25) {
-                    self.system(1109)
-                }
-            }
+            // Short, bright single blip — not the soft wav.
+            system(1057)
+            after(0.04, generation: gen) { self.system(1110) }
         case "soft":
-            playBundled("payment_success", volumeScale: 0.45, rate: 0.82) {
+            // Known-good soft profile — single wav, light follow-up (no stacked delays).
+            playBundled("payment_success", volumeScale: 0.48, rate: 0.84) {
                 self.system(1109)
-                self.after(0.16, generation: gen) { self.system(1113) }
             }
         case "cash":
-            playBundled("payment_success", volumeScale: 1.0, rate: 1.05) {
-                self.system(1109)
-                self.after(0.1, generation: gen) { self.system(1114) }
-            }
-            after(0.18, generation: gen) {
-                self.playBundled("payment_success", volumeScale: 0.7, rate: 1.35) {
-                    self.system(1114)
-                }
-            }
-        default:
-            playResource("payment_success") {
-                self.system(1109)
-                self.after(0.11, generation: gen) { self.system(1113) }
-                self.after(0.28, generation: gen) { self.system(1114) }
-            }
+            // Register-like: two distinct system tones, tightly timed.
+            system(1113)
+            after(0.09, generation: gen) { self.system(1114) }
+        default: // chime
+            // Short melodic pair — no triple cascade lag.
+            system(1103)
+            after(0.08, generation: gen) { self.system(1105) }
         }
     }
 

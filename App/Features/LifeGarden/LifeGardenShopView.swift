@@ -17,9 +17,13 @@ struct LifeGardenShopView: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Alles mit TIMEPAY-Minuten. Pflege bleibt entspannt — nichts stirbt.")
+                    Text("Minuten = Währung. Für eine neue Pflanze brauchst du Samen + Erde + Topf. Wasser zum Gießen. Nichts stirbt — ohne Wasser wächst sie nur langsamer.")
                         .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(TimepayTheme.textSecondary)
+
+                    Text("Tipp: Auto-Gießen im Garten kauft Wasser von allein (5 Min).")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
 
                     HStack {
                         Text("Guthaben")

@@ -64,6 +64,11 @@ final class PaymentRouter: ObservableObject {
         NotificationCenter.default.post(name: .timepayPresentQuestsTab, object: nil)
     }
 
+    /// Bring Home to the front (e.g. smart-alert tap).
+    func requestHomeTab() {
+        NotificationCenter.default.post(name: .timepayPresentHome, object: nil)
+    }
+
     func clearQuestsTabRequest() {
         wantsQuestsTab = false
     }

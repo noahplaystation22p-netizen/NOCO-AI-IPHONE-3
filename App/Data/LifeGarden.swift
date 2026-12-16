@@ -18,6 +18,11 @@ final class GardenPlant {
     var soilId: String
     var createdAt: Double
     var isFeatured: Bool
+    /// 0…100 — builds after blooming toward a harvest.
+    var fruitCharge: Int = 0
+    var lastHarvestAt: Double = 0
+    /// Care quality: watering thirsty plants + fertilizing.
+    var careScore: Int = 0
 
     init(
         id: UUID = UUID(),
@@ -40,6 +45,9 @@ final class GardenPlant {
         self.soilId = soilId
         self.createdAt = now
         self.isFeatured = false
+        self.fruitCharge = 0
+        self.lastHarvestAt = 0
+        self.careScore = 0
     }
 
     var stage: GardenStage {
@@ -62,6 +70,14 @@ final class GardenPlant {
     }
 
     var needsWater: Bool { waterLevel < 35 }
+
+    var canHarvest: Bool {
+        stage == .blooming && fruitCharge >= 100
+    }
+
+    var ageDays: Int {
+        max(0, Int((Date().timeIntervalSince1970 - createdAt) / 86_400.0))
+    }
 }
 
 @Model

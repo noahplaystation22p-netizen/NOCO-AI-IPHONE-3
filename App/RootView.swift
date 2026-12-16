@@ -25,6 +25,7 @@ struct RootView: View {
     @State private var showNFCPayGate = false
     @State private var autoDonateMinutes: Int?
     @State private var showAutoDonateCelebration = false
+    @Environment(\.scenePhase) private var scenePhase
 
     private var winterOn: Bool {
         let s = settingsRows.first
@@ -104,50 +105,29 @@ struct RootView: View {
                     settings: s
                 )
             }
-            _ = PaymentService.shared.todaySpent(in: modelContext)
-            PaymentService.shared.syncSharedBalance(in: modelContext)
-            presentFreezeSettlementIfNeeded()
-            PreBookingService.refreshStatuses(in: modelContext)
-            ActiveSessionStore.shared.reloadFromDefaults()
             PaymentRouter.shared.attach(flow: flow, context: modelContext)
             NFCBridge.shared.attach(flow: flow, context: modelContext)
             TimepayNotifier.requestPermissionIfNeeded()
-            ActiveSessionStore.shared.cleanupExpiredSessions()
-            let paid = SalaryService.applyIfNeeded(in: modelContext)
-            if paid > 0 {
-                withAnimation { salaryToast = "Gehalt +\(paid) Min" }
+            presentFreezeSettlementIfNeeded()
+            // Heavy work once per session — not on every tab switch.
+            let balanceBefore = PaymentService.shared.balance(in: modelContext)
+            HomeSessionRefresh.runIfNeeded(in: modelContext)
+            let balanceAfter = PaymentService.shared.balance(in: modelContext)
+            if balanceAfter > balanceBefore {
+                let delta = balanceAfter - balanceBefore
+                withAnimation { salaryToast = "+\(delta) Min gutgeschrieben" }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
                     withAnimation { salaryToast = nil }
                 }
             } else {
                 SalaryService.rescheduleReminder(in: modelContext)
             }
-            let streak = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
-            if streak.awarded {
-                withAnimation { salaryToast = "Streak +\(streak.bonusMinutes) Min" }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                    withAnimation { salaryToast = nil }
-                }
-            }
-            TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
-            _ = CreditService.processDailyState(in: modelContext)
-            CreditService.rescheduleCreditIfNeeded(in: modelContext)
-            ZeitvertragService.processOnLaunch(in: modelContext)
-            LifeGardenService.tickGrowth(in: modelContext)
-            _ = TimepayAutomation.applyDailyDonateIfNeeded(in: modelContext)
+            TimepayNotifier.clearEphemeralDeliveredNotifications()
             maybePresentHowStory()
-            if paymentRouter.wantsFreezeSheet {
-                tab = .home
-            }
-            if paymentRouter.wantsCreditSheet {
-                tab = .home
-            }
-            if paymentRouter.wantsZeitvertragSheet {
-                tab = .home
-            }
-            if paymentRouter.wantsLifeGardenSheet {
-                tab = .home
-            }
+            if paymentRouter.wantsFreezeSheet { tab = .home }
+            if paymentRouter.wantsCreditSheet { tab = .home }
+            if paymentRouter.wantsZeitvertragSheet { tab = .home }
+            if paymentRouter.wantsLifeGardenSheet { tab = .home }
         }
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { tab = .home }
@@ -167,6 +147,9 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentLifeGarden)) { _ in
             tab = .home
         }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayPresentHome)) { _ in
+            tab = .home
+        }
         .onChange(of: paymentRouter.wantsNFCPaySheet) { _, wants in
             if wants {
                 tab = .home
@@ -176,6 +159,19 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentNFCPay)) { _ in
             tab = .home
             presentNFCPayGateIfRequested()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                HomeSessionRefresh.runIfNeeded(in: modelContext)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayFeedbackToast)) { note in
+            let text = (note.userInfo?["text"] as? String) ?? ""
+            guard !text.isEmpty else { return }
+            withAnimation { salaryToast = text }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                withAnimation { salaryToast = nil }
+            }
         }
         .onChange(of: paymentRouter.wantsQuestsTab) { _, wants in
             if wants {

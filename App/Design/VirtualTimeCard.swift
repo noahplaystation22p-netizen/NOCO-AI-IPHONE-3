@@ -33,7 +33,9 @@ struct VirtualTimeCard: View {
     }
 
     private var primaryText: Color {
-        skin.metallic && skin.id == "platinum" ? Color(red: 0.12, green: 0.14, blue: 0.2) : .white
+        skin.metallic && (skin.id == "platinum" || skin.id == "pearl" || skin.id == "silver")
+            ? Color(red: 0.12, green: 0.14, blue: 0.2)
+            : .white
     }
 
     private var secondaryText: Color {
@@ -45,14 +47,14 @@ struct VirtualTimeCard: View {
             let width = geo.size.width
             let height = width / cardAspect
 
-            // Animated shine only when requested — shop lists use a static frame (no TimelineView).
+            // Absolute-time shine — cosine ease so turnarounds stay smooth across tab switches / relaunch.
             Group {
                 if animatesShine {
-                    TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { context in
                         let t = context.date.timeIntervalSinceReferenceDate
                         cardFaces(
-                            phase: Self.pingPongSweep(at: t, period: 3.6),
-                            glow: 0.45 + 0.45 * sin(t * 1.25)
+                            phase: Self.smoothSweep(at: t, period: 4.2),
+                            glow: 0.52 + 0.38 * (0.5 + 0.5 * sin(t * (.pi * 2 / 4.2)))
                         )
                     }
                 } else {
@@ -173,9 +175,11 @@ struct VirtualTimeCard: View {
         }
     }
 
-    private static func pingPongSweep(at t: TimeInterval, period: Double) -> Double {
-        let u = t.truncatingRemainder(dividingBy: period) / period
-        return u < 0.5 ? (u * 2.0) : (2.0 - u * 2.0)
+    /// Cosine ping-pong (0→1→0) — velocity reaches 0 at the ends, no linear kink.
+    private static func smoothSweep(at t: TimeInterval, period: Double) -> Double {
+        let p = max(0.5, period)
+        let u = t.truncatingRemainder(dividingBy: p) / p
+        return 0.5 - 0.5 * cos(u * 2 * .pi)
     }
 
     private var frontContent: some View {
@@ -201,11 +205,13 @@ struct VirtualTimeCard: View {
             Spacer(minLength: 4)
 
             Text(formattedCardNumber)
-                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                .font(.system(size: 14, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(primaryText.opacity(0.92))
-                .tracking(1.2)
-                .minimumScaleFactor(0.75)
+                .tracking(2.0)
+                .kerning(1.1)
+                .minimumScaleFactor(0.7)
                 .lineLimit(1)
+                .fixedSize(horizontal: false, vertical: true)
 
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -215,9 +221,11 @@ struct VirtualTimeCard: View {
                         .foregroundStyle(secondaryText)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text("\(displayed)")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                             .foregroundStyle(primaryText)
                             .contentTransition(.numericText())
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text("MIN")
                             .font(.system(size: 11, weight: .bold, design: .rounded))
                             .foregroundStyle(skin.accent.opacity(0.95))
@@ -229,12 +237,14 @@ struct VirtualTimeCard: View {
                     Text("VALID")
                         .font(.system(size: 8, weight: .bold, design: .rounded))
                         .foregroundStyle(secondaryText.opacity(0.8))
-                    Text("∞")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Text("OPEN")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
                         .foregroundStyle(primaryText.opacity(0.75))
-                    Text("••\(last4)")
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .tracking(0.8)
+                    Text("•• \(last4)")
+                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(secondaryText)
+                        .tracking(0.6)
                 }
             }
         }

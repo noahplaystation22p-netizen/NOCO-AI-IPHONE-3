@@ -57,7 +57,7 @@ struct SalaryAdvanceSheet: View {
             Text("Dein Gehalt — nur früher")
                 .font(.system(size: 24, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
-            Text("Du bekommst die Minuten jetzt, zahlst eine Flat-Gebühr, und am nächsten Gehaltstag kommen 0 Min. Kein Kredit, keine Tilgung.")
+            Text("Du holst das nächste noch offene Gehalt vor. Flat-Gebühr jetzt, an diesem Gehaltstag dann 0 Min. Kein Kredit.")
                 .font(.system(size: 14, weight: .medium, design: .rounded))
                 .foregroundStyle(TimepayTheme.textSecondary)
         }
@@ -83,9 +83,13 @@ struct SalaryAdvanceSheet: View {
                 detailRow("Jetzt aufs Konto", "+\(q.grossMinutes) Min")
                 detailRow("Gebühr (\(q.feePercent)%)", "−\(q.feeMinutes) Min")
                 detailRow("Netto", "+\(q.netMinutes) Min")
-                detailRow("Nächster Gehaltstag", "0 Min · \(q.nextPaydayLabel)")
+                detailRow("Dieser Payday fällt aus", "0 Min · \(q.nextPaydayLabel)")
 
-                if !gate.ok {
+                if gate.ok {
+                    Text(gate.message)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(TimepayTheme.accentCyan)
+                } else {
                     Text(gate.message)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.orange)

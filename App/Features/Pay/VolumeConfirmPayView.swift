@@ -64,6 +64,10 @@ struct VolumeConfirmPayView: View {
         max(0, PaymentService.shared.balance(in: modelContext) - minutes)
     }
 
+    private var openQuestSummary: (mustDo: Int, required: Int, total: Int) {
+        QuestPaymentGate.openQuestSummary(in: modelContext)
+    }
+
     var body: some View {
         ZStack {
             ZStack {
@@ -100,6 +104,44 @@ struct VolumeConfirmPayView: View {
                     .accessibilityLabel("Schließen")
                 }
                 .padding(.horizontal, 20)
+
+                if openQuestSummary.total > 0 && (phase == .awaitVolume || phase == .preparing) {
+                    Button {
+                        PaymentHaptics.warning()
+                        PaymentRouter.shared.requestQuestsTab()
+                        forceClose()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: openQuestSummary.mustDo > 0 ? "exclamationmark.lock.fill" : "checklist")
+                                .font(.system(size: 13, weight: .bold))
+                            Text(openQuestSummary.mustDo > 0
+                                 ? (openQuestSummary.mustDo == 1 ? "1× Unbedingt offen" : "\(openQuestSummary.mustDo)× Unbedingt offen")
+                                 : (openQuestSummary.required == 1 ? "1 Quest offen" : "\(openQuestSummary.required) Quests offen"))
+                                .font(.system(size: 13, weight: .bold, design: .rounded))
+                            Spacer(minLength: 4)
+                            Text("Zu Quests")
+                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .opacity(0.9)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(
+                            LinearGradient(
+                                colors: openQuestSummary.mustDo > 0
+                                    ? [Color.orange.opacity(0.9), Color.red.opacity(0.7)]
+                                    : [TimepayTheme.accentCyan.opacity(0.8), TimepayTheme.accentBlue.opacity(0.7)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            ),
+                            in: Capsule()
+                        )
+                        .padding(.horizontal, 20)
+                    }
+                    .buttonStyle(.plain)
+                }
 
                 // Keep hero high so Face ID sheet doesn't cover the morph.
                 Spacer(minLength: 8)
@@ -612,7 +654,7 @@ struct VolumeConfirmPayView: View {
         withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .coolingReady
         }
-        PaymentHaptics.successCascade()
+        PaymentFeedback.success(playSound: true)
     }
 
     @MainActor
@@ -672,8 +714,11 @@ struct VolumeConfirmPayView: View {
             } else {
                 let dest = PostPayDestination(rawValue: settings.postPayDestination) ?? .stay
                 if dest == .stay || cooled {
+                    PayVolumeCoordinator.restoreIfNeeded(force: true)
                     scheduleAutoClose(after: 1.05)
                 } else {
+                    // Soft start for TikTok / Instagram / YouTube via public MPVolumeView.
+                    PayVolumeCoordinator.applyQuietForSocialApp()
                     scheduleExitToHome(after: 0.45)
                 }
             }
@@ -697,7 +742,7 @@ struct VolumeConfirmPayView: View {
         withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .success
         }
-        PaymentHaptics.successCascade()
+        PaymentFeedback.success(playSound: true)
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playSuccess()
         }
@@ -708,6 +753,7 @@ struct VolumeConfirmPayView: View {
 
     private func cancelPay() {
         volume.stop()
+        PayVolumeCoordinator.restoreIfNeeded(force: true)
         PaymentHaptics.error()
         if PaymentService.shared.settings(in: modelContext).soundEnabled {
             PaymentSoundPlayer.shared.playCancel()

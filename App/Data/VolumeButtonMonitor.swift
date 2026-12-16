@@ -27,7 +27,8 @@ final class VolumeButtonMonitor: ObservableObject {
         isRunning = true
         activateSession()
         keepSessionAlive()
-        // Park mid-range so both Lauter and Leiser always produce deltas.
+        // Remember user volume, then park mid-range so both Lauter and Leiser produce deltas.
+        PayVolumeCoordinator.captureBeforePay()
         SystemVolume.center()
         lastVolume = 0.5
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in

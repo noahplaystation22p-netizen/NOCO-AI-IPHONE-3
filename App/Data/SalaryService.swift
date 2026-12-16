@@ -116,6 +116,7 @@ enum SalaryService {
         try? context.save()
         PaymentService.shared.syncSharedBalance(in: context)
         TimepayNotifier.notifySalaryReceived(amount: amount, frequencyTitle: freq.title)
+        _ = LifeGardenService.runAutoWaterIfNeeded(in: context)
         rescheduleReminder(in: context)
         return amount
     }
@@ -192,6 +193,7 @@ struct SalaryAdvanceQuote: Equatable {
     var grossMinutes: Int
     var feeMinutes: Int
     var feePercent: Int
+    /// Period that will be skipped (marked paid) — may be the next unpaid period, not “today”.
     var periodKey: String
     var frequencyTitle: String
     var nextPaydayLabel: String
@@ -215,49 +217,71 @@ enum SalaryAdvanceService {
         return max(1, Int((Double(amount) * Double(pct) / 100.0).rounded(.up)))
     }
 
+    /// Next *future* payday whose period is not yet paid or advanced.
+    static func targetUnpaidPeriod(
+        in context: ModelContext,
+        now: Date = Date()
+    ) -> (key: String, payday: Date)? {
+        let settings = PaymentService.shared.settings(in: context)
+        guard settings.salaryEnabled, settings.salaryAmountMinutes > 0 else { return nil }
+        let freq = SalaryFrequency(rawValue: settings.salaryFrequency) ?? .weekly
+
+        var cursor = now
+        for _ in 0..<6 {
+            guard let payday = SalaryService.nextPayDate(from: cursor, frequency: freq, settings: settings) else {
+                return nil
+            }
+            // Always target a payday still in the future.
+            let fire = payday > now ? payday : (SalaryService.nextPayDate(
+                from: payday.addingTimeInterval(60),
+                frequency: freq,
+                settings: settings
+            ) ?? payday)
+            let key = SalaryService.periodKey(for: freq, date: fire, settings: settings)
+            let alreadyPaid = settings.salaryLastPaidKey == key
+            let alreadyAdvanced = settings.salaryAdvancePeriodKey == key
+            if !alreadyPaid, !alreadyAdvanced, fire > now {
+                return (key, fire)
+            }
+            cursor = fire.addingTimeInterval(60)
+        }
+        return nil
+    }
+
     static func quote(in context: ModelContext) -> SalaryAdvanceQuote? {
         let settings = PaymentService.shared.settings(in: context)
         guard settings.salaryEnabled, settings.salaryAmountMinutes > 0 else { return nil }
         let freq = SalaryFrequency(rawValue: settings.salaryFrequency) ?? .weekly
         let amount = settings.salaryAmountMinutes
-        let key = SalaryService.periodKey(for: freq, settings: settings)
-        let next = SalaryService.nextPayDate(from: Date(), frequency: freq, settings: settings)
-        let nextLabel: String
-        if let next {
-            nextLabel = next.formatted(date: .abbreviated, time: .shortened)
-        } else {
-            nextLabel = SalaryService.scheduleSummary(frequency: freq, settings: settings)
-        }
+        guard let target = targetUnpaidPeriod(in: context) else { return nil }
         return SalaryAdvanceQuote(
             grossMinutes: amount,
             feeMinutes: feeMinutes(amount: amount, frequency: freq),
             feePercent: feePercent(for: freq),
-            periodKey: key,
+            periodKey: target.key,
             frequencyTitle: freq.title,
-            nextPaydayLabel: nextLabel
+            nextPaydayLabel: target.payday.formatted(date: .abbreviated, time: .shortened)
         )
     }
 
     static func availability(in context: ModelContext) -> (ok: Bool, message: String) {
         let settings = PaymentService.shared.settings(in: context)
         guard settings.salaryEnabled else {
-            return (false, "Gehalt ist aus — zuerst unter Verdienen einschalten")
+            return (false, "Gehalt ist aus — unter Verdienen einschalten")
         }
         guard settings.salaryAmountMinutes > 0 else {
             return (false, "Gehaltbetrag fehlt")
         }
-        let freq = SalaryFrequency(rawValue: settings.salaryFrequency) ?? .weekly
-        let key = SalaryService.periodKey(for: freq, settings: settings)
-        if settings.salaryLastPaidKey == key {
-            return (false, "Dieses Gehalt ist schon da — nächste Periode abwarten")
+        if let target = targetUnpaidPeriod(in: context) {
+            return (true, "Vorschuss für \(target.payday.formatted(date: .abbreviated, time: .omitted))")
         }
-        if settings.salaryAdvancePeriodKey == key {
-            return (false, "Schon vorgezogen — warte bis nach dem übersprungenen Gehaltstag")
+        if !settings.salaryAdvancePeriodKey.isEmpty {
+            return (false, "Dieses Gehalt wurde schon vorgezogen — warte auf die nächste Periode")
         }
-        return (true, "Bereit")
+        return (false, "Kein zukünftiges Gehalt zum Vorziehen gefunden")
     }
 
-    /// Credits full salary now, charges flat fee, marks period paid so the next payday is 0.
+    /// Credits full salary now, charges flat fee, marks the target period paid so that payday is 0.
     @discardableResult
     static func takeAdvance(in context: ModelContext) -> (ok: Bool, message: String) {
         let gate = availability(in: context)
@@ -280,7 +304,6 @@ enum SalaryAdvanceService {
             note: "Gebühr Gehalt vorziehen (\(q.feePercent)%)",
             in: context
         )
-        // Fee should always succeed after credit; if wallet was empty before, credit covers it.
         settings.salaryLastPaidKey = q.periodKey
         settings.salaryAdvancePeriodKey = q.periodKey
         try? context.save()
@@ -290,7 +313,7 @@ enum SalaryAdvanceService {
         let feeTaken = fee.amountMinutes
         return (
             true,
-            "+\(q.grossMinutes) Min jetzt · −\(feeTaken) Min Gebühr · nächster Gehaltstag 0 Min"
+            "+\(q.grossMinutes) Min jetzt · −\(feeTaken) Min Gebühr · Gehalt am \(q.nextPaydayLabel) = 0 Min"
         )
     }
 }

@@ -8,9 +8,18 @@ struct LedgerListView: View {
     @State private var dragOffset: CGFloat = 0
     @State private var atTop = true
     @State private var filter: LedgerFilter = .all
+    @State private var searchText = ""
 
     private var filteredTransactions: [LedgerTransaction] {
-        transactions.filter { LedgerLabels.matches(filter, tx: $0) }
+        let base = transactions.filter { LedgerLabels.matches(filter, tx: $0) }
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return base }
+        return base.filter { tx in
+            let title = LedgerLabels.title(for: tx)
+            let note = tx.note ?? ""
+            return title.localizedCaseInsensitiveContains(q)
+                || note.localizedCaseInsensitiveContains(q)
+        }
     }
 
     private var selectedTx: LedgerTransaction? {
@@ -50,6 +59,21 @@ struct LedgerListView: View {
                 .padding(.bottom, 8)
 
                 filterChips
+
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(TimepayTheme.textSecondary)
+                    TextField("Suche Quest, Gehalt, Garten…", text: $searchText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.white.opacity(0.08), in: Capsule())
+                .padding(.horizontal, 22)
+                .padding(.bottom, 6)
 
                 if transactions.isEmpty {
                     Spacer()
@@ -93,11 +117,12 @@ struct LedgerListView: View {
                         atTop = minY >= -2
                     }
                     .simultaneousGesture(
-                        DragGesture(minimumDistance: 24)
+                        DragGesture(minimumDistance: 28)
                             .onChanged { value in
-                                // Only pull-down dismiss chrome — never steal normal upward scrolling.
-                                guard atTop, value.translation.height > 8,
-                                      abs(value.translation.height) > abs(value.translation.width) else {
+                                // Only pull-down to dismiss — upward scroll must never close the sheet.
+                                guard atTop,
+                                      value.translation.height > 12,
+                                      abs(value.translation.height) > abs(value.translation.width) * 1.2 else {
                                     dragOffset = 0
                                     return
                                 }
@@ -105,11 +130,7 @@ struct LedgerListView: View {
                             }
                             .onEnded { value in
                                 let pull = value.translation.height
-                                let flick = value.predictedEndTranslation.height
-                                // Fast flick upward while at top also dismisses (sheet-away).
-                                let dismissDown = atTop && pull > 100
-                                let dismissFlickUp = atTop && pull < -20 && flick < -160
-                                if dismissDown || dismissFlickUp {
+                                if atTop, pull > 110 {
                                     PaymentHaptics.soft()
                                     dismiss()
                                 }
@@ -167,7 +188,7 @@ struct LedgerListView: View {
 }
 
 enum LedgerFilter: String, CaseIterable, Identifiable {
-    case all, pay, quest, streak, credit, freeze, donate
+    case all, pay, quest, salary, garden, streak, credit, freeze, donate
 
     var id: String { rawValue }
 
@@ -176,6 +197,8 @@ enum LedgerFilter: String, CaseIterable, Identifiable {
         case .all: return "Alle"
         case .pay: return "Zahlung"
         case .quest: return "Quest"
+        case .salary: return "Gehalt"
+        case .garden: return "Garten"
         case .streak: return "Streak"
         case .credit: return "Kredit"
         case .freeze: return "Freeze"
@@ -191,6 +214,10 @@ enum LedgerFilter: String, CaseIterable, Identifiable {
             return title == "Zahlung"
         case .quest:
             return title == "Quest"
+        case .salary:
+            return title == "Gehalt"
+        case .garden:
+            return title == "Garten"
         case .streak:
             return title == "Streak"
         case .credit:

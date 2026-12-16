@@ -15,4 +15,7 @@ extension Notification.Name {
     static let timepayAutoDonateCompleted = Notification.Name("timepay.autoDonateCompleted")
     static let timepayPresentZeitvertrag = Notification.Name("timepay.presentZeitvertrag")
     static let timepayPresentLifeGarden = Notification.Name("timepay.presentLifeGarden")
+    static let timepayPresentHome = Notification.Name("timepay.presentHome")
+    /// Unified toast: userInfo text (String), ok (Bool).
+    static let timepayFeedbackToast = Notification.Name("timepay.feedbackToast")
 }

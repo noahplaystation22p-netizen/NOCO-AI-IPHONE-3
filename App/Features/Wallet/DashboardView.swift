@@ -8,6 +8,7 @@ struct DashboardView: View {
     @EnvironmentObject private var flow: PaymentFlowModel
     @ObservedObject private var paymentRouter = PaymentRouter.shared
     @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
+    @Query(sort: \GardenPlant.createdAt) private var gardenPlants: [GardenPlant]
     @AppStorage(HomeLayoutStore.storageKey) private var homeLayoutRaw = ""
     @State private var showLedger = false
     @State private var showLearnHub = false
@@ -24,6 +25,8 @@ struct DashboardView: View {
     @State private var showZeitvertrag = false
     @State private var showLifeGarden = false
     @State private var showSalaryAdvance = false
+    @State private var showLuckWheel = false
+    @State private var showWeeklyReview = false
     @State private var appeared = false
     @State private var streakHoldExpand = false
     @State private var streakCelebrate = false
@@ -68,6 +71,20 @@ struct DashboardView: View {
         QuestPaymentGate.pendingMustDo(in: modelContext).count
     }
 
+    private var openRequiredCount: Int {
+        QuestPaymentGate.pendingRequired(in: modelContext).count
+    }
+
+    private var openQuestTotal: Int {
+        let s = QuestPaymentGate.openQuestSummary(in: modelContext)
+        return s.total
+    }
+
+    private var plantThirsty: Bool {
+        let featured = gardenPlants.first(where: \.isFeatured) ?? gardenPlants.first
+        return featured?.needsWater == true
+    }
+
     private var openDebt: (principal: Int, repay: Int, due: Date)? {
         CreditService.openDebt(in: modelContext)
     }
@@ -100,8 +117,12 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
 
-                if openMustDoCount > 0 {
-                    mustDoChip
+                todayStrip
+
+                stickyTopThree
+
+                if openQuestTotal > 0 {
+                    questOpenChip
                 }
 
                 priorityAlertIfNeeded
@@ -156,15 +177,11 @@ struct DashboardView: View {
             DonateView()
                 .presentationDetents([.medium, .large])
         }
-        .sheet(isPresented: $showStreakMenu) {
+        .fullScreenCover(isPresented: $showStreakMenu) {
             StreakDetailSheet()
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
         }
-        .sheet(isPresented: $showStreakIntro) {
+        .fullScreenCover(isPresented: $showStreakIntro) {
             StreakZeroIntroSheet()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showCustomize) {
             HomeCustomizeSheet()
@@ -204,6 +221,14 @@ struct DashboardView: View {
         .sheet(isPresented: $showSalaryAdvance) {
             SalaryAdvanceSheet()
                 .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showLuckWheel) {
+            LuckWheelView()
+                .presentationDetents([.large])
+        }
+        .sheet(isPresented: $showWeeklyReview) {
+            WeeklyGeschafftSheet()
+                .presentationDetents([.medium, .large])
         }
         .onChange(of: paymentRouter.wantsFreezeSheet) { _, wants in
             if wants { presentFreezeIfRequested() }
@@ -253,15 +278,89 @@ struct DashboardView: View {
         }
     }
 
-    private var mustDoChip: some View {
+    private var todayStrip: some View {
+        HStack(spacing: 8) {
+            todayPill("\(dailyRemaining)", "Limit") {
+                PaymentHaptics.light()
+                flash("Heute noch \(dailyRemaining) Min vom Limit", success: true)
+            }
+            todayPill("\(balance)", "Konto") {
+                showLedger = true
+            }
+            todayPill(openRequiredCount > 0 ? "\(openRequiredCount)" : "✓", openRequiredCount > 0 ? "Quests" : "Quests") {
+                PaymentRouter.shared.requestQuestsTab()
+            }
+            todayPill(plantThirsty ? "!" : "OK", "Garten") {
+                showLifeGarden = true
+            }
+        }
+    }
+
+    private func todayPill(_ value: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 2) {
+                Text(value)
+                    .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(label)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 10)
+            .background(
+                Capsule()
+                    .fill(TimepayTheme.accentCyan.opacity(0.16))
+                    .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.4), lineWidth: 1))
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var stickyTopThree: some View {
+        HStack(spacing: 8) {
+            stickyTile("building.columns.fill", "Sparen") { openSavings() }
+            stickyTile("banknote", "Kredit") { showCredit = true }
+            stickyTile("leaf.fill", "Garten") { showLifeGarden = true }
+        }
+    }
+
+    private func stickyTile(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            PaymentHaptics.light()
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(
+                Capsule()
+                    .fill(Color.white.opacity(0.08))
+                    .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.35), lineWidth: 1))
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var questOpenChip: some View {
         Button {
             PaymentHaptics.warning()
             PaymentRouter.shared.requestQuestsTab()
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.lock.fill")
+                Image(systemName: openMustDoCount > 0 ? "exclamationmark.lock.fill" : "checklist")
                     .font(.system(size: 13, weight: .bold))
-                Text(openMustDoCount == 1 ? "1× Unbedingt offen" : "\(openMustDoCount)× Unbedingt offen")
+                Text(questChipTitle)
                     .font(.system(size: 13, weight: .bold, design: .rounded))
                 Spacer(minLength: 4)
                 Text("Zu Quests")
@@ -275,7 +374,9 @@ struct DashboardView: View {
             .padding(.vertical, 10)
             .background(
                 LinearGradient(
-                    colors: [Color.orange.opacity(0.85), Color.red.opacity(0.65)],
+                    colors: openMustDoCount > 0
+                        ? [Color.orange.opacity(0.85), Color.red.opacity(0.65)]
+                        : [TimepayTheme.accentCyan.opacity(0.75), TimepayTheme.accentBlue.opacity(0.65)],
                     startPoint: .leading,
                     endPoint: .trailing
                 ),
@@ -286,8 +387,16 @@ struct DashboardView: View {
         }
         .buttonStyle(.plain)
         .contentShape(Capsule())
-        .accessibilityLabel("Unbedingt offene Quests")
+        .accessibilityLabel("Offene Quests")
         .accessibilityHint("Öffnet den Quests-Tab")
+    }
+
+    private var questChipTitle: String {
+        if openMustDoCount > 0 {
+            return openMustDoCount == 1 ? "1× Unbedingt offen" : "\(openMustDoCount)× Unbedingt offen"
+        }
+        if openRequiredCount == 1 { return "1 Pflicht-Quest offen" }
+        return "\(openRequiredCount) Pflicht-Quests offen"
     }
 
     @ViewBuilder
@@ -477,24 +586,29 @@ struct DashboardView: View {
 
     private var weeklyReviewCard: some View {
         let stats = WeeklyReviewService.stats(in: modelContext)
-        return GlassCard(padding: 14, corner: 18) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Diese Woche")
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.accentCyan)
-                    Spacer()
-                    Text(stats.weekLabel)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(TimepayTheme.textSecondary)
-                }
-                Text(WeeklyReviewService.summaryLine(stats))
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
-                HStack(spacing: 8) {
-                    weekStatPill("−\(stats.spentMinutes)", "Ausgaben")
-                    weekStatPill("+\(stats.questMinutes)", "Quest")
-                    weekStatPill("\(stats.streakDays)", "Streak")
+        return homeCardButton { showWeeklyReview = true } label: {
+            GlassCard(padding: 14, corner: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("Geschafft · Diese Woche")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.accentCyan)
+                        Spacer()
+                        Text(stats.weekLabel)
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
+                    }
+                    Text(WeeklyReviewService.summaryLine(stats))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white)
+                    HStack(spacing: 8) {
+                        weekStatPill("−\(stats.spentMinutes)", "Ausgaben")
+                        weekStatPill("+\(stats.questMinutes)", "Quest")
+                        weekStatPill("\(stats.streakDays)", "Streak")
+                    }
                 }
             }
         }
@@ -614,12 +728,10 @@ struct DashboardView: View {
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
                 toolTile("snowflake", "Einfrieren") { showFreeze = true }
                 toolTile("calendar.badge.clock", "PRE-BOOK") { showPreBooking = true }
-                toolTile("building.columns.fill", "Sparen") { openSavings() }
                 toolTile("heart.fill", "Spenden") { showDonate = true }
-                toolTile("banknote", "Kredit") { showCredit = true }
                 toolTile("bolt.fill", "Vorschuss") { showSalaryAdvance = true }
+                toolTile("sparkles", "Glücksrad") { showLuckWheel = true }
                 toolTile("doc.text.fill", "Vertrag") { showZeitvertrag = true }
-                toolTile("leaf.fill", "Garten") { showLifeGarden = true }
                 toolTile("list.bullet.rectangle", "Auszug") { showLedger = true }
             }
         }
@@ -761,19 +873,12 @@ struct DashboardView: View {
     }
 
     private func onAppearHome() {
-        ActiveSessionStore.shared.reloadFromDefaults()
-        PaymentService.shared.syncSharedBalance(in: modelContext)
-        _ = CreditService.collectAvailable(in: modelContext)
-        _ = CreditService.processDailyState(in: modelContext)
-        CreditService.rescheduleCreditIfNeeded(in: modelContext)
-        ZeitvertragService.processOnLaunch(in: modelContext)
-        LifeGardenService.tickGrowth(in: modelContext)
+        HomeSessionRefresh.lightHomeAppear(in: modelContext)
         presentFreezeIfRequested()
         presentCreditIfRequested()
         presentZeitvertragIfRequested()
         presentLifeGardenIfRequested()
         let before = streakCount
-        _ = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
         let after = PaymentService.shared.settings(in: modelContext).streakCount
         lastSeenStreak = UserDefaults.standard.integer(forKey: "timepay.streak.seen")
         if after > lastSeenStreak, after > 0 {
@@ -938,9 +1043,10 @@ struct DashboardView: View {
     }
 
     private func flash(_ text: String, success: Bool) {
+        // Single toast lane — no stacked sheets; haptic once here.
         toast = text
         withAnimation(TimepayMotion.snappy) { toastVisible = true }
-        if success { PaymentHaptics.success() } else { PaymentHaptics.warning() }
+        if success { PaymentHaptics.soft() } else { PaymentHaptics.warning() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
             withAnimation { toastVisible = false }
         }
@@ -1029,6 +1135,7 @@ private struct StreakZeroIntroSheet: View {
 private struct StreakDetailSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
+    @State private var dragY: CGFloat = 0
 
     private var streak: Int {
         PaymentService.shared.settings(in: modelContext).streakCount
@@ -1075,6 +1182,11 @@ private struct StreakDetailSheet: View {
         ZStack {
             LiquidGlassBackground()
             VStack(alignment: .leading, spacing: 18) {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 40, height: 5)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
                 HStack {
                     Image(systemName: "flame.fill")
                         .font(.system(size: 28, weight: .bold))
@@ -1090,6 +1202,16 @@ private struct StreakDetailSheet: View {
                             .foregroundStyle(TimepayTheme.textSecondary)
                     }
                     Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(width: 32, height: 32)
+                            .background(.ultraThinMaterial, in: Circle())
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 GlassCard(padding: 14, corner: 18) {
@@ -1149,8 +1271,22 @@ private struct StreakDetailSheet: View {
                     .frame(maxWidth: .infinity)
             }
             .padding(22)
+            .offset(y: max(0, dragY))
         }
         .preferredColorScheme(.dark)
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    if value.translation.height > 0 { dragY = value.translation.height }
+                }
+                .onEnded { value in
+                    if value.translation.height > 120 {
+                        dismiss()
+                    } else {
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { dragY = 0 }
+                    }
+                }
+        )
     }
 
     private func statRow(_ title: String, _ value: String) -> some View {
@@ -1162,5 +1298,82 @@ private struct StreakDetailSheet: View {
                 .foregroundStyle(.white)
         }
         .font(.system(size: 14, weight: .medium, design: .rounded))
+    }
+}
+
+
+// MARK: - Weekly "Geschafft"
+
+private struct WeeklyGeschafftSheet: View {
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
+
+    private var stats: WeeklyReviewStats {
+        WeeklyReviewService.stats(in: modelContext)
+    }
+
+    var body: some View {
+        ZStack {
+            LiquidGlassBackground()
+            VStack(alignment: .leading, spacing: 18) {
+                Capsule()
+                    .fill(Color.white.opacity(0.28))
+                    .frame(width: 40, height: 5)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 10)
+
+                Text("Geschafft")
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text(stats.weekLabel)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(TimepayTheme.textSecondary)
+
+                GlassCard(padding: 16, corner: 18) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(WeeklyReviewService.summaryLine(stats))
+                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("Ein kurzer Blick auf die Woche — tippen und weiter.")
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(TimepayTheme.textSecondary)
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    weekPill("−\(stats.spentMinutes)", "Ausgaben")
+                    weekPill("+\(stats.questMinutes)", "Quest")
+                    weekPill("\(stats.streakDays)", "Streak")
+                }
+
+                Spacer(minLength: 8)
+                Button("Weiter so") {
+                    PaymentHaptics.success()
+                    dismiss()
+                }
+                .font(.system(size: 16, weight: .bold, design: .rounded))
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(TimepayTheme.accentCyan, in: Capsule())
+                .buttonStyle(GlassPrimaryButtonStyle())
+            }
+            .padding(22)
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func weekPill(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Text(value)
+                .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+            Text(label)
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .foregroundStyle(TimepayTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

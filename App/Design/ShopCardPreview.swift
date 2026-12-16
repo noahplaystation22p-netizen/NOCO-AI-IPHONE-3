@@ -94,8 +94,9 @@ struct ShopCardPreview: View {
                     Spacer(minLength: 2)
 
                     Text(formattedNumber)
-                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
                         .foregroundStyle(primaryText.opacity(0.9))
+                        .tracking(1.6)
                         .minimumScaleFactor(0.7)
                         .lineLimit(1)
 
@@ -115,8 +116,8 @@ struct ShopCardPreview: View {
                             }
                         }
                         Spacer()
-                        Text("••\(last4)")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        Text("•• \(last4)")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(primaryText.opacity(0.55))
                     }
                 }

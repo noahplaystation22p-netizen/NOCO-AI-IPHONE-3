@@ -19,6 +19,9 @@ struct TIMEPAYApp: App {
                     if phase == .active {
                         ActiveSessionStore.shared.cleanupExpiredSessions()
                         Task { await FreezeLiveActivityController.shared.endIfExpired() }
+                        PayVolumeCoordinator.restoreIfNeeded()
+                        TimepayNotifier.clearEphemeralDeliveredNotifications()
+                        IPAExpiryService.rescheduleReminders()
                     }
                 }
                 // PreBooking status refresh happens in RootView.onAppear / Konto hub.

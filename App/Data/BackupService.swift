@@ -95,6 +95,9 @@ struct TimepayBackup: Codable {
         var soilId: String
         var createdAt: Double
         var isFeatured: Bool
+        var fruitCharge: Int?
+        var lastHarvestAt: Double?
+        var careScore: Int?
     }
 
     struct GardenInventorySnapshot: Codable {
@@ -258,7 +261,10 @@ enum BackupService {
                     potId: plant.potId,
                     soilId: plant.soilId,
                     createdAt: plant.createdAt,
-                    isFeatured: plant.isFeatured
+                    isFeatured: plant.isFeatured,
+                    fruitCharge: plant.fruitCharge,
+                    lastHarvestAt: plant.lastHarvestAt,
+                    careScore: plant.careScore
                 )
             },
             gardenInventory: inventory.map { row in
@@ -460,6 +466,9 @@ enum BackupService {
                 plant.lastFertilizedAt = max(0, snap.lastFertilizedAt)
                 plant.lastGrowthTickAt = max(0, snap.lastGrowthTickAt)
                 plant.createdAt = snap.createdAt > 0 ? snap.createdAt : Date().timeIntervalSince1970
+                plant.fruitCharge = min(100, max(0, snap.fruitCharge ?? 0))
+                plant.lastHarvestAt = max(0, snap.lastHarvestAt ?? 0)
+                plant.careScore = min(200, max(0, snap.careScore ?? 0))
                 let wantFeatured = snap.isFeatured && !featuredSeen
                 plant.isFeatured = wantFeatured
                 if wantFeatured { featuredSeen = true }

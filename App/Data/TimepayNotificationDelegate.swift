@@ -45,6 +45,12 @@ final class TimepayNotificationDelegate: NSObject, UNUserNotificationCenterDeleg
 
             if kind == "lifegarden" || identifier.hasPrefix("timepay.lifegarden.") {
                 PaymentRouter.shared.requestLifeGarden()
+                return
+            }
+
+            if kind == "smart-alert" || identifier.hasPrefix("timepay.smartAlert.") {
+                // Open home so the user sees balance / daily limit at a glance.
+                PaymentRouter.shared.requestHomeTab()
             }
         }
     }

@@ -747,15 +747,7 @@ final class PaymentService {
 
         let settings = settings(in: context)
         refreshDailyLimitIfNeeded(settings)
-        if isDuplicate(request, debounceSeconds: settings.debounceSeconds) {
-            return PaymentResult(
-                success: false,
-                message: "Doppelter Scan ignoriert",
-                transactionId: nil,
-                balanceAfter: balance(in: context),
-                amountMinutes: amount
-            )
-        }
+        // Doppel-Scan-Schutz entfernt — jede bewusste Zahlung darf durch.
 
         guard let wallet = fetchWallet(in: context) else {
             return PaymentResult(success: false, message: "Kein Zeitkonto", transactionId: nil, balanceAfter: 0, amountMinutes: amount)

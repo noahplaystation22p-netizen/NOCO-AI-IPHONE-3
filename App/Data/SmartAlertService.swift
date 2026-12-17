@@ -16,18 +16,27 @@ enum SmartAlertService {
     private static let prevRemainingKey = "timepay.smartAlert.prevRemaining"
     private static let prevBalanceKey = "timepay.smartAlert.prevBalance"
     private static let firedPrefix = "timepay.smartAlert.fired."
-    private static let defaultsDaily = [20, 15, 10]
-    private static let defaultsBalance = [20, 15, 10]
+    private static let schemaKey = "timepay.smartAlert.schema"
+    private static let slotCap = 5
+    /// More thresholds by default — early warning + late warning.
+    private static let defaultsDaily = [30, 20, 15, 10, 5]
+    private static let defaultsBalance = [40, 25, 15, 10, 5]
 
     // MARK: - Settings
 
     static var dailySlots: [Slot] {
-        get { loadSlots(key: dailyKey, fallback: defaultsDaily) }
+        get {
+            migrateSchemaIfNeeded()
+            return loadSlots(key: dailyKey, fallback: defaultsDaily)
+        }
         set { saveSlots(newValue, key: dailyKey) }
     }
 
     static var balanceSlots: [Slot] {
-        get { loadSlots(key: balanceKey, fallback: defaultsBalance) }
+        get {
+            migrateSchemaIfNeeded()
+            return loadSlots(key: balanceKey, fallback: defaultsBalance)
+        }
         set { saveSlots(newValue, key: balanceKey) }
     }
 
@@ -95,6 +104,18 @@ enum SmartAlertService {
 
     // MARK: - Private
 
+    private static func migrateSchemaIfNeeded() {
+        let defaults = UserDefaults.standard
+        let schema = defaults.integer(forKey: schemaKey)
+        guard schema < 2 else { return }
+        // Expand from 3 → 5 slots once; keep existing first three if present.
+        let daily = loadSlotsRaw(key: dailyKey, fallback: defaultsDaily, cap: slotCap)
+        let balance = loadSlotsRaw(key: balanceKey, fallback: defaultsBalance, cap: slotCap)
+        saveSlots(daily, key: dailyKey)
+        saveSlots(balance, key: balanceKey)
+        defaults.set(2, forKey: schemaKey)
+    }
+
     private static func fireIfNeeded(
         kind: String,
         threshold: Int,
@@ -120,26 +141,30 @@ enum SmartAlertService {
     }
 
     private static func loadSlots(key: String, fallback: [Int]) -> [Slot] {
+        loadSlotsRaw(key: key, fallback: fallback, cap: slotCap)
+    }
+
+    private static func loadSlotsRaw(key: String, fallback: [Int], cap: Int) -> [Slot] {
         guard let raw = UserDefaults.standard.string(forKey: key), !raw.isEmpty else {
-            return fallback.map { Slot(minutes: $0, enabled: true) }
+            return fallback.prefix(cap).map { Slot(minutes: $0, enabled: true) }
         }
         let parts = raw.split(separator: ",")
         var slots: [Slot] = []
-        for part in parts.prefix(3) {
+        for part in parts.prefix(cap) {
             let bits = part.split(separator: ":")
             guard let m = Int(bits[0]) else { continue }
             let on = bits.count < 2 || bits[1] != "0"
             slots.append(Slot(minutes: min(120, max(1, m)), enabled: on))
         }
-        while slots.count < 3 {
-            let m = fallback[safe: slots.count] ?? (10 - slots.count * 5)
+        while slots.count < min(cap, fallback.count) {
+            let m = fallback[safe: slots.count] ?? max(1, 10 - slots.count * 5)
             slots.append(Slot(minutes: max(1, m), enabled: true))
         }
-        return Array(slots.prefix(3))
+        return Array(slots.prefix(cap))
     }
 
     private static func saveSlots(_ slots: [Slot], key: String) {
-        let encoded = slots.prefix(3).map { "\($0.minutes):\($0.enabled ? 1 : 0)" }.joined(separator: ",")
+        let encoded = slots.prefix(slotCap).map { "\($0.minutes):\($0.enabled ? 1 : 0)" }.joined(separator: ",")
         UserDefaults.standard.set(encoded, forKey: key)
     }
 }

@@ -116,6 +116,14 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
 
+                if openQuestTotal > 0 {
+                    questOpenChip
+                }
+
+                if plantThirsty, !HomeLayoutStore.isEnabled(.lifeGarden) {
+                    thirstyGardenBanner
+                }
+
                 // Urgent only when the matching optional widget is hidden.
                 priorityAlertIfNeeded
 
@@ -278,80 +286,6 @@ struct DashboardView: View {
         }
     }
 
-    private var todayStrip: some View {
-        HStack(spacing: 8) {
-            todayPill("\(dailyRemaining)", "Limit") {
-                PaymentHaptics.light()
-                flash("Heute noch \(dailyRemaining) Min vom Limit", success: true)
-            }
-            todayPill("\(balance)", "Konto") {
-                showLedger = true
-            }
-            todayPill(openRequiredCount > 0 ? "\(openRequiredCount)" : "✓", openRequiredCount > 0 ? "Quests" : "Quests") {
-                PaymentRouter.shared.requestQuestsTab()
-            }
-            todayPill(plantThirsty ? "!" : "OK", "Garten") {
-                showLifeGarden = true
-            }
-        }
-    }
-
-    private func todayPill(_ value: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Text(value)
-                    .font(.system(size: 14, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Text(label)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(TimepayTheme.textSecondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .background(
-                Capsule()
-                    .fill(TimepayTheme.accentCyan.opacity(0.16))
-                    .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.4), lineWidth: 1))
-            )
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var stickyTopThree: some View {
-        HStack(spacing: 8) {
-            stickyTile("building.columns.fill", "Sparen") { openSavings() }
-            stickyTile("banknote", "Kredit") { showCredit = true }
-            stickyTile("leaf.fill", "Garten") { showLifeGarden = true }
-        }
-    }
-
-    private func stickyTile(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
-        Button {
-            PaymentHaptics.light()
-            action()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(title)
-                    .font(.system(size: 13, weight: .bold, design: .rounded))
-            }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .background(
-                Capsule()
-                    .fill(Color.white.opacity(0.08))
-                    .overlay(Capsule().strokeBorder(TimepayTheme.accentCyan.opacity(0.35), lineWidth: 1))
-            )
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
     private var questOpenChip: some View {
         Button {
             PaymentHaptics.warning()
@@ -393,10 +327,35 @@ struct DashboardView: View {
 
     private var questChipTitle: String {
         if openMustDoCount > 0 {
-            return openMustDoCount == 1 ? "1× Unbedingt offen" : "\(openMustDoCount)× Unbedingt offen"
+            let n = openMustDoCount
+            return n == 1 ? "1× Unbedingt offen → Quests" : "\(n)× Unbedingt offen → Quests"
         }
-        if openRequiredCount == 1 { return "1 Pflicht-Quest offen" }
-        return "\(openRequiredCount) Pflicht-Quests offen"
+        let n = openRequiredCount
+        return n == 1 ? "1 Pflicht offen → Quests" : "\(n) Pflicht offen → Quests"
+    }
+
+    private var thirstyGardenBanner: some View {
+        Button {
+            PaymentHaptics.light()
+            showLifeGarden = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "leaf.fill")
+                    .font(.system(size: 13, weight: .bold))
+                Text("Pflanze durstig → Life Garden")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .bold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color.green.opacity(0.55), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -537,8 +496,6 @@ struct DashboardView: View {
             homeCardButton { showLifeGarden = true } label: {
                 lifeGardenCard
             }
-        case .tools:
-            toolsGrid
         }
     }
 
@@ -718,23 +675,6 @@ struct DashboardView: View {
             return "\(sav) Min zurückgelegt"
         }
         return "Minuten zur Seite legen"
-    }
-
-    private var toolsGrid: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Zeit-Tools")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(TimepayTheme.textSecondary)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                toolTile("snowflake", "Einfrieren") { showFreeze = true }
-                toolTile("calendar.badge.clock", "PRE-BOOK") { showPreBooking = true }
-                toolTile("heart.fill", "Spenden") { showDonate = true }
-                toolTile("bolt.fill", "Vorschuss") { showSalaryAdvance = true }
-                toolTile("sparkles", "Glücksrad") { showLuckWheel = true }
-                toolTile("doc.text.fill", "Vertrag") { showZeitvertrag = true }
-                toolTile("list.bullet.rectangle", "Auszug") { showLedger = true }
-            }
-        }
     }
 
     private func toolTile(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {

@@ -56,6 +56,7 @@ struct SettingsView: View {
     @State private var showLifeGarden = false
     @State private var showSalaryAdvance = false
     @State private var showSmartAlerts = false
+    @State private var showLuckWheel = false
 
     var body: some View {
         settingsScroll
@@ -111,6 +112,10 @@ struct SettingsView: View {
             ))
             .sheet(isPresented: $showSmartAlerts) {
                 SmartAlertsSettingsView()
+                    .presentationDetents([.large])
+            }
+            .sheet(isPresented: $showLuckWheel) {
+                LuckWheelView()
                     .presentationDetents([.large])
             }
             .modifier(SettingsGuardSheetsModifier(
@@ -204,13 +209,27 @@ struct SettingsView: View {
                         )
                 }
                 kontoOverviewStrip
-                moneySection
+
+                kontoGroupLabel("Täglich")
                 earnSection
+
+                kontoGroupLabel("Kontrolle")
                 controlSection
+
+                kontoGroupLabel("Geld")
+                moneySection
                 automationSection
+
+                kontoGroupLabel("Extras")
+                extrasSection
                 alertsSection
+
+                kontoGroupLabel("Bezahlen & Geräte")
                 paySection
+                soundSection
                 shortcutsSection
+
+                kontoGroupLabel("App")
                 dataSection
                 aboutSection
                 if toastVisible {
@@ -456,13 +475,35 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
-            softDivider
+        }
+    }
+
+    /// Games / fun extras — not mixed into Selbstkontrolle.
+    private var extrasSection: some View {
+        CollapsibleSettingsSection(
+            title: "Spiel & Extras",
+            subtitle: "Life Garden · Glücksrad",
+            icon: "sparkles",
+            storageKey: "timepay.konto.extras.v1",
+            defaultExpanded: false
+        ) {
             helpable("Minispiel: Pflanzen mit Minuten kaufen und pflegen.") {
                 Button { showLifeGarden = true } label: {
                     settingsNavRow(
                         icon: "leaf.fill",
                         title: "Life Garden",
                         subtitle: lifeGardenSubtitle
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+            softDivider
+            helpable("Zufallsbonus — einmal am Tag drehen.") {
+                Button { showLuckWheel = true } label: {
+                    settingsNavRow(
+                        icon: "sparkles",
+                        title: "Glücksrad",
+                        subtitle: "Täglicher Dreh"
                     )
                 }
                 .buttonStyle(.plain)
@@ -558,7 +599,7 @@ struct SettingsView: View {
     private var smartAlertsSubtitle: String {
         let dailyOn = SmartAlertService.dailySlots.filter(\.enabled).count
         let balOn = SmartAlertService.balanceSlots.filter(\.enabled).count
-        return "Limit \(dailyOn)/3 · Konto \(balOn)/3 aktiv"
+        return "Limit \(dailyOn)/5 · Konto \(balOn)/5 aktiv"
     }
 
     private var paySection: some View {
@@ -608,8 +649,6 @@ struct SettingsView: View {
                 }
                 .tint(TimepayTheme.accentCyan)
             }
-            softDivider
-            payTechControls
             if PaymentService.shared.settings(in: modelContext).winterThemeOwned
                 || PaymentService.shared.fetchWalletOwnsWinter(in: modelContext) {
                 softDivider
@@ -623,6 +662,27 @@ struct SettingsView: View {
                 .tint(TimepayTheme.accentCyan)
             }
         }
+    }
+
+    private var soundSection: some View {
+        CollapsibleSettingsSection(
+            title: "Sound & Haptik",
+            subtitle: "Chime · Cash · Vibration",
+            icon: "speaker.wave.2.fill",
+            storageKey: "timepay.konto.sound.v1",
+            defaultExpanded: false
+        ) {
+            payTechControls
+        }
+    }
+
+    private func kontoGroupLabel(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.system(size: 11, weight: .bold, design: .rounded))
+            .tracking(1.1)
+            .foregroundStyle(TimepayTheme.textSecondary)
+            .padding(.top, 8)
+            .padding(.horizontal, 4)
     }
 
     private var shortcutsSection: some View {
@@ -798,24 +858,9 @@ struct SettingsView: View {
         }
     }
 
-    /// Sound / Haptik / Debounce — embedded in Bezahlen section.
+    /// Sound / Haptik — Doppel-Scan und Volume-Fenster entfallen (fest: 2× Lauter in 2 s).
     @ViewBuilder
     private var payTechControls: some View {
-        helpable("Gleiche Zahlung nicht doppelt verbuchen.") {
-            TimeWheels.IntWheel(title: "Doppel-Scan-Schutz", value: $debounce, range: 1...30, unit: "s")
-        }
-        softDivider
-        helpable("Zeitfenster für zweimal Lauter.") {
-            Picker("Volume-Fenster", selection: $volumeWindow) {
-                Text("0.5 s").tag(0.5)
-                Text("0.7 s").tag(0.7)
-                Text("0.9 s").tag(0.9)
-                Text("1.1 s").tag(1.1)
-                Text("1.4 s").tag(1.4)
-            }
-            .pickerStyle(.segmented)
-        }
-        softDivider
         helpable("Sounds bei Zahlung.") {
             Toggle(isOn: $soundEnabled) {
                 Text("Sounds").foregroundStyle(.white)
@@ -824,7 +869,7 @@ struct SettingsView: View {
         }
         if soundEnabled {
             softDivider
-            helpable("Lautstärke.") {
+            helpable("Lautstärke der App-Sounds (unabhängig von der Hardware-Taste).") {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Lautstärke")
@@ -841,7 +886,7 @@ struct SettingsView: View {
                 }
             }
             softDivider
-            helpable("Klang bei Erfolg.") {
+            helpable("Klang bei Erfolg — Vorschau testet Chime/Cash/Ping/Soft.") {
                 soundPackPicker(title: "Bezahl-Sound", selection: $paySoundId, kind: .pay)
             }
             softDivider
@@ -1311,8 +1356,10 @@ struct SettingsView: View {
             s.unlockShortcut10Min = PaymentService.resolveShortcutName(from: unlock10)
             s.lockShortcutName = PaymentService.resolveShortcutName(from: lockShortcut)
             s.opensUnlockShortcut = opensUnlockShortcut
-            s.debounceSeconds = debounce
-            s.volumeDoubleWindow = volumeWindow
+            s.debounceSeconds = 0
+            s.volumeDoubleWindow = 2.0
+            debounce = 0
+            volumeWindow = 2.0
         }
         s.postPayDestination = postPayDestination.rawValue
         s.showHowStoryOnLaunch = showHowOnLaunch

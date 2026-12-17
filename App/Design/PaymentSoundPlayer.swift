@@ -41,13 +41,17 @@ final class PaymentSoundPlayer {
                 self.system(1109)
             }
         case "cash":
-            // Register-like: two distinct system tones, tightly timed.
-            system(1113)
-            after(0.09, generation: gen) { self.system(1114) }
+            // Register-like: bundled hit + two system tones (system alone was silent after volume-monitor).
+            playBundled("payment_success", volumeScale: 0.72, rate: 1.18) {
+                self.system(1113)
+            }
+            after(0.1, generation: gen) { self.system(1114) }
         default: // chime
-            // Short melodic pair — no triple cascade lag.
-            system(1103)
-            after(0.08, generation: gen) { self.system(1105) }
+            // Melodic pair with audible base — system tones alone often mute under ambient session.
+            playBundled("payment_success", volumeScale: 0.55, rate: 1.05) {
+                self.system(1103)
+            }
+            after(0.09, generation: gen) { self.system(1105) }
         }
     }
 
@@ -125,7 +129,18 @@ final class PaymentSoundPlayer {
 
     private func system(_ id: SystemSoundID) {
         guard canPlay else { return }
+        // Chime/Cash/Ping need a playback session — ambient (volume-monitor) stays silent.
+        activatePlaybackSession()
         AudioServicesPlaySystemSound(id)
+    }
+
+    private func activatePlaybackSession() {
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            // Best-effort; system sound may still play.
+        }
     }
 
     private func after(_ delay: Double, generation: Int? = nil, _ work: @escaping () -> Void) {
@@ -151,8 +166,7 @@ final class PaymentSoundPlayer {
             return
         }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try AVAudioSession.sharedInstance().setActive(true)
+            activatePlaybackSession()
             player?.stop()
             let p = try AVAudioPlayer(contentsOf: url)
             p.enableRate = true

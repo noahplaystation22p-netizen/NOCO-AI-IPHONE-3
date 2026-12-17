@@ -16,7 +16,6 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
     case zeitvertrag
     case lifeGarden
     case weeklyReview
-    case tools
 
     var id: String { rawValue }
 
@@ -35,7 +34,6 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .zeitvertrag: return "Zeitvertrag"
         case .lifeGarden: return "Life Garden"
         case .weeklyReview: return "Wochenrückblick"
-        case .tools: return "Zeit-Tools"
         }
     }
 
@@ -54,7 +52,6 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .zeitvertrag: return "Selbstverpflichtung"
         case .lifeGarden: return "Pflanze pflegen"
         case .weeklyReview: return "Ausgabe · Quests · Streak"
-        case .tools: return "Schnellzugriff auf Konto-Tools"
         }
     }
 
@@ -73,26 +70,23 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         case .zeitvertrag: return "doc.text.fill"
         case .lifeGarden: return "leaf.fill"
         case .weeklyReview: return "calendar"
-        case .tools: return "square.grid.2x2.fill"
         }
     }
 
-    /// Minimal default home — everything else is optional via Home anpassen.
+    /// Card → Limit → Pay → Ledger. Garden/week are optional.
     static let defaultEnabled: [HomeWidgetKind] = [
-        .card, .pay, .today, .ledger, .lifeGarden, .weeklyReview
+        .card, .today, .pay, .ledger
     ]
 
-    /// Optional extras off by default.
     static let defaultHidden: [HomeWidgetKind] = [
-        .session, .credit, .prebook, .freeze, .savings, .donate, .zeitvertrag, .tools
+        .session, .credit, .prebook, .freeze, .savings, .donate, .zeitvertrag, .lifeGarden, .weeklyReview
     ]
 }
 
 enum HomeLayoutStore {
     static let storageKey = "timepay.home.widgets"
     private static let versionKey = "timepay.home.widgets.version"
-    /// Bumped when default home composition changes so existing installs get the slim layout once.
-    private static let currentVersion = 2
+    private static let currentVersion = 3
 
     static func migrateIfNeeded() {
         let v = UserDefaults.standard.integer(forKey: versionKey)
@@ -112,6 +106,8 @@ enum HomeLayoutStore {
             var seen = Set<HomeWidgetKind>()
             var out: [HomeWidgetKind] = []
             for p in parts {
+                // Drop removed "tools" widget from older layouts.
+                if p == "tools" { continue }
                 guard let kind = HomeWidgetKind(rawValue: p), !seen.contains(kind) else { continue }
                 seen.insert(kind)
                 out.append(kind)
@@ -149,7 +145,6 @@ enum HomeLayoutStore {
     }
 }
 
-/// Which urgent banner wins when several would shout at once.
 enum HomeBannerPriority {
     case session
     case creditDue

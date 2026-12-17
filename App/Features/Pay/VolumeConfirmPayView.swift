@@ -500,8 +500,8 @@ struct VolumeConfirmPayView: View {
             phase = .awaitVolume
         }
         bindVolume()
-        let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
-        volume.start(window: max(0.45, min(1.4, window)))
+        // Fixed: two Volume-Up presses within 2 seconds.
+        volume.start(window: 2.0)
     }
 
     /// Fixed cooldown + adaptive lock — show countdown on the pay screen.
@@ -741,10 +741,8 @@ struct VolumeConfirmPayView: View {
         withAnimation(reduceMotion ? nil : TimepayMotion.hero) {
             phase = .success
         }
+        // One success lane — Feedback already plays sound + haptic.
         PaymentFeedback.success(playSound: true)
-        if PaymentService.shared.settings(in: modelContext).soundEnabled {
-            PaymentSoundPlayer.shared.playSuccess()
-        }
         if !reduceMotion {
             try? await Task.sleep(nanoseconds: 650_000_000)
         }
@@ -775,8 +773,8 @@ struct VolumeConfirmPayView: View {
             contentOpacity = 1
         }
         bindVolume()
-        let window = PaymentService.shared.settings(in: modelContext).volumeDoubleWindow
-        volume.start(window: max(0.45, min(1.4, window)))
+        // Fixed: two Volume-Up presses within 2 seconds.
+        volume.start(window: 2.0)
     }
 
     private func forceClose() {

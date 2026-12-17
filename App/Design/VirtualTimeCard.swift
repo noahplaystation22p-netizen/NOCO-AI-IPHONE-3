@@ -50,7 +50,7 @@ struct VirtualTimeCard: View {
             // Absolute-time shine — cosine ease so turnarounds stay smooth across tab switches / relaunch.
             Group {
                 if animatesShine {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: false)) { context in
+                    TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: false)) { context in
                         let t = context.date.timeIntervalSinceReferenceDate
                         cardFaces(
                             phase: Self.smoothSweep(at: t, period: 4.2),

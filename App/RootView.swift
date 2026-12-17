@@ -65,7 +65,7 @@ struct RootView: View {
         .overlay {
             // One global snow layer for the whole app — paused while card shop is open.
             if winterOn {
-                WinterSnowOverlay(intensity: 22)
+                WinterSnowOverlay(intensity: 12)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                     .zIndex(40)
@@ -161,6 +161,8 @@ struct RootView: View {
             paymentRouter.clearQuestsTabRequest()
         }
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { date in
+            // Only tick while frozen — avoids rebuilding the whole tab tree every second.
+            guard isFrozen else { return }
             freezeTick = date
             presentFreezeSettlementIfNeeded()
         }
@@ -256,6 +258,7 @@ struct RootView: View {
     }
 
     private func onAppearRoot() {
+        HomeLayoutStore.migrateIfNeeded()
         PaymentService.shared.ensureSeedData(in: modelContext)
         let prefs = PaymentService.shared.settings(in: modelContext)
         PaymentSoundPlayer.syncFromSettings(prefs)
@@ -286,7 +289,6 @@ struct RootView: View {
         } else {
             SalaryService.rescheduleReminder(in: modelContext)
         }
-        TimepayNotifier.clearEphemeralDeliveredNotifications()
         maybePresentHowStory()
         if paymentRouter.wantsFreezeSheet { tab = .home }
         if paymentRouter.wantsCreditSheet { tab = .home }

@@ -58,7 +58,7 @@ struct QuestsHomeView: View {
         .onAppear {
             appeared = false
             withAnimation(TimepayMotion.soft) { appeared = true }
-            TimepayNotifier.rescheduleAllQuestReminders(in: modelContext)
+            // Reminder rebuild runs from HomeSessionRefresh — avoid a second full reschedule here.
         }
         .onChange(of: showEditor) { _, open in
             if !open {

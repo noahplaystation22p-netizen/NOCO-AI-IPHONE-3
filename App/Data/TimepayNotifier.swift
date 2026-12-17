@@ -12,40 +12,10 @@ enum TimepayNotifier {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    /// Clears session / pay ephemerals from Notification Center on app open.
-    /// Quest reminders stay until the user taps them.
+    /// Intentionally a no-op on app open: delivered notifications stay until the user
+    /// taps them or clears them in Notification Center.
     static func clearEphemeralDeliveredNotifications() {
-        let center = UNUserNotificationCenter.current()
-        center.getDeliveredNotifications { delivered in
-            let remove = delivered.compactMap { note -> String? in
-                let id = note.request.identifier
-                let kind = note.request.content.userInfo["timepay"] as? String
-                if kind == "quest" || id.hasPrefix("timepay.quest.") { return nil }
-                if kind == "ipa-expiry" || id.hasPrefix("timepay.ipa.") { return nil }
-                if kind == "lifegarden" || id.hasPrefix("timepay.lifegarden.") { return nil }
-                if kind == "zeitvertrag" || id.hasPrefix("timepay.zeitvertrag.") { return nil }
-                // Session warnings / end / cooling / salary nudges are ephemeral.
-                if kind == "session-end"
-                    || kind == "session-warning"
-                    || kind == "smart-alert"
-                    || id.hasPrefix("timepay.warning.")
-                    || id.hasPrefix("timepay.smartAlert.")
-                    || id == "timepay.session.endCleanup"
-                    || id.hasPrefix("timepay.cooling.")
-                    || id.hasPrefix("timepay.salary.")
-                    || id.hasPrefix("timepay.schedule.") {
-                    return id
-                }
-                // Default: clear unknown TIMEPAY pay/time alerts, keep quests.
-                if id.hasPrefix("timepay."), kind == nil {
-                    if id.contains("quest") { return nil }
-                    return id
-                }
-                return nil
-            }
-            guard !remove.isEmpty else { return }
-            center.removeDeliveredNotifications(withIdentifiers: remove)
-        }
+        // Kept as a named hook so call sites remain stable; do not wipe banners here.
     }
 
     static func scheduleCoolingReady(at date: Date, amount: Int) {

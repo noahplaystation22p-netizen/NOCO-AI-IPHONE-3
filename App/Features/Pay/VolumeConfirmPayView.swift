@@ -703,6 +703,8 @@ struct VolumeConfirmPayView: View {
             try? await Task.sleep(nanoseconds: reduceMotion ? 350_000_000 : 900_000_000)
             let settings = PaymentService.shared.settings(in: modelContext)
             let opensUnlock = settings.opensUnlockShortcut
+            // Always drop to 10 % after a successful pay (stay, unlock, or social app).
+            PayVolumeCoordinator.applyQuietForSocialApp()
             if opensUnlock {
                 let launch = PaymentService.shared.openUnlockShortcut(forMinutes: payMinutes, in: modelContext)
                 if launch == .missingName {
@@ -714,11 +716,8 @@ struct VolumeConfirmPayView: View {
             } else {
                 let dest = PostPayDestination(rawValue: settings.postPayDestination) ?? .stay
                 if dest == .stay || cooled {
-                    PayVolumeCoordinator.restoreIfNeeded(force: true)
                     scheduleAutoClose(after: 1.05)
                 } else {
-                    // Soft start for TikTok / Instagram / YouTube via public MPVolumeView.
-                    PayVolumeCoordinator.applyQuietForSocialApp()
                     scheduleExitToHome(after: 0.45)
                 }
             }

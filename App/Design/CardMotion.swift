@@ -15,7 +15,7 @@ final class CardMotion: ObservableObject {
         let mgr = manager ?? CMMotionManager()
         manager = mgr
         guard mgr.isDeviceMotionAvailable else { return }
-        mgr.deviceMotionUpdateInterval = 1.0 / 60.0
+        mgr.deviceMotionUpdateInterval = 1.0 / 20.0
         mgr.startDeviceMotionUpdates(to: .main) { [weak self] data, _ in
             guard let self, let attitude = data?.attitude else { return }
             // Side tilt (roll): moderate. Fore/aft (pitch): tiny delta from resting hold.

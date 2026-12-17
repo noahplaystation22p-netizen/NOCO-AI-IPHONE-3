@@ -262,8 +262,8 @@ struct SettingsView: View {
             title: "Mein Geld",
             subtitle: "Sparen · Kredit · Spenden · Vorausplanen",
             icon: "creditcard.fill",
-            storageKey: "timepay.konto.money",
-            defaultExpanded: true
+            storageKey: "timepay.konto.money.v2",
+            defaultExpanded: false
         ) {
             helpable("Minuten sicher weglegen.") {
                 Group {
@@ -330,8 +330,8 @@ struct SettingsView: View {
             title: "Verdienen",
             subtitle: "Gehalt · Limit · Streak · Quest-Tag",
             icon: "chart.line.uptrend.xyaxis",
-            storageKey: "timepay.konto.earn",
-            defaultExpanded: true
+            storageKey: "timepay.konto.earn.v2",
+            defaultExpanded: false
         ) {
             helpable("Regelmäßige Minuten aufs Konto.") {
                 salaryBlock
@@ -380,8 +380,8 @@ struct SettingsView: View {
             title: "Selbstkontrolle",
             subtitle: "Freeze · Pausen · Sperren · Schutz",
             icon: "hand.raised.fill",
-            storageKey: "timepay.konto.control",
-            defaultExpanded: true
+            storageKey: "timepay.konto.control.v2",
+            defaultExpanded: false
         ) {
             helpable("Pay & Unlock für eine Dauer sperren — danach Bonus.") {
                 Button { showFreezeGate = true } label: {

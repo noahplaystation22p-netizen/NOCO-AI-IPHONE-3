@@ -77,20 +77,33 @@ enum HomeWidgetKind: String, CaseIterable, Identifiable, Codable, Hashable {
         }
     }
 
-    /// Default on for first launch / reset.
+    /// Minimal default home — everything else is optional via Home anpassen.
     static let defaultEnabled: [HomeWidgetKind] = [
-        .card, .session, .credit, .prebook, .today, .weeklyReview, .pay, .ledger, .tools
+        .card, .pay, .today, .ledger, .lifeGarden, .weeklyReview
     ]
 
-    /// Optional extras off by default (reachable via Zeit-Tools or header).
-    static let defaultHidden: [HomeWidgetKind] = [.freeze, .savings, .donate, .zeitvertrag, .lifeGarden]
+    /// Optional extras off by default.
+    static let defaultHidden: [HomeWidgetKind] = [
+        .session, .credit, .prebook, .freeze, .savings, .donate, .zeitvertrag, .tools
+    ]
 }
 
 enum HomeLayoutStore {
     static let storageKey = "timepay.home.widgets"
+    private static let versionKey = "timepay.home.widgets.version"
+    /// Bumped when default home composition changes so existing installs get the slim layout once.
+    private static let currentVersion = 2
+
+    static func migrateIfNeeded() {
+        let v = UserDefaults.standard.integer(forKey: versionKey)
+        guard v < currentVersion else { return }
+        enabledOrdered = HomeWidgetKind.defaultEnabled
+        UserDefaults.standard.set(currentVersion, forKey: versionKey)
+    }
 
     static var enabledOrdered: [HomeWidgetKind] {
         get {
+            migrateIfNeeded()
             let raw = UserDefaults.standard.string(forKey: storageKey) ?? ""
             if raw.isEmpty {
                 return HomeWidgetKind.defaultEnabled
@@ -107,6 +120,7 @@ enum HomeLayoutStore {
         }
         set {
             UserDefaults.standard.set(newValue.map(\.rawValue).joined(separator: ","), forKey: storageKey)
+            UserDefaults.standard.set(currentVersion, forKey: versionKey)
         }
     }
 

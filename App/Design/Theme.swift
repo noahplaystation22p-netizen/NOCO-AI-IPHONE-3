@@ -57,6 +57,7 @@ enum TimepayMotion {
 }
 
 struct LiquidGlassBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drift = false
     /// Tint only — snow lives once on RootView so the app never multiplies TimelineViews.
     var winterEnabled: Bool = false
@@ -141,7 +142,9 @@ struct LiquidGlassBackground: View {
         }
         .ignoresSafeArea()
         .onAppear {
-            withAnimation(.easeInOut(duration: 7).repeatForever(autoreverses: true)) {
+            // Soft ambient drift only — skip when Reduce Motion is on.
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) {
                 drift = true
             }
         }

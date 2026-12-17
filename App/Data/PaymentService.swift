@@ -1260,19 +1260,23 @@ final class PaymentService {
         return WalletState.makeCardNumber()
     }
 
-    /// Resets daily spent counter at local midnight.
-    func refreshDailyLimitIfNeeded(_ settings: AppSettings) {
+    /// Resets daily spent counter at local midnight. Returns true if the day rolled.
+    @discardableResult
+    func refreshDailyLimitIfNeeded(_ settings: AppSettings) -> Bool {
         let key = Self.dayKey(for: Date())
         if settings.dailySpentDayKey != key {
             settings.dailySpentDayKey = key
             settings.dailySpentMinutes = 0
+            return true
         }
+        return false
     }
 
     func todaySpent(in context: ModelContext) -> Int {
         let s = settings(in: context)
-        refreshDailyLimitIfNeeded(s)
-        try? context.save()
+        if refreshDailyLimitIfNeeded(s) {
+            try? context.save()
+        }
         return s.dailySpentMinutes
     }
 
@@ -1306,12 +1310,14 @@ final class PaymentService {
     // MARK: - Private
 
     private func fetchWallet(in context: ModelContext) -> WalletState? {
-        let descriptor = FetchDescriptor<WalletState>()
+        var descriptor = FetchDescriptor<WalletState>()
+        descriptor.fetchLimit = 1
         return try? context.fetch(descriptor).first
     }
 
     private func fetchSettings(in context: ModelContext) -> AppSettings? {
-        let descriptor = FetchDescriptor<AppSettings>()
+        var descriptor = FetchDescriptor<AppSettings>()
+        descriptor.fetchLimit = 1
         return try? context.fetch(descriptor).first
     }
 

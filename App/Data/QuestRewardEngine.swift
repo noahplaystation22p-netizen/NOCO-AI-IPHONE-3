@@ -25,6 +25,20 @@ enum QuestDay {
 final class QuestRewardEngine {
     static let shared = QuestRewardEngine()
 
+    /// Per-day done-goal cache so Home/Quests don't re-scan GoalCompletion on every body pass.
+    private var doneGoalIdsByDay: [String: Set<UUID>] = [:]
+    private var completionsByDay: [String: [GoalCompletion]] = [:]
+
+    func invalidateCompletionCache(dayKey: String? = nil) {
+        if let dayKey {
+            doneGoalIdsByDay[dayKey] = nil
+            completionsByDay[dayKey] = nil
+        } else {
+            doneGoalIdsByDay.removeAll(keepingCapacity: true)
+            completionsByDay.removeAll(keepingCapacity: true)
+        }
+    }
+
     func activeGroups(in context: ModelContext, on date: Date = .now) -> [GoalGroup] {
         let all = (try? context.fetch(FetchDescriptor<GoalGroup>(sortBy: [SortDescriptor(\.sortOrder)]))) ?? []
         return all.filter { $0.isActive(on: date) }
@@ -36,12 +50,24 @@ final class QuestRewardEngine {
     }
 
     func completions(dayKey: String, in context: ModelContext) -> [GoalCompletion] {
-        let all = (try? context.fetch(FetchDescriptor<GoalCompletion>())) ?? []
-        return all.filter { $0.dayKey == dayKey }
+        if let cached = completionsByDay[dayKey] { return cached }
+        let key = dayKey
+        let predicate = #Predicate<GoalCompletion> { $0.dayKey == key }
+        let fetched = (try? context.fetch(FetchDescriptor<GoalCompletion>(predicate: predicate))) ?? []
+        completionsByDay[dayKey] = fetched
+        doneGoalIdsByDay[dayKey] = Set(fetched.compactMap { row -> UUID? in
+            guard row.kindValue == .task else { return nil }
+            return row.goalId
+        })
+        return fetched
     }
 
     func isGoalDone(_ goalId: UUID, dayKey: String, in context: ModelContext) -> Bool {
-        completions(dayKey: dayKey, in: context).contains { $0.goalId == goalId && $0.kindValue == .task }
+        if let set = doneGoalIdsByDay[dayKey] {
+            return set.contains(goalId)
+        }
+        _ = completions(dayKey: dayKey, in: context)
+        return doneGoalIdsByDay[dayKey]?.contains(goalId) == true
     }
 
     func isGroupPaid(_ groupId: UUID, dayKey: String, in context: ModelContext) -> Bool {
@@ -134,6 +160,7 @@ final class QuestRewardEngine {
             }
         }
 
+        invalidateCompletionCache(dayKey: day)
         try? context.save()
 
         let streak = StreakService.evaluateAndCreditIfNeeded(in: context)
@@ -171,6 +198,7 @@ final class QuestRewardEngine {
             clawed += result.amountMinutes
         }
         context.delete(taskDone)
+        invalidateCompletionCache(dayKey: day)
 
         // If group payout no longer valid, reverse it.
         if let group = fetchGroup(goal.groupId, in: context), group.rewardModeValue != .perTask {
@@ -281,8 +309,11 @@ final class QuestRewardEngine {
     // MARK: - Helpers
 
     private func completion(for key: String, in context: ModelContext) -> GoalCompletion? {
-        let all = (try? context.fetch(FetchDescriptor<GoalCompletion>())) ?? []
-        return all.first { $0.payoutKey == key }
+        let payoutKey = key
+        let predicate = #Predicate<GoalCompletion> { $0.payoutKey == payoutKey }
+        var descriptor = FetchDescriptor<GoalCompletion>(predicate: predicate)
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
     }
 
     private func insertCompletion(

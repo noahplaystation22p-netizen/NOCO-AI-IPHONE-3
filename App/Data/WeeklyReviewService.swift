@@ -15,11 +15,12 @@ enum WeeklyReviewService {
         let cal = Calendar.current
         let weekStart = cal.date(from: cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now))
             ?? cal.startOfDay(for: now)
-        let txs = (try? context.fetch(FetchDescriptor<LedgerTransaction>())) ?? []
+        let start = weekStart
+        let predicate = #Predicate<LedgerTransaction> { $0.createdAt >= start }
+        let txs = (try? context.fetch(FetchDescriptor<LedgerTransaction>(predicate: predicate))) ?? []
         var spent = 0
         var quest = 0
         for tx in txs {
-            guard tx.createdAt >= weekStart else { continue }
             let note = (tx.note ?? "").lowercased()
             if tx.kindValue == .debit {
                 spent += max(0, tx.amountMinutes)

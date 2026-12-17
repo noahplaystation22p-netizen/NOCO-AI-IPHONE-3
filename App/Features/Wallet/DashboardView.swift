@@ -7,8 +7,8 @@ struct DashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject private var flow: PaymentFlowModel
     @ObservedObject private var paymentRouter = PaymentRouter.shared
-    @Query(sort: \LedgerTransaction.createdAt, order: .reverse) private var transactions: [LedgerTransaction]
-    @Query(sort: \GardenPlant.createdAt) private var gardenPlants: [GardenPlant]
+    @Query private var settingsRows: [AppSettings]
+    @State private var homeRefreshToken = 0
     @AppStorage(HomeLayoutStore.storageKey) private var homeLayoutRaw = ""
     @State private var showLedger = false
     @State private var showLearnHub = false
@@ -64,7 +64,7 @@ struct DashboardView: View {
     }
 
     private var streakCount: Int {
-        PaymentService.shared.settings(in: modelContext).streakCount
+        settingsRows.first?.streakCount ?? PaymentService.shared.settings(in: modelContext).streakCount
     }
 
     private var openMustDoCount: Int {
@@ -81,8 +81,7 @@ struct DashboardView: View {
     }
 
     private var plantThirsty: Bool {
-        let featured = gardenPlants.first(where: \.isFeatured) ?? gardenPlants.first
-        return featured?.needsWater == true
+        LifeGardenService.featuredPlant(in: modelContext)?.needsWater == true
     }
 
     private var openDebt: (principal: Int, repay: Int, due: Date)? {
@@ -117,22 +116,16 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header
 
-                todayStrip
-
-                stickyTopThree
-
-                if openQuestTotal > 0 {
-                    questOpenChip
-                }
-
+                // Urgent only when the matching optional widget is hidden.
                 priorityAlertIfNeeded
 
                 ForEach(homeWidgets) { kind in
                     widgetBlock(kind)
                         .opacity(appeared ? 1 : 0)
-                        .offset(y: appeared ? 0 : 10)
+                        .offset(y: appeared ? 0 : 8)
                 }
             }
+            .id(homeRefreshToken)
             .padding(.horizontal, 18)
             .padding(.top, 12)
             .padding(.bottom, 88)
@@ -254,6 +247,10 @@ struct DashboardView: View {
         .onReceive(NotificationCenter.default.publisher(for: .timepayPresentLifeGarden)) { _ in
             showLifeGarden = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .timepayStreakCredited)) { _ in
+            homeRefreshToken += 1
+            celebrateStreak()
+        }
     }
 
     // MARK: - Header
@@ -271,6 +268,9 @@ struct DashboardView: View {
             Spacer(minLength: 4)
             headerIconButton("slider.horizontal.3", label: "Home anpassen") {
                 showCustomize = true
+            }
+            headerIconButton("heart.fill", label: "Spenden") {
+                showDonate = true
             }
             headerIconButton("questionmark", label: "TIMEPAY kennenlernen") {
                 showLearnHub = true
@@ -822,12 +822,22 @@ struct DashboardView: View {
         }
     }
 
+    private var recentTransactions: [LedgerTransaction] {
+        _ = homeRefreshToken
+        var descriptor = FetchDescriptor<LedgerTransaction>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 4
+        return (try? modelContext.fetch(descriptor)) ?? []
+    }
+
     private var ledgerPreview: some View {
-        homeCardButton { showLedger = true } label: {
+        let txs = recentTransactions
+        return homeCardButton { showLedger = true } label: {
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        Text(transactions.isEmpty ? "Kontoauszug" : "Zuletzt")
+                        Text(txs.isEmpty ? "Kontoauszug" : "Zuletzt")
                             .font(.system(size: 13, weight: .semibold, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
                         Spacer()
@@ -838,12 +848,12 @@ struct DashboardView: View {
                             .font(.system(size: 11, weight: .bold))
                             .foregroundStyle(TimepayTheme.accentCyan.opacity(0.8))
                     }
-                    if transactions.isEmpty {
+                    if txs.isEmpty {
                         Text("Noch keine Buchungen — tippen zum Öffnen")
                             .font(.system(size: 14, weight: .medium, design: .rounded))
                             .foregroundStyle(TimepayTheme.textSecondary)
                     } else {
-                        ForEach(transactions.prefix(4), id: \.id) { tx in
+                        ForEach(txs, id: \.id) { tx in
                             HStack {
                                 Text(LedgerLabels.title(for: tx))
                                     .foregroundStyle(TimepayTheme.textPrimary)
@@ -878,20 +888,19 @@ struct DashboardView: View {
         presentCreditIfRequested()
         presentZeitvertragIfRequested()
         presentLifeGardenIfRequested()
+        homeRefreshToken += 1
         let before = streakCount
+        let settlement = StreakService.evaluateAndCreditIfNeeded(in: modelContext)
         let after = PaymentService.shared.settings(in: modelContext).streakCount
         lastSeenStreak = UserDefaults.standard.integer(forKey: "timepay.streak.seen")
-        if after > lastSeenStreak, after > 0 {
+        if settlement.awarded || (after > lastSeenStreak && after > 0) {
             UserDefaults.standard.set(after, forKey: "timepay.streak.seen")
             celebrateStreak()
         } else if after != before, after > 0, after > lastSeenStreak {
             UserDefaults.standard.set(after, forKey: "timepay.streak.seen")
             celebrateStreak()
         }
-        appeared = false
-        withAnimation(TimepayMotion.soft) {
-            appeared = true
-        }
+        appeared = true
     }
 
     private func presentFreezeIfRequested() {
@@ -931,7 +940,6 @@ struct DashboardView: View {
                         endPoint: .top
                     )
                 )
-                .symbolEffect(.pulse, options: .repeating.speed(0.4), isActive: !reduceMotion && streakCount > 0)
                 .scaleEffect(streakCelebrate ? 1.22 : 1)
 
             // Hide the clipped "0" badge — empty flame invites the intro sheet.

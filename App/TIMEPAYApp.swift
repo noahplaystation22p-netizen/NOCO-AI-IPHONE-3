@@ -16,12 +16,17 @@ struct TIMEPAYApp: App {
         WindowGroup {
             RootView()
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
+                    switch phase {
+                    case .active:
+                        WinterSnowController.shared.paused = false
                         ActiveSessionStore.shared.cleanupExpiredSessions()
                         Task { await FreezeLiveActivityController.shared.endIfExpired() }
                         PayVolumeCoordinator.restoreIfNeeded()
-                        TimepayNotifier.clearEphemeralDeliveredNotifications()
                         IPAExpiryService.rescheduleReminders()
+                    case .inactive, .background:
+                        WinterSnowController.shared.paused = true
+                    @unknown default:
+                        break
                     }
                 }
                 // PreBooking status refresh happens in RootView.onAppear / Konto hub.

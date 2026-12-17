@@ -26,11 +26,10 @@ enum StreakService {
         let groups = engine.activeGroups(in: context)
         guard !groups.isEmpty else { return false }
 
+        // Only Pflichtquests count — optionals never block or unlock the streak.
         var anyDuty = false
         for group in groups {
-            let goals = engine.goals(for: group.id, in: context)
-            let required = goals.filter { !$0.isOptional && $0.isEnabled }
-            let duties = required.isEmpty ? goals.filter(\.isEnabled) : required
+            let duties = engine.goals(for: group.id, in: context).filter { !$0.isOptional && $0.isEnabled }
             guard !duties.isEmpty else { continue }
             anyDuty = true
             for goal in duties {
